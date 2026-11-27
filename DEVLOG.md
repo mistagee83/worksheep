@@ -45,3 +45,10 @@
 - Kabala, 3. kör (András): a ceruzás és a trófeás póz nem jó (már a ChatGPT-képen sem volt az), elengedjük. Marad: `mascot-default.svg`, `mascot-happy.svg`, `mark.svg`, `icon.svg`, `favicon.svg`. SPEC 11.3 és 14/13 frissítve; a gamifikációs visszajelzések (trófea, streak) az örülő pózt használják.
 - Kabala, 4. kör (András): kisebb gyapjúsapka a fejen (az eredeti képhez mérve: kb. arcszélességű, laposabb, kisebb fodrokkal), a láb rózsaszín része a pata fölött látszik, mint az eredetin.
 - Kabala jóváhagyva (András, 2026-11-27).
+
+## 2026-11-27 – F0 javítás: text-gap és mcq (András visszajelzése)
+
+- **text-gap:** a nyelvtani változat így nem volt értelmes – a szóbankban egész igei szerkezetek álltak („has lived”, „moved”), ugyanabból a két igeidőből, így a hiányok összemosódtak. A `D:\dev\matura\tartalom` 91 érettségijének nyelvhelyesség-részét átnézve (47 szóbankos feladat): minden hiányba egyetlen szó kerül, a szóbank vegyes szófajú (kötőszó, determináns, segéd- és módbeli ige, főige alakja, határozószó), és van 3 fölösleges szó. Ehhez igazítva: a szóbank minden eleme egy szó (`check()` elkapja a szóközt), 1–3 fölösleges szó (eddig 0–2). A B1 grammar minta újraírva: for, was, set, become, have, ago, ate, since, yet, already + ever, did, went. Nyelvtanból nem kellett kivenni. SPEC 4.1 és 4.2 frissítve.
+- **mcq:** mindig pontosan 4 opció (eddig 3–4). Mindkét mcq-minta minden eleme kapott egy 4. (rossz) opciót. SPEC 4.1 és 4.2 frissítve.
+- `npm test`: 24 teszt, mind zöld (új: egyszavas szóbank és legalább 1 fölösleges szó; pontosan 4 opció). `docs/samples-review.md` újragenerálva.
+- A matura-szerű nyelvtani text-gap és a 4 opciós mcq jóváhagyva (András, 2026-11-27).

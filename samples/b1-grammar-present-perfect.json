@@ -11,16 +11,106 @@
       "kind": "grammar",
       "topicId": "present-perfect-past-simple",
       "instruction": "Choose the correct option to complete each sentence.",
-      "example": { "id": "0", "prompt": "Lucy ___ her leg last winter.", "options": ["broke", "has broken", "breaks"], "answer": "broke" },
+      "example": {
+        "id": "0",
+        "prompt": "Lucy ___ her leg last winter.",
+        "options": [
+          "broke",
+          "has broken",
+          "breaks",
+          "has been breaking"
+        ],
+        "answer": "broke"
+      },
       "items": [
-        { "id": "1", "prompt": "We ___ the new science museum last Saturday.", "options": ["visited", "have visited", "have been visiting"], "answer": "visited" },
-        { "id": "2", "prompt": "My brother ___ in Manchester since 2019.", "options": ["lives", "has lived", "lived"], "answer": "has lived" },
-        { "id": "3", "prompt": "Have you ever ___ sushi?", "options": ["ate", "eaten", "eat"], "answer": "eaten" },
-        { "id": "4", "prompt": "Sorry, I can't come out tonight. I ___ my homework yet.", "options": ["didn't finish", "don't finish", "haven't finished"], "answer": "haven't finished" },
-        { "id": "5", "prompt": "When ___ you lose your phone?", "options": ["did", "have", "has"], "answer": "did" },
-        { "id": "6", "prompt": "They ___ married for ten years, and they are still very happy.", "options": ["were", "have been", "are"], "answer": "have been" },
-        { "id": "7", "prompt": "I ___ Tom two days ago at the station.", "options": ["have seen", "see", "saw"], "answer": "saw" },
-        { "id": "8", "prompt": "How long ___ you known your best friend?", "options": ["did", "have", "do"], "answer": "have" }
+        {
+          "id": "1",
+          "prompt": "We ___ the new science museum last Saturday.",
+          "options": [
+            "visited",
+            "have visited",
+            "have been visiting",
+            "visit"
+          ],
+          "answer": "visited"
+        },
+        {
+          "id": "2",
+          "prompt": "My brother ___ in Manchester since 2019.",
+          "options": [
+            "lives",
+            "has lived",
+            "lived",
+            "is living"
+          ],
+          "answer": "has lived"
+        },
+        {
+          "id": "3",
+          "prompt": "Have you ever ___ sushi?",
+          "options": [
+            "ate",
+            "eaten",
+            "eat",
+            "eating"
+          ],
+          "answer": "eaten"
+        },
+        {
+          "id": "4",
+          "prompt": "Sorry, I can't come out tonight. I ___ my homework yet.",
+          "options": [
+            "didn't finish",
+            "don't finish",
+            "haven't finished",
+            "wasn't finishing"
+          ],
+          "answer": "haven't finished"
+        },
+        {
+          "id": "5",
+          "prompt": "When ___ you lose your phone?",
+          "options": [
+            "did",
+            "have",
+            "has",
+            "are"
+          ],
+          "answer": "did"
+        },
+        {
+          "id": "6",
+          "prompt": "They ___ married for ten years, and they are still very happy.",
+          "options": [
+            "were",
+            "have been",
+            "are",
+            "had"
+          ],
+          "answer": "have been"
+        },
+        {
+          "id": "7",
+          "prompt": "I ___ Tom two days ago at the station.",
+          "options": [
+            "have seen",
+            "see",
+            "saw",
+            "have been seeing"
+          ],
+          "answer": "saw"
+        },
+        {
+          "id": "8",
+          "prompt": "How long ___ you known your best friend?",
+          "options": [
+            "did",
+            "have",
+            "do",
+            "are"
+          ],
+          "answer": "have"
+        }
       ]
     },
     {
@@ -29,16 +119,82 @@
       "kind": "grammar",
       "topicId": "present-perfect-past-simple",
       "instruction": "Complete each sentence with the present perfect or the past simple of the verb.",
-      "example": { "id": "0", "prompt": "Tom ___ lunch an hour ago.", "base": "eat", "accepted": ["ate"] },
+      "example": {
+        "id": "0",
+        "prompt": "Tom ___ lunch an hour ago.",
+        "base": "eat",
+        "accepted": [
+          "ate"
+        ]
+      },
       "items": [
-        { "id": "1", "prompt": "I ___ my grandparents yesterday.", "base": "visit", "accepted": ["visited"] },
-        { "id": "2", "prompt": "We ___ each other since primary school.", "base": "know", "accepted": ["have known", "'ve known"] },
-        { "id": "3", "prompt": "She ___ to London in 2015.", "base": "move", "accepted": ["moved"] },
-        { "id": "4", "prompt": "My parents have never ___ on a plane.", "base": "fly", "accepted": ["flown"] },
-        { "id": "5", "prompt": "Ben ___ his arm when he was skiing last year.", "base": "break", "accepted": ["broke"] },
-        { "id": "6", "prompt": "It's the first time I ___ snow.", "base": "see", "accepted": ["have seen", "'ve seen"] },
-        { "id": "7", "prompt": "They ___ the match two hours ago.", "base": "win", "accepted": ["won"] },
-        { "id": "8", "prompt": "Mia ___ for this company for six years, and she still loves it.", "base": "work", "accepted": ["has worked", "'s worked"] }
+        {
+          "id": "1",
+          "prompt": "I ___ my grandparents yesterday.",
+          "base": "visit",
+          "accepted": [
+            "visited"
+          ]
+        },
+        {
+          "id": "2",
+          "prompt": "We ___ each other since primary school.",
+          "base": "know",
+          "accepted": [
+            "have known",
+            "'ve known"
+          ]
+        },
+        {
+          "id": "3",
+          "prompt": "She ___ to London in 2015.",
+          "base": "move",
+          "accepted": [
+            "moved"
+          ]
+        },
+        {
+          "id": "4",
+          "prompt": "My parents have never ___ on a plane.",
+          "base": "fly",
+          "accepted": [
+            "flown"
+          ]
+        },
+        {
+          "id": "5",
+          "prompt": "Ben ___ his arm when he was skiing last year.",
+          "base": "break",
+          "accepted": [
+            "broke"
+          ]
+        },
+        {
+          "id": "6",
+          "prompt": "It's the first time I ___ snow.",
+          "base": "see",
+          "accepted": [
+            "have seen",
+            "'ve seen"
+          ]
+        },
+        {
+          "id": "7",
+          "prompt": "They ___ the match two hours ago.",
+          "base": "win",
+          "accepted": [
+            "won"
+          ]
+        },
+        {
+          "id": "8",
+          "prompt": "Mia ___ for this company for six years, and she still loves it.",
+          "base": "work",
+          "accepted": [
+            "has worked",
+            "'s worked"
+          ]
+        }
       ]
     },
     {
@@ -49,14 +205,70 @@
       "instruction": "Tap the correct form in each pair.",
       "text": "Dear Sam,\nI {1} in Lisbon for two weeks now, and I love it. Last weekend I {2} a boat trip along the river. On Friday my new friend Ana {3} me a great café near the castle. I {4} so much ice cream since I arrived! Yesterday we {5} the old town, but I {6} the famous yellow tram yet. {7} you ever been to Portugal? My language course {8} three weeks ago, and it's really good.\nLove, Jo",
       "items": [
-        { "id": "1", "options": ["have been", "was"], "answer": "have been" },
-        { "id": "2", "options": ["took", "have taken"], "answer": "took" },
-        { "id": "3", "options": ["has shown", "showed"], "answer": "showed" },
-        { "id": "4", "options": ["ate", "have eaten"], "answer": "have eaten" },
-        { "id": "5", "options": ["visited", "have visited"], "answer": "visited" },
-        { "id": "6", "options": ["didn't ride", "haven't ridden"], "answer": "haven't ridden" },
-        { "id": "7", "options": ["Have", "Did"], "answer": "Have" },
-        { "id": "8", "options": ["has started", "started"], "answer": "started" }
+        {
+          "id": "1",
+          "options": [
+            "have been",
+            "was"
+          ],
+          "answer": "have been"
+        },
+        {
+          "id": "2",
+          "options": [
+            "took",
+            "have taken"
+          ],
+          "answer": "took"
+        },
+        {
+          "id": "3",
+          "options": [
+            "has shown",
+            "showed"
+          ],
+          "answer": "showed"
+        },
+        {
+          "id": "4",
+          "options": [
+            "ate",
+            "have eaten"
+          ],
+          "answer": "have eaten"
+        },
+        {
+          "id": "5",
+          "options": [
+            "visited",
+            "have visited"
+          ],
+          "answer": "visited"
+        },
+        {
+          "id": "6",
+          "options": [
+            "didn't ride",
+            "haven't ridden"
+          ],
+          "answer": "haven't ridden"
+        },
+        {
+          "id": "7",
+          "options": [
+            "Have",
+            "Did"
+          ],
+          "answer": "Have"
+        },
+        {
+          "id": "8",
+          "options": [
+            "has started",
+            "started"
+          ],
+          "answer": "started"
+        }
       ]
     },
     {
@@ -64,20 +276,64 @@
       "level": "B1",
       "kind": "grammar",
       "topicId": "present-perfect-past-simple",
-      "instruction": "Complete the text with the verbs in the box. Use each one once. There are two extra verbs.",
-      "text": "My aunt Kate {1} in Canada for over twenty years. She {2} there from Ireland in 2004, when she was twenty-five. At first she {3} in a small café, but in 2010 she {4} her own bakery. Since then it {5} one of the most popular places in Toronto. Last year she {6} a prize for the best bread in the city. I {7} her three times so far. On my last visit she {8} me a huge chocolate cake. My mum {9} her sister for five years, so last week we {10} to fly over together this summer.",
-      "bank": ["has lived", "moved", "worked", "opened", "has become", "won", "have visited", "gave", "hasn't seen", "decided", "has moved", "seen"],
+      "instruction": "Complete the text with the words in the box. Write one word in each gap and use each word once. There are three extra words.",
+      "text": "My aunt Kate has lived in Canada {1} over twenty years. She moved there from Ireland in 2004. She {2} only twenty-five then. At first she worked in a small café, but in 2010 she {3} up her own bakery. Since then it has {4} one of the most popular places in Toronto. I {5} visited her three times so far. My last visit was two years {6}, and I {7} a huge chocolate cake for my birthday. My mum hasn't seen her sister {8} 2019, so this summer we are flying over together. We haven't bought the tickets {9}, but Mum has {10} started packing!",
+      "bank": [
+        "for",
+        "was",
+        "set",
+        "become",
+        "have",
+        "ago",
+        "ate",
+        "since",
+        "yet",
+        "already",
+        "ever",
+        "did",
+        "went"
+      ],
       "items": [
-        { "id": "1", "answer": "has lived" },
-        { "id": "2", "answer": "moved" },
-        { "id": "3", "answer": "worked" },
-        { "id": "4", "answer": "opened" },
-        { "id": "5", "answer": "has become" },
-        { "id": "6", "answer": "won" },
-        { "id": "7", "answer": "have visited" },
-        { "id": "8", "answer": "gave" },
-        { "id": "9", "answer": "hasn't seen" },
-        { "id": "10", "answer": "decided" }
+        {
+          "id": "1",
+          "answer": "for"
+        },
+        {
+          "id": "2",
+          "answer": "was"
+        },
+        {
+          "id": "3",
+          "answer": "set"
+        },
+        {
+          "id": "4",
+          "answer": "become"
+        },
+        {
+          "id": "5",
+          "answer": "have"
+        },
+        {
+          "id": "6",
+          "answer": "ago"
+        },
+        {
+          "id": "7",
+          "answer": "ate"
+        },
+        {
+          "id": "8",
+          "answer": "since"
+        },
+        {
+          "id": "9",
+          "answer": "yet"
+        },
+        {
+          "id": "10",
+          "answer": "already"
+        }
       ]
     }
   ]

@@ -157,6 +157,21 @@ test('text-gap: gaps match the items in order, answers come from the bank', () =
   assert.match(messages(checkBlock(b)), /duplicate answer/);
 });
 
+test('text-gap: every bank word is one word, and there is at least one extra word', () => {
+  let b = sample('text-gap', 'grammar');
+  b.bank[b.bank.length - 1] = 'has been';
+  assert.match(messages(checkBlock(b)), /must be one word/);
+  b = sample('text-gap', 'grammar');
+  b.bank = b.items.map((i) => i.answer);
+  assert.match(messages(checkBlock(b)), /fewer than 11 items/);
+});
+
+test('mcq: always 4 options', () => {
+  const b = sample('mcq');
+  b.items[0].options = b.items[0].options.filter((o) => o !== b.items[0].answer).slice(0, 2).concat(b.items[0].answer);
+  assert.match(messages(checkBlock(b)), /fewer than 4 items/);
+});
+
 test('chips: two different options, the answer among them', () => {
   let b = sample('chips');
   b.items[0].answer = 'neither';

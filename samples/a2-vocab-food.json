@@ -12,13 +12,41 @@
       "topicId": "food-and-cooking",
       "instruction": "Match the words with their meanings.",
       "items": [
-        { "id": "1", "left": "bake", "right": "cook bread or a cake in an oven" },
-        { "id": "2", "left": "boil", "right": "cook something in very hot water" },
-        { "id": "3", "left": "fry", "right": "cook something in hot oil" },
-        { "id": "4", "left": "chop", "right": "cut something into small pieces" },
-        { "id": "5", "left": "peel", "right": "take the skin off a fruit or vegetable" },
-        { "id": "6", "left": "mix", "right": "put things together and stir them" },
-        { "id": "7", "left": "taste", "right": "try a little food to see if it is good" }
+        {
+          "id": "1",
+          "left": "bake",
+          "right": "cook bread or a cake in an oven"
+        },
+        {
+          "id": "2",
+          "left": "boil",
+          "right": "cook something in very hot water"
+        },
+        {
+          "id": "3",
+          "left": "fry",
+          "right": "cook something in hot oil"
+        },
+        {
+          "id": "4",
+          "left": "chop",
+          "right": "cut something into small pieces"
+        },
+        {
+          "id": "5",
+          "left": "peel",
+          "right": "take the skin off a fruit or vegetable"
+        },
+        {
+          "id": "6",
+          "left": "mix",
+          "right": "put things together and stir them"
+        },
+        {
+          "id": "7",
+          "left": "taste",
+          "right": "try a little food to see if it is good"
+        }
       ]
     },
     {
@@ -27,16 +55,106 @@
       "kind": "vocab",
       "topicId": "food-and-cooking",
       "instruction": "Choose the correct word.",
-      "example": { "id": "0", "prompt": "I'd like a ___ of orange juice, please.", "options": ["glass", "plate", "fork"], "answer": "glass" },
+      "example": {
+        "id": "0",
+        "prompt": "I'd like a ___ of orange juice, please.",
+        "options": [
+          "glass",
+          "plate",
+          "fork",
+          "slice"
+        ],
+        "answer": "glass"
+      },
       "items": [
-        { "id": "1", "prompt": "Can you pass me the ___? I want to cut this steak.", "options": ["spoon", "knife", "plate"], "answer": "knife" },
-        { "id": "2", "prompt": "I always have a ___ of cereal for breakfast.", "options": ["bowl", "bottle", "glass"], "answer": "bowl" },
-        { "id": "3", "prompt": "This curry is too ___. My mouth is on fire!", "options": ["sour", "frozen", "spicy"], "answer": "spicy" },
-        { "id": "4", "prompt": "Don't eat that chicken. It isn't cooked – it's still ___.", "options": ["raw", "fresh", "ripe"], "answer": "raw" },
-        { "id": "5", "prompt": "These bananas are yellow now, so they are ___.", "options": ["burnt", "ripe", "raw"], "answer": "ripe" },
-        { "id": "6", "prompt": "Could I see the ___, please? I'd like to order.", "options": ["bill", "recipe", "menu"], "answer": "menu" },
-        { "id": "7", "prompt": "We'd like to pay. Can we have the ___, please?", "options": ["bill", "menu", "tip"], "answer": "bill" },
-        { "id": "8", "prompt": "My grandma's ___ for apple pie is a family secret.", "options": ["receipt", "recipe", "menu"], "answer": "recipe" }
+        {
+          "id": "1",
+          "prompt": "Can you pass me the ___? I want to cut this steak.",
+          "options": [
+            "spoon",
+            "knife",
+            "plate",
+            "cup"
+          ],
+          "answer": "knife"
+        },
+        {
+          "id": "2",
+          "prompt": "I always have a ___ of cereal for breakfast.",
+          "options": [
+            "bowl",
+            "bottle",
+            "glass",
+            "slice"
+          ],
+          "answer": "bowl"
+        },
+        {
+          "id": "3",
+          "prompt": "This curry is too ___. My mouth is on fire!",
+          "options": [
+            "sour",
+            "frozen",
+            "spicy",
+            "sweet"
+          ],
+          "answer": "spicy"
+        },
+        {
+          "id": "4",
+          "prompt": "Don't eat that chicken. It isn't cooked – it's still ___.",
+          "options": [
+            "raw",
+            "fresh",
+            "ripe",
+            "boiled"
+          ],
+          "answer": "raw"
+        },
+        {
+          "id": "5",
+          "prompt": "These bananas are yellow now, so they are ___.",
+          "options": [
+            "burnt",
+            "ripe",
+            "raw",
+            "empty"
+          ],
+          "answer": "ripe"
+        },
+        {
+          "id": "6",
+          "prompt": "Could I see the ___, please? I'd like to order.",
+          "options": [
+            "bill",
+            "recipe",
+            "menu",
+            "receipt"
+          ],
+          "answer": "menu"
+        },
+        {
+          "id": "7",
+          "prompt": "We'd like to pay. Can we have the ___, please?",
+          "options": [
+            "bill",
+            "menu",
+            "tip",
+            "recipe"
+          ],
+          "answer": "bill"
+        },
+        {
+          "id": "8",
+          "prompt": "My grandma's ___ for apple pie is a family secret.",
+          "options": [
+            "receipt",
+            "recipe",
+            "menu",
+            "bill"
+          ],
+          "answer": "recipe"
+        }
       ]
     },
     {
@@ -46,18 +164,61 @@
       "topicId": "food-and-cooking",
       "instruction": "Complete the text with the words in the box. Use each word once. There are two extra words.",
       "text": "Last Sunday I made dinner for my family. First, I went to the market and bought some fresh {1}: carrots, onions and potatoes. At home I {2} the potatoes and carrots with a small knife and cut them into pieces. Then I {3} some water in a big pan and cooked the potatoes for twenty minutes. I {4} the onions in a little oil until they were golden. For the main {5}, I made chicken with a creamy sauce. My brother doesn't eat meat, so I made him a {6} with rice and beans. For {7}, I {8} a chocolate cake in the oven. Everybody said the meal was {9}. The only problem? There were lots of dirty {10} to wash after dinner.",
-      "bank": ["vegetables", "peeled", "boiled", "fried", "course", "dish", "dessert", "baked", "delicious", "plates", "menu", "fork"],
+      "bank": [
+        "vegetables",
+        "peeled",
+        "boiled",
+        "fried",
+        "course",
+        "dish",
+        "dessert",
+        "baked",
+        "delicious",
+        "plates",
+        "menu",
+        "fork"
+      ],
       "items": [
-        { "id": "1", "answer": "vegetables" },
-        { "id": "2", "answer": "peeled" },
-        { "id": "3", "answer": "boiled" },
-        { "id": "4", "answer": "fried" },
-        { "id": "5", "answer": "course" },
-        { "id": "6", "answer": "dish" },
-        { "id": "7", "answer": "dessert" },
-        { "id": "8", "answer": "baked" },
-        { "id": "9", "answer": "delicious" },
-        { "id": "10", "answer": "plates" }
+        {
+          "id": "1",
+          "answer": "vegetables"
+        },
+        {
+          "id": "2",
+          "answer": "peeled"
+        },
+        {
+          "id": "3",
+          "answer": "boiled"
+        },
+        {
+          "id": "4",
+          "answer": "fried"
+        },
+        {
+          "id": "5",
+          "answer": "course"
+        },
+        {
+          "id": "6",
+          "answer": "dish"
+        },
+        {
+          "id": "7",
+          "answer": "dessert"
+        },
+        {
+          "id": "8",
+          "answer": "baked"
+        },
+        {
+          "id": "9",
+          "answer": "delicious"
+        },
+        {
+          "id": "10",
+          "answer": "plates"
+        }
       ]
     },
     {
@@ -68,14 +229,70 @@
       "instruction": "Tap the correct word in each pair.",
       "text": "My flatmate Leo loves {1}. Every Friday he {2} dinner for all of us. Last week he found a new {3} on the internet. He bought everything at the supermarket and kept the {4} in case something was bad. He put a big pot on the {5} and made a vegetable soup. Then he cooked a {6} with lemon and garlic. Everything {7} wonderful. After dinner I {8} the washing-up, because that's fair.",
       "items": [
-        { "id": "1", "options": ["cooking", "cooker"], "answer": "cooking" },
-        { "id": "2", "options": ["does", "makes"], "answer": "makes" },
-        { "id": "3", "options": ["recipe", "receipt"], "answer": "recipe" },
-        { "id": "4", "options": ["recipe", "receipt"], "answer": "receipt" },
-        { "id": "5", "options": ["cook", "cooker"], "answer": "cooker" },
-        { "id": "6", "options": ["kitchen", "chicken"], "answer": "chicken" },
-        { "id": "7", "options": ["tasted", "tasty"], "answer": "tasted" },
-        { "id": "8", "options": ["made", "did"], "answer": "did" }
+        {
+          "id": "1",
+          "options": [
+            "cooking",
+            "cooker"
+          ],
+          "answer": "cooking"
+        },
+        {
+          "id": "2",
+          "options": [
+            "does",
+            "makes"
+          ],
+          "answer": "makes"
+        },
+        {
+          "id": "3",
+          "options": [
+            "recipe",
+            "receipt"
+          ],
+          "answer": "recipe"
+        },
+        {
+          "id": "4",
+          "options": [
+            "recipe",
+            "receipt"
+          ],
+          "answer": "receipt"
+        },
+        {
+          "id": "5",
+          "options": [
+            "cook",
+            "cooker"
+          ],
+          "answer": "cooker"
+        },
+        {
+          "id": "6",
+          "options": [
+            "kitchen",
+            "chicken"
+          ],
+          "answer": "chicken"
+        },
+        {
+          "id": "7",
+          "options": [
+            "tasted",
+            "tasty"
+          ],
+          "answer": "tasted"
+        },
+        {
+          "id": "8",
+          "options": [
+            "made",
+            "did"
+          ],
+          "answer": "did"
+        }
       ]
     }
   ]

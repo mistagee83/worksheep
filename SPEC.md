@@ -78,11 +78,11 @@ A tanár listában látja a feladatlapjait (cím, szint, téma, kiadások száma
 
 | Azonosító | Feladattípus | Mit csinál a diák | Ellenőrzés |
 | --- | --- | --- | --- |
-| `mcq` | Feleletválasztós | Mondatonként egy helyes opciót választ | pontos egyezés |
+| `mcq` | Feleletválasztós | Mondatonként 4 opció közül választja az egyetlen helyeset | pontos egyezés |
 | `word-form` | Rövid válasz megadott szóval | A megadott szót helyes alakban írja a mondatba | elfogadott válaszok listája |
 | `open-gap` | Rövid válasz szó nélkül | Segédigét, névelőt, prepozíciót ír be segítség nélkül | elfogadott válaszok listája |
 | `match` | Párosítós | Összetartozó elemeket párosít | pontos egyezés |
-| `text-gap` | Összefüggő szöveges gap-fill | 10 hiányt tölt ki egy szövegben, szóbankból | pontos egyezés |
+| `text-gap` | Összefüggő szöveges gap-fill | 10 hiányt tölt ki egy szövegben, szóbankból; minden hiányba egyetlen szó kerül (az érettségi szóbankos feladata szerint) | pontos egyezés |
 | `chips` | Highlight chips | A szövegen belül 2 lehetőség közül kattint a helyesre | pontos egyezés |
 | `error-hunt` | Hibakeresés | Rákattint a hibás szóra, és beírja a helyes változatot | hely + elfogadott válaszok listája |
 
@@ -98,11 +98,11 @@ A séma típusonként (F0-javaslat, jóváhagyásra). A `type`, `level`, `kind`,
 
 | Típus | Elemek | Elem mezői | Plusz mező | Válasz (`answers[id]`) |
 | --- | --- | --- | --- | --- |
-| `mcq` | 5–10 | `prompt` (pontosan egy `___`), `options` (3–4), `answer` (az opciók egyike) | – | a választott opció |
+| `mcq` | 5–10 | `prompt` (pontosan egy `___`), `options` (pontosan 4), `answer` (az opciók egyike) | – | a választott opció |
 | `word-form` | 5–10 | `prompt` (egy `___`), `base` (a megadott szó, a hiány mellett jelenik meg, a mondatban nincs), `accepted[]` | – | beírt szöveg |
 | `open-gap` | 5–10 | `prompt` (egy `___`), `accepted[]` | – | beírt szöveg |
 | `match` | 5–8 | `left`, `right` (a jobb oldalt a megjelenítő keveri) | – | annak az elemnek az `id`-ja, amelynek a jobb oldalát választotta |
-| `text-gap` | 10 | `answer` (a szóbankból) | `text` (`{1}` … `{10}` hiányjelekkel), `bank` (minden válasz egyszer + 0–2 fölösleges szó) | a választott szó |
+| `text-gap` | 10 | `answer` (egyetlen szó a szóbankból) | `text` (`{1}` … `{10}` hiányjelekkel), `bank` (egyszavas elemek: minden válasz egyszer + 1–3 fölösleges szó; vegyes szófajok, nyelvtannál például segédige, főige alakja, kötőszó, időhatározó, mint az érettségin) | a választott szó |
 | `chips` | 6–10 | `options` (2), `answer` | `text` (`{1}` … `{n}`) | a választott opció |
 | `error-hunt` | 5–8 | `sentence` (pontosan egy hibás szó), `wrong` (a hibás szó, egyetlen szóként és egyszer szerepel), `accepted[]` | – | `{ index, text }`: a kijelölt szó sorszáma (`tokenize()`) és a javítás; pont csak, ha mindkettő jó |
 

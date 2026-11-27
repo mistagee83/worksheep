@@ -1,9 +1,9 @@
-// mcq – multiple choice: one sentence per item with a ___ gap, 3–4 options, exactly one correct (SPEC 4.1).
+// mcq – multiple choice: one sentence per item with a ___ gap, always 4 options, exactly one correct (SPEC 4.1).
 // Answers: { [itemId]: chosen option text }. Checked by exact match.
 import { blockSchema, obj, str, arr, runCheck, checkIds, checkOneGap, checkUnique, checkNoRepeats, withExample, result } from './common.js';
 
 export const TYPE = 'mcq';
-export const LIMITS = Object.freeze({ items: [5, 10], options: [3, 4] });
+export const LIMITS = Object.freeze({ items: [5, 10], options: [4, 4] });
 
 const ITEM = obj({
   id: str(16),

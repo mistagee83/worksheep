@@ -20,15 +20,15 @@ Generálva: `npm run samples:review` a `samples/` mappából. Ne szerkeszd kézz
 
 *Choose the correct word.*
 
-- Example: I'd like a ___ of orange juice, please.  [glass / plate / fork] → **glass**
-- (1) Can you pass me the ___? I want to cut this steak.  [spoon / knife / plate] → **knife**
-- (2) I always have a ___ of cereal for breakfast.  [bowl / bottle / glass] → **bowl**
-- (3) This curry is too ___. My mouth is on fire!  [sour / frozen / spicy] → **spicy**
-- (4) Don't eat that chicken. It isn't cooked – it's still ___.  [raw / fresh / ripe] → **raw**
-- (5) These bananas are yellow now, so they are ___.  [burnt / ripe / raw] → **ripe**
-- (6) Could I see the ___, please? I'd like to order.  [bill / recipe / menu] → **menu**
-- (7) We'd like to pay. Can we have the ___, please?  [bill / menu / tip] → **bill**
-- (8) My grandma's ___ for apple pie is a family secret.  [receipt / recipe / menu] → **recipe**
+- Example: I'd like a ___ of orange juice, please.  [glass / plate / fork / slice] → **glass**
+- (1) Can you pass me the ___? I want to cut this steak.  [spoon / knife / plate / cup] → **knife**
+- (2) I always have a ___ of cereal for breakfast.  [bowl / bottle / glass / slice] → **bowl**
+- (3) This curry is too ___. My mouth is on fire!  [sour / frozen / spicy / sweet] → **spicy**
+- (4) Don't eat that chicken. It isn't cooked – it's still ___.  [raw / fresh / ripe / boiled] → **raw**
+- (5) These bananas are yellow now, so they are ___.  [burnt / ripe / raw / empty] → **ripe**
+- (6) Could I see the ___, please? I'd like to order.  [bill / recipe / menu / receipt] → **menu**
+- (7) We'd like to pay. Can we have the ___, please?  [bill / menu / tip / recipe] → **bill**
+- (8) My grandma's ___ for apple pie is a family secret.  [receipt / recipe / menu / bill] → **recipe**
 
 ### 3. Text with a word bank (`text-gap`)
 
@@ -70,15 +70,15 @@ Box: vegetables, peeled, boiled, fried, course, dish, dessert, baked, delicious,
 
 *Choose the correct option to complete each sentence.*
 
-- Example: Lucy ___ her leg last winter.  [broke / has broken / breaks] → **broke**
-- (1) We ___ the new science museum last Saturday.  [visited / have visited / have been visiting] → **visited**
-- (2) My brother ___ in Manchester since 2019.  [lives / has lived / lived] → **has lived**
-- (3) Have you ever ___ sushi?  [ate / eaten / eat] → **eaten**
-- (4) Sorry, I can't come out tonight. I ___ my homework yet.  [didn't finish / don't finish / haven't finished] → **haven't finished**
-- (5) When ___ you lose your phone?  [did / have / has] → **did**
-- (6) They ___ married for ten years, and they are still very happy.  [were / have been / are] → **have been**
-- (7) I ___ Tom two days ago at the station.  [have seen / see / saw] → **saw**
-- (8) How long ___ you known your best friend?  [did / have / do] → **have**
+- Example: Lucy ___ her leg last winter.  [broke / has broken / breaks / has been breaking] → **broke**
+- (1) We ___ the new science museum last Saturday.  [visited / have visited / have been visiting / visit] → **visited**
+- (2) My brother ___ in Manchester since 2019.  [lives / has lived / lived / is living] → **has lived**
+- (3) Have you ever ___ sushi?  [ate / eaten / eat / eating] → **eaten**
+- (4) Sorry, I can't come out tonight. I ___ my homework yet.  [didn't finish / don't finish / haven't finished / wasn't finishing] → **haven't finished**
+- (5) When ___ you lose your phone?  [did / have / has / are] → **did**
+- (6) They ___ married for ten years, and they are still very happy.  [were / have been / are / had] → **have been**
+- (7) I ___ Tom two days ago at the station.  [have seen / see / saw / have been seeing] → **saw**
+- (8) How long ___ you known your best friend?  [did / have / do / are] → **have**
 
 ### 2. Short answer with a given word (`word-form`)
 
@@ -113,22 +113,22 @@ Box: vegetables, peeled, boiled, fried, course, dish, dessert, baked, delicious,
 
 ### 4. Text with a word bank (`text-gap`)
 
-*Complete the text with the verbs in the box. Use each one once. There are two extra verbs.*
+*Complete the text with the words in the box. Write one word in each gap and use each word once. There are three extra words.*
 
-> My aunt Kate {1} in Canada for over twenty years. She {2} there from Ireland in 2004, when she was twenty-five. At first she {3} in a small café, but in 2010 she {4} her own bakery. Since then it {5} one of the most popular places in Toronto. Last year she {6} a prize for the best bread in the city. I {7} her three times so far. On my last visit she {8} me a huge chocolate cake. My mum {9} her sister for five years, so last week we {10} to fly over together this summer.
+> My aunt Kate has lived in Canada {1} over twenty years. She moved there from Ireland in 2004. She {2} only twenty-five then. At first she worked in a small café, but in 2010 she {3} up her own bakery. Since then it has {4} one of the most popular places in Toronto. I {5} visited her three times so far. My last visit was two years {6}, and I {7} a huge chocolate cake for my birthday. My mum hasn't seen her sister {8} 2019, so this summer we are flying over together. We haven't bought the tickets {9}, but Mum has {10} started packing!
 
-Box: has lived, moved, worked, opened, has become, won, have visited, gave, hasn't seen, decided, has moved, seen
+Box: for, was, set, become, have, ago, ate, since, yet, already, ever, did, went
 
-- (1) {1} → **has lived**
-- (2) {2} → **moved**
-- (3) {3} → **worked**
-- (4) {4} → **opened**
-- (5) {5} → **has become**
-- (6) {6} → **won**
-- (7) {7} → **have visited**
-- (8) {8} → **gave**
-- (9) {9} → **hasn't seen**
-- (10) {10} → **decided**
+- (1) {1} → **for**
+- (2) {2} → **was**
+- (3) {3} → **set**
+- (4) {4} → **become**
+- (5) {5} → **have**
+- (6) {6} → **ago**
+- (7) {7} → **ate**
+- (8) {8} → **since**
+- (9) {9} → **yet**
+- (10) {10} → **already**
 
 ## Third and mixed conditionals (B2 grammar) – `b2-grammar-conditionals.json`
 
