@@ -1,0 +1,350 @@
+# Worksheep – specifikáció v0.1
+
+2026-11-27 · Gáspár András
+
+Az app egyetlen forrása. A chatben készült koncepció (2026-11-27, „Feladatlap-generátor”) átírva a hub stackjére: Firebase (`mrashub`), vanilla JS, Cloud Functions + Gemini, hub-kreditek, hub-arculat. A közös hub-szabályok (fiók, kredit, entitlements, Security Rules, fióktörlés) gazdája a hub specje (`D:\dev\Edtechhub\docs\spec-v1.md`); ha a kettő Worksheep-ügyben eltér, ez a fájl nyer, közös ügyben a hubé.
+
+Nincs „első verzió és később”: a teljes termék készül el, és az kerül publikálásra. A 13. pont fázisai építési sorrendet jelentenek, nem kiadási szinteket.
+
+## 1. Összefoglaló
+
+A Worksheep a Mr. Andrew's Hub feladatlap-appja: a tanár szintet, típust, témát és feladattípusokat választ, és kreditért interaktív, önellenőrző angol feladatlapot kap, amelyet linkkel ad ki a diákoknak. Az app csak generál, meglévő anyagot nem digitalizál. A tartalom nagy része egy közös készletből jön, ezért a legtöbb kérés nem igényel új MI-hívást.
+
+**Név és címek**
+
+- Név: **Worksheep**. A név akkor működik, ha van mellé egy vicces birka kabala (logó, appikon, üres állapotok, gamifikációs visszajelzések) – lásd 11.3.
+- Aldomain (javaslat): `worksheep.mrandrewshub.com`.
+- Entitlements-kulcs és árlista-előtag: `worksheep`; functions-codebase: `worksheep`; Firestore-előtag: `ws`.
+- Repó: `D:\dev\worksheep`, GitHub `mistagee83/worksheep`.
+- Hosting: Cloudflare Pages (mint a Potluck: `node scripts/build-web.mjs`, kimenet `dist`), Netlify nincs.
+
+### Rögzített döntések
+
+| Kérdés | Döntés |
+| --- | --- |
+| Tárolási egység | Feladatblokk (szint + típus + téma + feladattípus), nem teljes feladatlap |
+| Verziók száma | Legfeljebb 10 aktív verzió blokk-kulcsonként |
+| Készlet használata | Újabb kérésre 5 verziótól, első kérésre 10 verziótól ad a készlet |
+| Téma megadása | Kereshető lista, de a tanár sajátot is beírhat |
+| Feladattípusok | 7 típus (4.1) |
+| Kredit | Feladatlaponként 1 kredit, készletből és frissen generálva egyaránt |
+| Megosztás | Link, a diák becenévvel tölti ki, diákfiók és csoportkezelés nélkül |
+| Eredmények | A tanár kiadásonként látja a diákok eredményeit |
+| Hibaelemzés | Kiadásonként kérhető, 1 kredit |
+| Follow-up feladatlap | Az elemzett hibákra szabott, egyedi tartalom, 1 kredit |
+| Gamifikáció | Választható: nincs, streak jutalommal, szintlépés vagy trófeagyűjtés |
+| Kinézet | 5 kinézet: az alap a hub arculata, mellette 4 másik, a tanár a konfigurátorban választ (11.2) |
+| Stack | A hub stackje: vanilla JS, Firebase `mrashub`, Cloud Functions (codebase `worksheep`), Gemini `gemini-3.8-flash`, hub-kreditek |
+
+### Fogalmak
+
+- **Blokk:** egy feladat a feladatlapon (például 8 mondatos gap-fill), megoldókulccsal.
+- **Blokk-kulcs:** szint + típus (grammar vagy vocab) + téma + feladattípus. Ehhez tartozik a legfeljebb 10 verzió.
+- **Blokkverzió:** egy kulcs egy kész, ellenőrzött, megváltoztathatatlan tartalma.
+- **Feladatlap:** a tanár saját példánya, amely blokkverziókra hivatkozik, és hozzáadja a kinézetet és a gamifikációt.
+- **Kiadás:** egy megosztott link, amelyre a diákok kitöltései gyűlnek.
+
+## 2. Alapelvek
+
+1. **Egy blokkséma.** Minden blokk (minta, generált, follow-up) ugyanannak a JSON-sémának felel meg feladattípusonként (`engines/blocks/`). A modell kötött sémájú JSON-t ad, a mentés előtt validálunk; a megjelenítő és a pontozó csak a sémából dolgozik.
+2. **Kitöltés közben nincs MI.** Mind a 7 feladattípus géppel ellenőrizhető. MI csak a tanárnál fut: blokkgenerálás, témaillesztés, hibaelemzés, follow-up.
+3. **MI-kulcs csak szerveren.** Gemini-hívás csak a `worksheep` codebase Cloud Functionjeiből; a kulcs Secret Managerben (`WS_GEMINI_API_KEY`), helyben `functions/.secret.local`.
+4. **Kredit a hub mintája szerint.** A function a hívás előtt tranzakcióban levon (`shared/credits.js` másolata), hibánál visszaír, így a sikertelen generálás nettó 0 kredit.
+5. **A közös készletet csak function írja.** A tanár és a diák böngészője a `wsBlockKeys`, `wsSamples`, `wsTopics` gyűjteményt legfeljebb olvassa.
+6. **Diákfiók és személyes adat nincs.** Becenév, anonim Firebase-belépés (a QotD-játékos mintája).
+7. **Mobil-first** a diák oldalon; a tanári felület telefonon is működik, az eredménynézet asztalon kényelmes.
+
+## 3. Tanári folyamat és konfigurátor
+
+A tanár hét lépésben jut el a megosztható linkig; a kredit a 6. lépésnél vonódik le.
+
+1. **Szint:** A1, A2, B1, B2 vagy C1.
+2. **Típus:** grammar vagy vocab.
+3. **Téma:** gépelésre szűkülő lista a szinthez és típushoz tartozó témákkal. Saját beírásnál a rendszer először meglévő témát ajánl („Did you mean: Present perfect simple?”) – lásd 5.3.
+4. **Feladattípusok:** a tanár blokkokat tesz a feladatlapra, és sorrendbe rakja őket. Keret: 3–6 blokk feladatlaponként.
+5. **Megjelenés:** kinézet (5 közül), gamifikációs mód, streaknél a cél hossza és a jutalom.
+6. **Generálás:** `wsCreateWorksheet` callable – kreditlevonás, blokkonként készlet vagy generálás, mentés, majd előnézet. Az újragenerálás módja és ára nyitott (14/1).
+7. **Megosztás:** a tanár kiadást hoz létre, és megkapja a linket (és QR-kódot).
+
+Felirat generálás alatt: „Making your worksheet…” – semleges, így a készletből kiszolgált lapnál sem állít valótlant. Minden UI-szöveg angol, a hub hangján (tanár beszél tanárhoz, mondatkezdő nagybetű, nincs felkiáltójel és emoji).
+
+### 3.1 Saját feladatlapok
+
+A tanár listában látja a feladatlapjait (cím, szint, téma, kiadások száma, utolsó kitöltés), innen nyit előnézetet, hoz létre új kiadást, állít kinézetet vagy gamifikációt (ingyenes), és innen ér el az eredményekhez.
+
+## 4. Feladattípusok és a blokkséma
+
+### 4.1 A 7 feladattípus
+
+| Azonosító | Feladattípus | Mit csinál a diák | Ellenőrzés |
+| --- | --- | --- | --- |
+| `mcq` | Feleletválasztós | Mondatonként egy helyes opciót választ | pontos egyezés |
+| `word-form` | Rövid válasz megadott szóval | A megadott szót helyes alakban írja a mondatba | elfogadott válaszok listája |
+| `open-gap` | Rövid válasz szó nélkül | Segédigét, névelőt, prepozíciót ír be segítség nélkül | elfogadott válaszok listája |
+| `match` | Párosítós | Összetartozó elemeket párosít | pontos egyezés |
+| `text-gap` | Összefüggő szöveges gap-fill | 10 hiányt tölt ki egy szövegben, szóbankból | pontos egyezés |
+| `chips` | Highlight chips | A szövegen belül 2 lehetőség közül kattint a helyesre | pontos egyezés |
+| `error-hunt` | Hibakeresés | Rákattint a hibás szóra, és beírja a helyes változatot | hely + elfogadott válaszok listája |
+
+Első körben mind a 7 típus grammarhoz és vocabhoz is elérhető; a mintablokkok készítésekor (F0) derül ki, melyik párosítás nem ad jó feladatot – azt a konfigurátor elrejti.
+
+Beírós válasz összevetése: a kis- és nagybetű, a szóközök és az egyenes/görbe aposztróf nem számít; minden más igen.
+
+### 4.2 A blokkséma (az F0-ban véglegesítve)
+
+Kód: `engines/blocks/` – feladattípusonként egy modul ugyanazzal a felülettel: `SCHEMA` (a Gemini által elfogadott JSON Schema-részhalmaz, így ugyanaz az objektum megy a modellnek és a validálásnak), `check(block)` (amit séma nem tud: pontosan egy helyes válasz, a helyes válasz az opciók között, elemszám, egyedi azonosítók, a szöveg hiányjelei és a kulcs egyezése), `score(block, answers)` (tiszta függvény, a böngésző és a function is ezt hívja), `render(block, el, opts)` (csak a kliens). Közös mezők minden blokkon: `type`, `level`, `kind` (grammar|vocab), `topicId`, `instruction`, `items[]`, `example?`. A modulok függőség nélküliek, a functionsbe a `scripts/sync-engines.mjs` másolja (Potluck-minta).
+
+## 5. Tartalomkészlet
+
+A készlet blokkverziókból áll, minden blokk-kulcshoz legfeljebb 10 aktív verzió tartozik.
+
+### 5.1 Mikor ad a készlet, és mikor generál
+
+A rendszer blokkonként dönt, nem feladatlaponként: egy 4 blokkos lapnál 3 blokk jöhet készletből, 1 frissen.
+
+```mermaid
+flowchart TB
+  K[Blokk-kérés: szint + típus + téma + feladattípus] --> E{Kapott már ebből<br/>a kulcsból a tanár?}
+  E -- Nem, első kérés --> A10{Van 10 aktív verzió?}
+  E -- Igen, újabb kérés --> A5{Van legalább 5 aktív,<br/>és köztük nem látott?}
+  A10 -- Igen --> P[Készletből: egy nem látott verzió<br/>MI-hívás nélkül]
+  A10 -- Nem --> G[Új verzió generálása]
+  A5 -- Igen --> P
+  A5 -- Nem --> G
+  G --> C{10 aktív már megvolt?}
+  C -- Igen --> R[A legrégebbi vagy legtöbbet jelentett<br/>verzió nyugdíjba megy]
+  C -- Nem --> S[Az új verzió aktív lesz]
+  R --> S
+```
+
+- **Első kérés:** 10-nél kevesebb aktív verziónál mindig új generálás; 10-nél készletből.
+- **Újabb kérés:** legalább 5 aktív verziónál, ha van köztük nem látott, készletből; különben generálás.
+- **Plafon:** 10 aktív verziónál a generálás előtt a legrégebbi vagy a legtöbbet jelentett verzió nyugdíjba megy.
+
+Egy kulcs feltöltése legfeljebb 10 generálás; utána csak akkor van új MI-hívás, ha egy tanár mind a 10 verziót látta. A nyugdíjazott verzió nem törlődik (a korábbi feladatlapok hivatkoznak rá), csak új kérésre nem kerül elő. Egy elmentett verzió tartalma soha nem változik; javításkor új verzió születik.
+
+A döntés tiszta függvény (`engines/pool.js`, egységtesztelve); a kiválasztás és a `wsSeen` frissítése egy Firestore-tranzakcióban fut, hogy két egyidejű kérés ne lépje túl a 10-es plafont.
+
+### 5.2 Témakatalógus
+
+A témák közös katalógusban élnek (`wsTopics`), szintenként és típusonként, kanonikus névvel és alternatív nevekkel (például „present perfect”, „befejezett jelen”). A kezdő katalógust az F3-ban a tulajdonos hagyja jóvá (szintenként és típusonként a szokásos tankönyvi témák).
+
+### 5.3 Saját téma
+
+1. Egyezés a kanonikus és alternatív nevek között, MI nélkül (kliensoldalon, normalizált szöveggel).
+2. Nincs találat → `wsMatchTopic` callable: egy olcsó Gemini-hívás a katalógus egyik témájához illeszti, a tanár megerősíti. Kredit nem vonódik le (sebességkorlát: tanáronként óránként 20).
+3. Tényleg új → ugyanaz a hívás kiszűri a nyelvtanuláshoz nem illő vagy iskolába nem való témát, és új témát nyit `private` állapotban.
+
+Az új téma azonnal használható a létrehozójának, a közös listában csak admin-jóváhagyás után jelenik meg.
+
+### 5.4 Témamag
+
+Minden téma szintenként egy egyszer generált, eltárolt témamagot kap (`wsTopics/{id}.seeds.<szint>`), és az összes blokk ebből dolgozik. Az első blokk-generáláskor jön létre, külön kredit nélkül.
+
+- **Vocab:** 12–16 elemű szólista, így ugyanannak a lapnak a párosítós és a gap-fill blokkja ugyanazokat a szavakat gyakoroltatja.
+- **Grammar:** rövid hatókör-leírás, mit fed a szerkezet az adott szinten (például B1 present perfect: for, since, already, yet, folyamatos alak nélkül).
+
+## 6. Generálás és minőség
+
+A minőséget a tulajdonos mintablokkjai adják: minden generáláshoz a rendszer kikeresi a feladattípushoz és szinthez legjobban illő 1–2 mintát, és a promptba teszi. Ez a tényleges RAG, a készlet gyorsítótárként működik.
+
+### 6.1 Mintablokkok
+
+- Ugyanabban a sémában vannak, mint a generált blokkok, így a modell a kimenet alakját is belőlük tanulja.
+- Induláshoz feladattípusonként legalább 1 minta grammarból és vocabból: kb. 10–14 mintablokk, 2–3 teljes mintafeladatlapból.
+- Az admin felületen egy jól sikerült generált blokk mintává léptethető elő.
+
+### 6.2 Egy blokk generálása
+
+1. A function összerakja a promptot: szabályok (verziózott fájl, `functions/prompts/<id>.md`), témamag, 1–2 minta, a kulcs meglévő verzióinak mondatai azzal, hogy ne ismételje.
+2. Gemini-hívás kötött sémájú JSON-válasszal (a feladattípus `SCHEMA`-ja; a QotD/Potluck hívásformája).
+3. Automatikus ellenőrzés: séma, `check()`, nincs ismétlődő mondat a korábbi verziókkal.
+4. Hibánál egy újrapróbálkozás. Ha az is elbukik, a tanár hibaüzenetet kap, a kredit visszaíródik.
+5. A jó blokk aktív verzióként bekerül a készletbe.
+
+Modell: `gemini-3.8-flash`, egyetlen konstans a `functions/llm.js`-ben (hub-szabály: nem cseréljük, ha nem elérhető, a hívás `ModelUnavailableError`-ral bukik, helyettesítő nincs). Az emulátorban alapból mock fut (ingyenes); valódi hívás `WS_MOCK_MODEL=false`-szal. Minden hívás naplósort ír (`ws-model`: lépés, próbálkozás, tokenek) – ebből mérjük az F2-ben a blokkonkénti költséget.
+
+### 6.3 Tartalmi szabályok a promptban
+
+- Minden mondat új, természetes, és a megadott szint szókincsén marad.
+- A beírós feladatoknál a modell minden elfogadható választ felsorol (például összevont és teljes alak).
+- A feleletválasztósnál a rossz opciók valós diákhibákat tükröznek, és egyik sem védhető helyesként.
+- A tartalom angol nyelvű (nemzetközi piac).
+
+### 6.4 Hibás tartalom
+
+A tanári előnézetben minden blokkon „Report a problem” gomb (`wsReport` callable). A jelentés az admin felületre kerül; 3 különböző tanár jelentése után a verzió automatikusan kikerül a forgásból (`flagged`), amíg az admin meg nem nézi.
+
+## 7. Megjelenítési réteg
+
+A kinézet és a gamifikáció nem része a készletnek: egyetlen megjelenítő (`public/js/sheet/`) rajzolja ki a blokkok JSON-ját a tanár beállításaival. Ugyanaz a blokkverzió bármelyik kinézettel és játékmóddal kiadható, újragenerálás nélkül, és a kiadott lap kinézete utólag is átállítható, kredit nélkül.
+
+### 7.1 Gamifikációs módok
+
+| Mód | Mit lát a diák | Mit állít be a tanár |
+| --- | --- | --- |
+| Nincs | Sima önellenőrző lap pontszámmal | semmit |
+| Streak | Számláló az egymás utáni helyes válaszokról; a cél elérésekor megnyílik a jutalom | a cél hosszát és a jutalmat: szöveg, kép vagy link |
+| Szintlépés | XP minden helyes válaszért, szintlépés a küszöböknél | semmit, a küszöbök a lap hosszához igazodnak |
+| Trófeagyűjtés | Trófeák teljesítményekért (hibátlan blokk, a teljes lap befejezése…) | semmit, a trófeakészlet közös |
+
+A visszajelzésekben a birka kabala szerepel (szintlépés, trófea, streak), a kinézethez igazodó színben.
+
+A streak-jutalom a tanár feladatlapjához tartozik. Képes jutalom: kliensoldali WebP-konverzió (a hub admin mintája), legfeljebb 2 MB, Storage `ws/rewards/{uid}/{worksheetId}.webp`; a storage-szabály a hub `storage.rules`-ában. A link új lapon nyílik (`rel="noopener"`), csak `https://`.
+
+## 8. Megosztás és eredmények
+
+A diák a linkre kattint, becenevet ír, kitölti a lapot; a tanár a saját felületén látja az eredményt.
+
+### 8.1 Kiadás
+
+- Egy feladatlapból több kiadás készíthető, mindegyik saját linkkel (`worksheep.mrandrewshub.com/w/<kód>`, 6 karakteres kód, `wsCodes`) és szabadon beírható címkével. A kiadás az egyetlen egység, amelyhez eredmények tartoznak.
+- Új kiadás ingyenes.
+- A tanár bármikor lezárhatja; utána a link nem fogad új kitöltést.
+
+### 8.2 Kitöltés
+
+- A becenév mellett rövid figyelmeztetés: ne teljes nevet adjon meg.
+- Belépés: anonim Firebase Auth (a böngésző megőrzi, így újratöltés után ott folytatja, ahol abbahagyta); ez az eszközazonosító. Anonim fióknak nem jön létre `users/{uid}` dokumentum.
+- Az eredmény blokkonként mentődik a `wsSaveBlock` callable-lel: a function ellenőrzi, hogy a kiadás nyitott, és a tárolt megoldókulcsból újraszámolja a pontot, így a tanárnál látott eredmény nem hamisítható. Azonnali visszajelzés a böngészőben (`score()`).
+- Sebességkorlát: kiadásonként legfeljebb 200 kitöltés, egy eszközről percenként legfeljebb 30 mentés.
+
+### 8.3 Tanári eredménynézet
+
+Kiadásonként táblázat: becenév, összpontszám, blokkonkénti pontszám, kitöltési idő, állapot (folyamatban vagy kész). Alatta a legtöbbször elrontott feladatok listája. CSV-export; egy-egy sor törölhető (például sértő becenév miatt).
+
+### 8.4 Hibaelemzés
+
+A tanár egy kiadás eredménynézetében 1 kreditért elemzést kér (`wsAnalyze`), az összes kitöltésre. A Gemini a hibás válaszokat a beírt rossz megoldásokkal kapja meg, és kötött sémában adja vissza:
+
+- a tipikus hibamintákat (például „have és has keverése egyes szám harmadik személyben”),
+- mintánként az érintett diákok számát és beceneveit,
+- 2–3 példát a tényleges rossz válaszokból,
+- mintánként egy rövid tanítási javaslatot.
+
+Az elemzés a kiadás mellé tárolódik, újbóli megnyitása ingyenes. Mindig MI-hívás, készlet nincs. A diákok beírt szövege a promptban anyag, nem utasítás (hub biztonsági audit A-4 mintája).
+
+### 8.5 Follow-up feladatlap
+
+A kész elemzésből további 1 kreditért follow-up lap kérhető (`wsFollowUp`), amely a feltárt hibamintákat gyakoroltatja; ugyanaz a 7 típus, megjelenítő és megosztás. Egyedi tartalom: a tanár saját lapja, nem kerül a közös készletbe, a verziószabályok nem vonatkoznak rá; a mintablokkok és az automatikus ellenőrzés itt is működnek.
+
+## 9. Kreditek
+
+Egy feladatlap 1 kredit, akár készletből jön, akár frissen készül; a tanár nem látja a különbséget. A hub kreditrendszere adja (`settings/credits.prices`), az app csak levon.
+
+| Művelet | Árlistakulcs | Ár |
+| --- | --- | --- |
+| Feladatlap generálása | `worksheep/worksheet` | 1 kredit |
+| Hibaelemzés egy kiadásra | `worksheep/analysis` | 1 kredit |
+| Follow-up feladatlap | `worksheep/follow-up` | 1 kredit |
+| Újragenerálás | `worksheep/regenerate` | nyitott (14/1) |
+| Témaillesztés (saját téma) | – | ingyenes |
+| Új kiadás, kinézet vagy gamifikáció módosítása, eredmények, export | – | ingyenes |
+| Sikertelen generálás vagy elemzés | – | visszaírva, nettó 0 |
+
+A fix ár mellett a blokkok száma határozza meg egy friss lap költségét: 6 blokknál legfeljebb 6 generálás (+ esetleg 1 témamag) jut 1 kreditre. Az újragenerálás árazásához az F2-ben mért blokkonkénti tokenköltség kell.
+
+A levonás és a feladatlap mentése egy functionben fut: előbb levonás tranzakcióban, utána generálás, végül mentés; ha bármelyik lépés elbukik, a kredit visszaíródik. Nem fordulhat elő, hogy a kredit elfogy, de a lap nem jön létre.
+
+Hub pass szerepe (nem-AI fizetős funkciók): nyitott (14/11).
+
+## 10. Adatmodell
+
+Firestore a közös `mrashub` projektben, `ws`-előtaggal (a Hubbaloo/Potluck mintájára). A rules-blokk a hub `firestore.rules`-ában él (`// ---- Worksheep` … `// ---- end Worksheep`); az itteni másolat csak az emulátornak kell, innen rules nem telepíthető (`deny-deploy` predeploy).
+
+| Gyűjtemény | Mit tárol | Fő mezők | Ki írja / olvassa |
+| --- | --- | --- | --- |
+| `wsTopics/{id}` | Témakatalógus | level, kind, name, aliases[], seeds{<szint>}, status (approved, private, banned), owner | function ír; belépett tanár olvassa az `approved`-ot és a saját `private`-ját |
+| `wsSamples/{id}` | Mintablokkok | type, kind, level, block, active | function (admin-callable) ír; kliens nem olvassa |
+| `wsBlockKeys/{key}` | Blokk-kulcsok | level, kind, topicId, type, activeCount | function ír; tanár olvassa |
+| `wsBlockKeys/{key}/versions/{v}` | Blokkverziók | block, status (active, retired, flagged, banned), reports, createdAt, model, promptVersion | function ír; tanár és a kiadás diákja olvassa |
+| `wsSeen/{uid}` | Mit kapott már a tanár | keys{<key>: [verzióazonosítók]} | function ír; nem olvassa kliens |
+| `wsWorksheets/{id}` | A tanár feladatlapjai | owner, title, level, kind, topicId, blocks[] (key + version, vagy follow-upnál maga a blokk), skin, game{mode, streakGoal, reward}, origin (pool, follow-up), createdAt | function hozza létre; a tulajdonos olvassa, kinézetet/játékot callable-lel állít |
+| `wsEditions/{id}` | Kiadások | worksheetId, owner, label, code, status (open, closed), createdAt | function ír; tulajdonos olvassa; diák a kódon át |
+| `wsEditions/{id}/attempts/{aid}` | Kitöltések | nickname, deviceUid, blocks{<i>: score, answers}, total, startedAt, finishedAt, deleteAt | function ír; tulajdonos olvassa |
+| `wsEditions/{id}/analysis/{n}` | Hibaelemzés | patterns[] (name, students, nicknames[], examples[], tip), attemptsCount, createdAt | function ír; tulajdonos olvassa |
+| `wsCodes/{code}` | Rövid kód → kiadás | editionId, status | function ír; bárki olvashat egy kódot |
+| `wsReports/{id}` | Hibajelentések | blockKey, version, reporter, note, status | function ír; admin olvassa |
+| `wsLimits/{id}` | Sebességkorlátok | count, deleteAt | csak function, TTL |
+
+A készletből épülő feladatlap nem másolja a blokkok tartalmát, csak hivatkozik a verziókra (a verzió tartalma soha nem változik). A diák a lapot a `wsOpenEdition` callable-től kapja: a function a hivatkozott verziókat összeszedi, és a kiadás nyitottságát is ellenőrzi.
+
+**Megőrzés:** a kitöltések 12 hónapig maradnak (Firestore TTL a `deleteAt` mezőn), lásd 14/8.
+
+**Kapcsolat a hub fióktörlésével:** a hub `functions/user-data.js` `OWNED` listájába: `wsWorksheets` (owner), `wsEditions` (owner, alkollekciókkal, `also`: `wsCodes/<code>`); `BY_UID`: `wsSeen`; a Storage `ws/rewards/<uid>/` mappa; a `wsReports` jelentője névtelenítve marad, a `private` témák tulajdonosa törlődik. Ugyanez adja az adatexportot.
+
+## 11. Arculat
+
+### 11.1 Tanári felület
+
+A tanári felület (belépés, konfigurátor, saját lapok, eredmények, admin) **a hub arculatát** kapja: a hub `shared/tokens.css` és `base.css` másolata (`npm run sync:hub`), Fredoka / Caveat Brush / Shantell Sans, cream háttér, board-green fejléc, sárga fő gomb, pirula gombok, árnyék és színátmenet nélkül, Tabler Icons outline. A hub logójele helyén a Worksheep kabala-logó áll; a fejlécben „Worksheep” felirat, mellette kis „by Mr. Andrew's Hub” utalás.
+
+### 11.2 Kinézetek a feladatlapon (5)
+
+A kinézet a diák által látott lapot és a tanári előnézetet szabja. Technika: témacsomag = CSS-változókészlet egy `[data-skin="<id>"]` szelektoron (`public/css/skins/<id>.css`) + háttér + ikon- és kabalaszín; az elrendezés, a betűméret-skála és a vezérlők minden kinézetben azonosak, így a megjelenítő kinézetfüggetlen. Mindegyik kinézetnek telefonon, WCAG AA kontraszttal kell működnie.
+
+| Azonosító | Kinézet | Állapot |
+| --- | --- | --- |
+| `hub` | Hub – a hub arculata (alapértelmezett) | rögzítve |
+| `?` | 1. alternatíva | jelölt, F7-ben választva |
+| `?` | 2. alternatíva | jelölt, F7-ben választva |
+| `?` | 3. alternatíva | jelölt, F7-ben választva |
+| `?` | 4. alternatíva | jelölt, F7-ben választva |
+
+Jelöltek a választáshoz (az F7-ben látható változatokból dönt a tulajdonos): *Notebook* (kockás füzetlap, kék tinta, ceruzás kiemelés), *Comic* (vastag kontúr, raszterpontok, buborékok – a gamifikációhoz illik), *Meadow* (birkás rét, felhők, lágy pasztell – A1–A2-re, fiatalabbaknak), *Night* (sötét, nagy kontrasztú – esti házihoz), *Arcade* (pixeles, retró – kamaszoknak). A hub-szabályok (nincs árnyék, nincs színátmenet) csak a `hub` kinézetre kötelezők.
+
+### 11.3 Kabala és logó
+
+Vicces birka kabala, amely a logó, az appikon, a favicon és a gamifikációs visszajelzések alapja. Az F0 része, a megjelenítő (F1) előtt kell. Követelmények: egyszerű, 16 px-en is felismerhető jel (fej), teljes alakos változat néhány pózzal (alap, örül, gondolkodik, trófeával); SVG, kevés szín, a hub palettájához illő (board-green / yellow / cream), a kinézetekhez átszínezhető (CSS-változós kitöltés). Eszköz: SVG-vázlat itt, és/vagy ChatGPT-képgenerálás, amit utána SVG-be rajzolunk át (14/13).
+
+## 12. Admin felület
+
+Az app saját adminja (`/admin.html`), a Potluck-döntés mintájára (a hub adminja csak fizetést, kreditet és regisztrációt kezel). Hozzáférés: a hub `settings/admins.emails` listája, minden írás admin-callable-lel.
+
+- **Minták:** feltöltés (JSON, validálva), szerkesztés, kikapcsolás, generált blokk előléptetése mintává.
+- **Témák:** katalógus szerkesztése, a beírt új témák jóváhagyása, összevonása meglévővel vagy tiltása.
+- **Hibajelentések:** a jelentett verzió megtekintése, tiltása vagy visszaengedése.
+- **Készletáttekintő:** kulcsonként az aktív verziók száma, a készletből és a generálásból teljesített kérések aránya, napi generálásszám (`wsStats/{nap}` számlálók, function írja).
+
+A készletből teljesített kérések aránya az app legfontosabb mutatója: ez mutatja, mennyi tokent spórol ténylegesen a rendszer.
+
+## 13. Fejlesztési fázisok
+
+Kilenc fázis, mindegyik végén STOP-kapu a tulajdonos jóváhagyásával. A sorrend a legnagyobb kockázatot veszi előre: előbb a megjelenítő és a generálás minősége, utána a készlet és a többi funkció.
+
+| Fázis | Mi készül el | STOP-kapu |
+| --- | --- | --- |
+| F0 Előkészítés | Repóváz (Potluck-minta: `public/`, `engines/`, `functions/`, `scripts/serve.mjs`, `sync-hub.mjs`, `sync-engines.mjs`, `build-web.mjs`, `deny-deploy.mjs`, `tests/`), `npm run sync:hub` a hub tokenjeivel és `sso.js`-ével; **kabala és logó**; a blokk JSON-sémája a 7 feladattípusra; a tulajdonos mintablokkjai a sémában | Jóváhagyod a sémát, a mintákat és a kabalát |
+| F1 Megjelenítő | A 7 feladattípus kirajzolása és önellenőrzése (`render`, `score`) kézzel írt JSON-ból, a `hub` kinézettel; `node:test` tesztek a pontozóra | Kipróbálod a mintáidat telefonon |
+| F2 Generálás | `worksheep` functions-codebase, `llm.js`, promptok, automatikus ellenőrzés, mock és valódi hívás az emulátorban, kreditlevonás/visszaírás a hub mintájával, tokenköltség mérése, még készlet nélkül | Átnézel 20 generált blokkot, és megfelel a minőség |
+| F3 Készlet | Témakatalógus (kezdő lista), saját téma 3 lépcsője, témamag, az 5-ös és 10-es küszöb, `wsSeen`, nyugdíjazás | Szimulált kérésekkel ellenőrzöd a készletarányt |
+| F4 Konfigurátor | Tanári belépőoldal (hub-minta, SSO), a hétlépéses folyamat, előnézet, hibajelentés gomb, saját feladatlapok listája | Végigmész a folyamaton tanárként |
+| F5 Megosztás és eredmények | Kiadás és rövid kód, kitöltés becenévvel (anonim Auth, `wsSaveBlock`), eredménynézet, CSV-export, TTL | Próba egy valódi csoporttal |
+| F6 Hibaelemzés és follow-up | `wsAnalyze`, `wsFollowUp` | Egy valódi kiadás elemzését és follow-upját átnézed |
+| F7 Gamifikáció és kinézetek | Streak jutalommal (képfeltöltés), szintlépés, trófeák, a 4 alternatív kinézet | Kiválasztod a kinézeteket látható variációkból |
+| F8 Publikálás | Admin felület; a hubban: rules-blokk, storage-szabály, TTL, `sso.js` `APP_ORIGINS`/`APP_NAMES`/`APP_PATHS`, `user-data.js`, `settings/credits` árlistasorok + `hub/js/pricing.js` címkék, hub-termék (`type: app`), Privacy-kiegészítés (diákbecenevek, Gemini, 12 hónap); aldomain (Cloudflare Pages + Auth Authorized domains); landing oldal (Pixel, OG-tagek); végigteszt mobilon és asztalon, nem-admin és diákfiókkal | Jóváhagyod az élesítést |
+
+Az F2 végére derül ki, hogy a minták elég jó minőséget adnak-e; ha nem, itt még olcsó változtatni a mintákon és a prompton.
+
+A hub-oldali változtatások (rules, `sso.js`, `user-data.js`, árlista) a hub repójában, külön commitban és a hubról telepítve készülnek; az emulátoros fejlesztéshez addig az itteni másolatok elegendők.
+
+## 14. Nyitott kérdések
+
+Mindegyikhez javaslat tartozik; az első kettő költséget érint, a többi ráér az adott fázis előtt.
+
+| # | Kérdés | Javaslat |
+| --- | --- | --- |
+| 1 | Hogyan működjön és mennyibe kerüljön az újragenerálás? | Az F2-ben mért blokkonkénti tokenköltség alapján dől el |
+| 2 | Frissíthető-e a hibaelemzés, ha új kitöltések érkeztek? | Igen, új elemzésként, újabb 1 kreditért |
+| 3 | Hány kitöltéstől kérhető hibaelemzés? | Legalább 3 befejezett kitöltéstől |
+| 4 | Milyen nyelvűek az utasítások, kell-e magyar jelentés a vocabnál? | Csak angol; a magyar jelentés a nemzetközi piacon nem kell |
+| 5 | Mely szintek legyenek? | A1–C1, C2 nélkül |
+| 6 | Kombinálhatók-e a gamifikációs módok? | Feladatlaponként egy mód |
+| 7 | Többször kitölthető-e ugyanaz a kiadás, és mi van azonos becenévnél? | Több próbálkozás engedélyezett, a tanár az első és a legjobb eredményt látja; azonos becenévnél a második „(2)” jelölést kap |
+| 8 | Meddig maradnak meg az eredmények? | 12 hónapig, utána TTL törli |
+| 9 | Hol történik a válaszok ellenőrzése? | Azonnali visszajelzés a böngészőben, a tanárnál látott pont a functionben újraszámolva (8.2). A megoldókulcs a böngészőben kiolvasható marad; dolgozatmódhoz (kulcs csak a szerveren, visszajelzés a végén) külön döntés kell |
+| 10 | Név és aldomain | Eldőlt: Worksheep; aldomain javaslat `worksheep.mrandrewshub.com` |
+| 11 | Mit ad a Hub pass a Worksheepben (nem-AI fizetős funkció)? | Javaslat: a CSV-export és a 4 alternatív kinézet Hub pass-szal; a generálás, elemzés, follow-up mindenkinek kreditből |
+| 12 | Melyik 4 alternatív kinézet legyen? | Az F7-ben, látható változatokból (jelöltek: 11.2) |
+| 13 | Kabala: SVG-ben itt, vagy ChatGPT-képgenerálással? | Első vázlat SVG-ben itt (gyors, átszínezhető); ha nem elég karakteres, ChatGPT-kép, majd átrajzolás SVG-be |
+| 14 | Landing oldal szövege | Az F8-ban, a Potluck landing szerkezetével |

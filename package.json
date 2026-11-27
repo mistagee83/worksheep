@@ -1,0 +1,12 @@
+{
+  "name": "worksheep",
+  "private": true,
+  "type": "module",
+  "description": "Worksheep: self-checking English worksheets for teachers. Dev tooling only; the front end has no framework and no bundler.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}
