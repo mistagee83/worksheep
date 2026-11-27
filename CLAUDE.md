@@ -67,7 +67,7 @@ Ha a spec és ez a fájl ellentmond, a spec nyer, és ezt a fájlt kell javítan
 
 ## Hol tartunk
 
-- [ ] F0 Előkészítés – spec a stackre, repóváz, blokkséma (`engines/blocks/`), 14 mintablokk (`samples/`), kabala és logó (2026-11-27; kabala jóváhagyva); a séma és a minták jóváhagyásra várnak
+- [x] F0 Előkészítés – spec a stackre, repóváz, blokkséma (`engines/blocks/`), 14 mintablokk (`samples/`), kabala és logó (lezárva 2026-11-27)
 - [ ] F1 Megjelenítő
 - [ ] F2 Generálás
 - [ ] F3 Készlet
