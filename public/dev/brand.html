@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Worksheep brand</title>
+  <link rel="icon" href="/img/brand/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Fredoka:wght@500;600&family=Shantell+Sans:wght@400;600&display=swap">
+  <link rel="stylesheet" href="/css/hub/tokens.css">
+  <link rel="stylesheet" href="/css/hub/base.css">
+  <style>
+    body { margin: 0; background: var(--c-bg); color: var(--c-text); font-family: var(--font); }
+    header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--board-green); color: var(--cream); }
+    header img { width: 44px; height: 44px; }
+    header .name { font-family: var(--font-display); font-weight: 600; font-size: 24px; color: var(--yellow); }
+    header .by { font-size: 13px; color: var(--yellow-pale); }
+    main { max-width: 1000px; margin: 0 auto; padding: 16px; }
+    h2 { font-family: var(--font-display); font-weight: 600; margin: 32px 0 12px; }
+    .row { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; }
+    .card { background: var(--white); border: 1px solid var(--sand); border-radius: 16px; padding: 12px; text-align: center; font-size: 13px; }
+    .card.green { background: var(--board-green); color: var(--cream); border-color: var(--board-green); }
+    .poses img, .poses svg { width: 200px; height: auto; display: block; }
+    .skin-a { --sheep-wool: #FFFFFF; --sheep-face: #E9D3C0; --sheep-cheek: #D9A08A; --sheep-ink: #1B2F3E; --sheep-accent: #E8735A; }
+    .skin-b { --sheep-wool: #FFE9A8; --sheep-face: #F2C6B4; --sheep-ink: #2E1F15; --sheep-accent: #7CC6A4; }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="/img/brand/mark.svg" alt="">
+    <div><div class="name">Worksheep</div><div class="by">by Mr. Andrew's Hub</div></div>
+  </header>
+  <main>
+    <h2>Poses</h2>
+    <div class="row poses">
+      <div class="card"><img src="/img/brand/mascot-default.svg" alt="">default</div>
+      <div class="card"><img src="/img/brand/mascot-happy.svg" alt="">happy</div>
+    </div>
+
+    <h2>Mark and icons</h2>
+    <div class="row">
+      <div class="card"><img src="/img/brand/mark.svg" width="128" alt=""><br>mark.svg</div>
+      <div class="card green"><img src="/img/brand/mark.svg" width="128" alt=""><br>mark on green</div>
+      <div class="card"><img src="/img/brand/icon.svg" width="128" alt=""><br>icon.svg</div>
+      <div class="card"><img src="/img/brand/favicon.svg" width="64" alt=""> <img src="/img/brand/favicon.svg" width="32" alt=""> <img src="/img/brand/favicon.svg" width="16" alt=""><br>favicon 64 / 32 / 16</div>
+      <div class="card"><img src="/img/brand/icon.svg" width="32" alt=""> <img src="/img/brand/icon.svg" width="16" alt=""><br>icon 32 / 16</div>
+      <div class="card"><img src="/img/brand/mark.svg" width="24" alt=""> <img src="/img/brand/mark.svg" width="16" alt=""><br>mark 24 / 16</div>
+    </div>
+
+    <h2>Recolouring (inline SVG, CSS variables)</h2>
+    <div class="row poses" id="recolor"></div>
+  </main>
+  <script type="module">
+    // Inline copies take the --sheep-* variables of their container (how the skins will recolour the mascot).
+    const box = document.getElementById('recolor');
+    for (const [cls, pose] of [['', 'happy'], ['skin-a', 'happy'], ['skin-b', 'default']]) {
+      const card = document.createElement('div');
+      card.className = `card ${cls}`;
+      card.innerHTML = (await (await fetch(`/img/brand/mascot-${pose}.svg`)).text()) + (cls || 'hub');
+      box.append(card);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+{
+  "id": "b2-vocab-work",
+  "title": "Work and careers",
+  "level": "B2",
+  "kind": "vocab",
+  "topicId": "work-and-careers",
+  "blocks": [
+    {
+      "type": "word-form",
+      "level": "B2",
+      "kind": "vocab",
+      "topicId": "work-and-careers",
+      "instruction": "Complete each sentence with the correct form of the word given.",
+      "example": { "id": "0", "prompt": "He works as an ___ for a large firm.", "base": "ACCOUNT", "accepted": ["accountant"] },
+      "items": [
+        { "id": "1", "prompt": "She is very ___ and always finishes her projects early.", "base": "ORGANISE", "accepted": ["organised", "organized"] },
+        { "id": "2", "prompt": "The company is looking for an ___ to help with its social media.", "base": "ASSIST", "accepted": ["assistant"] },
+        { "id": "3", "prompt": "After ten years, he finally got a ___ to senior manager.", "base": "PROMOTE", "accepted": ["promotion"] },
+        { "id": "4", "prompt": "Her ___ for the job was obvious from the first interview.", "base": "ENTHUSIASTIC", "accepted": ["enthusiasm"] },
+        { "id": "5", "prompt": "Many young people in the town are ___ because there aren't enough jobs.", "base": "EMPLOY", "accepted": ["unemployed"] },
+        { "id": "6", "prompt": "We need someone who is ___ and can work without supervision.", "base": "DEPEND", "accepted": ["independent", "dependable"] },
+        { "id": "7", "prompt": "The ___ of a new manager surprised everyone in the office.", "base": "APPOINT", "accepted": ["appointment"] },
+        { "id": "8", "prompt": "I found the training course really ___; I learned a lot.", "base": "USE", "accepted": ["useful"] }
+      ]
+    },
+    {
+      "type": "open-gap",
+      "level": "B2",
+      "kind": "vocab",
+      "topicId": "work-and-careers",
+      "instruction": "Write the missing preposition in each gap.",
+      "example": { "id": "0", "prompt": "Lisa works ___ a big bank in the city.", "accepted": ["for", "at"] },
+      "items": [
+        { "id": "1", "prompt": "She applied ___ three jobs last month.", "accepted": ["for"] },
+        { "id": "2", "prompt": "I'm responsible ___ training new staff.", "accepted": ["for"] },
+        { "id": "3", "prompt": "He's very good ___ dealing with difficult customers.", "accepted": ["at"] },
+        { "id": "4", "prompt": "We're interested ___ hiring more designers next year.", "accepted": ["in"] },
+        { "id": "5", "prompt": "She has been ___ maternity leave since March.", "accepted": ["on"] },
+        { "id": "6", "prompt": "Your salary depends ___ your experience.", "accepted": ["on", "upon"] },
+        { "id": "7", "prompt": "He retired ___ the age of sixty.", "accepted": ["at"] },
+        { "id": "8", "prompt": "Who is in charge ___ the marketing team?", "accepted": ["of"] }
+      ]
+    },
+    {
+      "type": "error-hunt",
+      "level": "B2",
+      "kind": "vocab",
+      "topicId": "work-and-careers",
+      "instruction": "Each sentence has one wrong word. Tap it and write the correct word.",
+      "items": [
+        { "id": "1", "sentence": "I need to do a decision about the job offer by Friday.", "wrong": "do", "accepted": ["make", "take"] },
+        { "id": "2", "sentence": "He got a promotion after he won a lot of experience abroad.", "wrong": "won", "accepted": ["gained", "got"] },
+        { "id": "3", "sentence": "Our team has to reach the deadline by the end of the week.", "wrong": "reach", "accepted": ["meet"] },
+        { "id": "4", "sentence": "The company gave him the sack because he was always lately.", "wrong": "lately", "accepted": ["late"] },
+        { "id": "5", "sentence": "I work from nine to five, so I have a full-day job.", "wrong": "full-day", "accepted": ["full-time"] },
+        { "id": "6", "sentence": "She's looking for a work with better pay.", "wrong": "work", "accepted": ["job", "position"] }
+      ]
+    }
+  ]
+}

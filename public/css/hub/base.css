@@ -1,0 +1,124 @@
+/* COPY of D:/dev/Edtechhub/shared/base.css (Mr. Andrew's EdTech Hub). Do not edit here: change the Hub's file,
+   then run `npm run sync:hub` in this repo. */
+/* Közös alapstílusok (hub + appok). Mobil-first.
+   Arculat: Mr. Andrew's EdTech Hub design system (2026-11-14). A nyers tokenek
+   (színek, betűk, térközök, sarkok) a /shared/tokens.css-ben vannak – azt előbb
+   kell betölteni. Itt csak a szerepalapú --c-* változók élnek.
+   Világos oldal (cream) az alap; a .theme-board egy board-green sávot ad
+   (fejléc, hero, feliratkozó sáv). A .theme-hub egy más tokenkészletű felületen
+   (pl. admin-előnézet) visszaadja a hub világos kinézetét. */
+:root, .theme-hub {
+  --c-bg: var(--cream);
+  --c-surface: var(--white);
+  --c-surface-2: var(--sand);
+  --c-text: var(--deep-green);
+  --c-muted: var(--muted);
+  --c-prose: var(--deep-green);
+  --c-border: var(--sand);
+  --c-primary: var(--yellow);          /* fő gomb */
+  --c-primary-ink: var(--deep-green);
+  --c-solid: var(--board-green);       /* kitöltött másodlagos gomb */
+  --c-solid-ink: var(--white);
+  --c-outline: var(--board-green);     /* körvonalas gomb */
+  --c-link: var(--board-green);
+  --c-accent: var(--coral-deep);       /* kiemelt szó világos háttéren (24 px felett) */
+  --c-focus: var(--board-green);
+  --c-header: var(--board-green);
+  --c-danger-bg: var(--danger-bg);
+  --c-danger-border: var(--danger);
+
+  --radius: var(--radius-md);
+  --font: var(--font-body);
+  --font-hand: var(--font-accent);
+  --maxw: 1120px;
+  --gutter: 16px;
+  color-scheme: light;
+}
+
+/* board-green sáv: fejléc, hero, feliratkozó sáv */
+.theme-board {
+  --c-bg: var(--board-green);
+  --c-text: var(--cream);
+  --c-muted: var(--on-green-muted);
+  --c-prose: var(--on-green-muted);
+  --c-border: rgba(251, 246, 234, .22);
+  --c-outline: var(--yellow);
+  --c-link: var(--yellow-pale);
+  --c-accent: var(--yellow);
+  --c-focus: var(--yellow);
+  color-scheme: dark;
+  background: var(--c-bg);
+  color: var(--c-text);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  font: var(--text-body);
+  color: var(--c-text);
+  background: var(--c-bg);
+}
+
+h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 600; }
+
+img { max-width: 100%; display: block; }
+a { color: var(--c-link); }
+
+.container {
+  width: 100%;
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+
+/* Gombok: pirula. Alap = sárga fő gomb (nézetenként 1–2), --solid = előfizetés /
+   másodlagos kitöltött, --ghost = körvonalas (egyszeri vásárlás, részletek). */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4em;
+  min-height: 44px;
+  padding: 10px 20px;
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--c-primary);
+  color: var(--c-primary-ink);
+  font: 600 15px/1.2 var(--font-body);
+  text-decoration: none;
+  cursor: pointer;
+}
+.btn:hover { filter: brightness(1.06); }
+.btn:focus-visible, a:focus-visible, button:focus-visible { outline: 3px solid var(--c-focus); outline-offset: 2px; }
+.btn--solid { background: var(--c-solid); color: var(--c-solid-ink); }
+.btn--ghost {
+  background: transparent;
+  color: var(--c-outline);
+  border-color: currentColor;
+}
+.btn--ghost:hover { filter: none; background: color-mix(in srgb, currentColor 8%, transparent); }
+
+/* Kiemelt szó: címsoronként legfeljebb egy (Caveat Brush). */
+.accent-word { font-family: var(--font-accent); font-weight: 400; font-size: 1.3em; line-height: 1; color: var(--c-accent); }
+.hand { font-family: var(--font-accent); font-weight: 400; color: var(--c-accent); }
+
+/* Kategóriacímke: pirula, a kártyasávval azonos pár. */
+.badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font: var(--text-caption);
+  color: var(--deep-green);
+  background: var(--sand);
+}
+.badge--app { background: var(--tag-app-bg); color: var(--tag-app-ink); }
+.badge--skill { background: var(--tag-skill-bg); color: var(--tag-skill-ink); }
+.badge--resource { background: var(--tag-resource-bg); color: var(--tag-resource-ink); }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}

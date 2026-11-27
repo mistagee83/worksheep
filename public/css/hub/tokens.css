@@ -1,0 +1,78 @@
+/* COPY of D:/dev/Edtechhub/shared/tokens.css (Mr. Andrew's EdTech Hub). Do not edit here: change the Hub's file,
+   then run `npm run sync:hub` in this repo. */
+/* Mr. Andrew's EdTech Hub – design-tokenek
+   Forrás: Design System artifact (project/tokens.json, 2026-11-14).
+   Egy téma van (világos oldal, board-green sávokkal); sötét téma nincs.
+   Betűk Google Fontsról:
+   https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Fredoka:wght@500;600&family=Shantell+Sans:wght@400;600&display=swap
+   A shared/base.css ezekre a nyers tokenekre épít szerepalapú (--c-*) változókat;
+   minden oldal előbb ezt, utána a base.css-t tölti be. */
+
+:root {
+  /* Színek */
+  --board-green: #23423A;     /* márka: fejléc, nyitó szakasz, feliratkozó sáv, kiemelt árazási kártya */
+  --deep-green: #17302A;      /* címsor és fő szöveg világos háttéren; felirat a yellow gombon */
+  --yellow: #F2C14E;          /* logójel, fő gomb; kiemelt szó sötét háttéren */
+  --yellow-pale: #F8E3A6;     /* menüpontok, apró feliratok board-green háttéren */
+  --cream: #FBF6EA;           /* kínálat-szakasz háttere; beviteli mező a zöld sávban */
+  --white: #FFFFFF;           /* kártyák és az árazási szakasz háttere */
+  --sand: #E8DFC8;            /* kártyakeret cream/white háttéren; semleges címke */
+  --blue-gray: #DCE8EF;       /* egyszeri vásárlás: Pay per item kártya háttere */
+  --blue-gray-line: #C2D3DD;  /* keret és címkeháttér a blue-gray kártyán */
+  --blue-ink: #27445A;        /* szöveg, pipa, címkefelirat blue-gray háttéren */
+  --coral: #F08A7B;           /* logó háromszöge; hangsúly board-green háttéren */
+  --coral-deep: #D9573F;      /* kiemelt szó világos háttéren – csak 24 px felett (3,6:1) */
+  --mint: #9AD4C8;            /* második akcentus, skill-csomagok */
+  --muted: #4E5F59;           /* másodlagos szöveg cream/white háttéren */
+  --on-green-muted: #D6E3DE;  /* másodlagos szöveg board-green háttéren */
+
+  /* Kategóriák (címke + kártyasáv ugyanazt a párt kapja) */
+  --tag-app-bg: #FCE3DE;
+  --tag-app-ink: #8F3A2D;
+  --tag-skill-bg: #D9F0EA;
+  --tag-skill-ink: #1F5C4F;
+  --tag-resource-bg: #FBE9C8;   /* sárga pár; az artifactban tag-course-* (a kurzus típus kivezetve) */
+  --tag-resource-ink: #7A4E08;
+
+  /* Jelzőszínek (ikon/keret; feliratnak a -bg + -ink pár) */
+  --success: #2E8B6A;
+  --success-bg: #DDF1E6;
+  --success-ink: #1E6B4C;
+  --warning: #E09B2D;         /* csak ikon/kitöltés, szövegnek nem (fehéren 2,4:1) */
+  --warning-bg: #FBE9C8;      /* az artifactban tag-course-bg néven (a kurzus típus kivezetve) */
+  --warning-ink: #7A4E08;     /* az artifactban tag-course-ink néven */
+  --danger: #D9534F;
+  --danger-bg: #F9DCDA;
+  --danger-ink: #8C2A26;
+
+  /* Betűcsaládok */
+  --font-display: Fredoka, system-ui, sans-serif;        /* 600: címsor, kártyacím, ár, logófelirat */
+  --font-accent: "Caveat Brush", cursive;                /* címsoronként max. egy szó */
+  --font-body: "Shantell Sans", system-ui, sans-serif;   /* 400/600: szöveg, gomb, címke, űrlap */
+
+  /* Betűméretek (méret / sorköz / vastagság) */
+  --text-display: 600 40px/1.12 var(--font-display);
+  --text-h1: 600 32px/1.12 var(--font-display);
+  --text-h2: 600 26px/1.15 var(--font-display);
+  --text-h3: 600 20px/1.2 var(--font-display);
+  --text-accent-word: 400 42px/1 var(--font-accent);     /* a címsor méretének kb. 1,3-szorosa */
+  --text-body: 400 16px/1.6 var(--font-body);
+  --text-body-sm: 400 14px/1.6 var(--font-body);
+  --text-label: 600 14px/1.2 var(--font-body);
+  --text-caption: 600 12px/1.4 var(--font-body);
+
+  /* Térközök */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Sarkok */
+  --radius-sm: 8px;
+  --radius-md: 14px;    /* kártyák */
+  --radius-lg: 22px;    /* nagy felületek, appikon-csempe */
+  --radius-pill: 999px; /* gombok, címkék, beviteli mező */
+}

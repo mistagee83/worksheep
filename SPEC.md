@@ -94,6 +94,20 @@ Beírós válasz összevetése: a kis- és nagybetű, a szóközök és az egyen
 
 Kód: `engines/blocks/` – feladattípusonként egy modul ugyanazzal a felülettel: `SCHEMA` (a Gemini által elfogadott JSON Schema-részhalmaz, így ugyanaz az objektum megy a modellnek és a validálásnak), `check(block)` (amit séma nem tud: pontosan egy helyes válasz, a helyes válasz az opciók között, elemszám, egyedi azonosítók, a szöveg hiányjelei és a kulcs egyezése), `score(block, answers)` (tiszta függvény, a böngésző és a function is ezt hívja), `render(block, el, opts)` (csak a kliens). Közös mezők minden blokkon: `type`, `level`, `kind` (grammar|vocab), `topicId`, `instruction`, `items[]`, `example?`. A modulok függőség nélküliek, a functionsbe a `scripts/sync-engines.mjs` másolja (Potluck-minta).
 
+A séma típusonként (F0-javaslat, jóváhagyásra). A `type`, `level`, `kind`, `topicId` mezőt a function tölti ki, a modell a többit. Az `example` ugyanolyan alakú, mint egy elem; kitöltve látszik, nem pontozzuk. Elemenként 1 pont.
+
+| Típus | Elemek | Elem mezői | Plusz mező | Válasz (`answers[id]`) |
+| --- | --- | --- | --- | --- |
+| `mcq` | 5–10 | `prompt` (pontosan egy `___`), `options` (3–4), `answer` (az opciók egyike) | – | a választott opció |
+| `word-form` | 5–10 | `prompt` (egy `___`), `base` (a megadott szó, a hiány mellett jelenik meg, a mondatban nincs), `accepted[]` | – | beírt szöveg |
+| `open-gap` | 5–10 | `prompt` (egy `___`), `accepted[]` | – | beírt szöveg |
+| `match` | 5–8 | `left`, `right` (a jobb oldalt a megjelenítő keveri) | – | annak az elemnek az `id`-ja, amelynek a jobb oldalát választotta |
+| `text-gap` | 10 | `answer` (a szóbankból) | `text` (`{1}` … `{10}` hiányjelekkel), `bank` (minden válasz egyszer + 0–2 fölösleges szó) | a választott szó |
+| `chips` | 6–10 | `options` (2), `answer` | `text` (`{1}` … `{n}`) | a választott opció |
+| `error-hunt` | 5–8 | `sentence` (pontosan egy hibás szó), `wrong` (a hibás szó, egyetlen szóként és egyszer szerepel), `accepted[]` | – | `{ index, text }`: a kijelölt szó sorszáma (`tokenize()`) és a javítás; pont csak, ha mindkettő jó |
+
+Azonosítók: rövid, kisbetűs, blokkon belül egyediek; a szöveges típusoknál `"1"`, `"2"` … sorrendben, a példa `"0"` (`{0}` a szövegben). A `check()` ezen felül nézi: a helyes válasz pontosan egyszer szerepel az opciók között, nincs ismétlődő opció, mondat, elfogadott válasz, szóbankszó vagy párosítási oldal; a szöveg hiányjelei sorrendben egyeznek az elemekkel; a szövegben nincs `___`. A modellnek átadott `SCHEMA` csak a Gemini által elfogadott kulcsszavakat használja (`type`, `properties`, `required`, `items`, `enum`, `minItems`, `maxItems`, `maxLength`, `minimum`, `maximum`, `description`); ismeretlen mező hiba.
+
 ## 5. Tartalomkészlet
 
 A készlet blokkverziókból áll, minden blokk-kulcshoz legfeljebb 10 aktív verzió tartozik.
@@ -151,7 +165,7 @@ A minőséget a tulajdonos mintablokkjai adják: minden generáláshoz a rendsze
 ### 6.1 Mintablokkok
 
 - Ugyanabban a sémában vannak, mint a generált blokkok, így a modell a kimenet alakját is belőlük tanulja.
-- Induláshoz feladattípusonként legalább 1 minta grammarból és vocabból: kb. 10–14 mintablokk, 2–3 teljes mintafeladatlapból.
+- Induláshoz feladattípusonként legalább 1 minta grammarból és vocabból: 14 mintablokk 4 mintafeladatlapon (`samples/`; egy lap egy fajtájú és legfeljebb 6 blokkos, ezért 14 blokk legalább 4 lap). Átnézésre: `npm run samples:review` → `docs/samples-review.md`.
 - Az admin felületen egy jól sikerült generált blokk mintává léptethető elő.
 
 ### 6.2 Egy blokk generálása
@@ -295,7 +309,7 @@ Jelöltek a választáshoz (az F7-ben látható változatokból dönt a tulajdon
 
 ### 11.3 Kabala és logó
 
-Vicces birka kabala, amely a logó, az appikon, a favicon és a gamifikációs visszajelzések alapja. Az F0 része, a megjelenítő (F1) előtt kell. Követelmények: egyszerű, 16 px-en is felismerhető jel (fej), teljes alakos változat néhány pózzal (alap, örül, gondolkodik, trófeával); SVG, kevés szín, a hub palettájához illő (board-green / yellow / cream), a kinézetekhez átszínezhető (CSS-változós kitöltés). Eszköz: SVG-vázlat itt, és/vagy ChatGPT-képgenerálás, amit utána SVG-be rajzolunk át (14/13).
+Vicces birka kabala, amely a logó, az appikon, a favicon és a gamifikációs visszajelzések alapja. Az F0 része, a megjelenítő (F1) előtt kell. Követelmények: egyszerű, 16 px-en is felismerhető jel (fej), teljes alakos változat két pózzal (alap, örül – ugrál); SVG, kevés szín, a kinézetekhez átszínezhető (CSS-változós kitöltés). Eldőlt (2026-11-27): a tulajdonos ChatGPT-képéből (`design/`) SVG-be átrajzolva (`scripts/build-brand.mjs` → `public/img/brand/`); szemből látott birka, rózsaszínes arc és láb, krémszínű gyapjú, sötétzöld kontúr. A ceruzás és a trófeás póz elmaradt (nem lett jó); a trófea és a streak visszajelzése az örülő pózzal megy.
 
 ## 12. Admin felület
 
@@ -346,5 +360,5 @@ Mindegyikhez javaslat tartozik; az első kettő költséget érint, a többi rá
 | 10 | Név és aldomain | Eldőlt: Worksheep; aldomain javaslat `worksheep.mrandrewshub.com` |
 | 11 | Mit ad a Hub pass a Worksheepben (nem-AI fizetős funkció)? | Javaslat: a CSV-export és a 4 alternatív kinézet Hub pass-szal; a generálás, elemzés, follow-up mindenkinek kreditből |
 | 12 | Melyik 4 alternatív kinézet legyen? | Az F7-ben, látható változatokból (jelöltek: 11.2) |
-| 13 | Kabala: SVG-ben itt, vagy ChatGPT-képgenerálással? | Első vázlat SVG-ben itt (gyors, átszínezhető); ha nem elég karakteres, ChatGPT-kép, majd átrajzolás SVG-be |
+| 13 | Kabala: SVG-ben itt, vagy ChatGPT-képgenerálással? | Eldőlt: ChatGPT-kép, SVG-be átrajzolva (11.3) |
 | 14 | Landing oldal szövege | Az F8-ban, a Potluck landing szerkezetével |

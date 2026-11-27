@@ -1,0 +1,17 @@
+{
+  "name": "worksheep-functions",
+  "private": true,
+  "description": "Worksheep - Cloud Functions (codebase: worksheep)",
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "logs": "firebase functions:log"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.4.0"
+  }
+}

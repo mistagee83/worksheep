@@ -1,0 +1,80 @@
+rules_version = '2';
+// products/** publikus (borítóképek), files/** csak aláírt URL-lel (Function); feladatlapok/** a Writing Review-é.
+// A mrashub EGYETLEN telepített Storage-szabálya: az appok blokkjai ide kerülnek, az app repójából nem telepíthető.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAdmin() {
+      return request.auth != null &&
+        request.auth.token.email_verified == true && // audit 2026-11-22, K-3 (mint a firestore.rules-ban)
+        request.auth.token.email in
+          firestore.get(/databases/(default)/documents/settings/admins).data.emails;
+    }
+    // Kép: csak raszteres formátum. Az SVG szkriptet hordozhat, ezért nem tölthető fel (audit 2026-11-22, A-6).
+    function validUpload() {
+      return request.resource.size < 10 * 1024 * 1024 &&
+        (request.resource.contentType.matches('image/(png|jpeg|webp|gif)') ||
+         request.resource.contentType == 'application/pdf' ||
+         request.resource.contentType == 'application/zip');
+    }
+    // Kiadott fájl (files/**): a skill-csomagok ZIP-jei nagyobbak (2026-11-22: 5–24 MB), ezért itt 40 MB;
+    // ugyanazok a típusok. A fájl nem publikus, letölteni csak aláírt URL-lel lehet (Function).
+    function validFile() {
+      return request.resource.size < 40 * 1024 * 1024 &&
+        (request.resource.contentType.matches('image/(png|jpeg|webp|gif)') ||
+         request.resource.contentType == 'application/pdf' ||
+         request.resource.contentType == 'application/zip');
+    }
+
+    match /products/{path=**} {
+      allow read: if true;
+      allow write: if isAdmin() && validUpload();
+      allow delete: if isAdmin();
+    }
+    match /files/{path=**} {
+      allow read: if false;
+      allow write: if isAdmin() && validFile();
+      allow delete: if isAdmin();
+    }
+
+    // ---- Writing Review (a WR repó storage.rules-ának blokkja; változás: előbb ott) ----
+    function belepve() {
+      return request.auth != null;
+    }
+
+    function tanar() {
+      return belepve()
+        && 'szerep' in request.auth.token
+        && request.auth.token.szerep == 'tanar';
+    }
+
+    // Raszteres kép (a telefonos HEIC/HEIF is) vagy PDF; SVG nem (szkriptet hordozhat – audit 2026-11-22, A-6).
+    function kepVagyPdf() {
+      return request.resource.contentType.matches('image/(png|jpeg|webp|gif|heic|heif)')
+        || request.resource.contentType == 'application/pdf';
+    }
+
+    function maxTizMega() {
+      return request.resource.size < 10 * 1024 * 1024;
+    }
+
+    // ══════════════════════════════════════════
+    // FELADATLAPOK
+    // A diák nem innen olvassa: a feladat dokumentumban tárolt
+    // tokenes letöltési URL-t használja.
+    // ══════════════════════════════════════════
+    match /feladatlapok/{tanarUid}/{fajl} {
+      allow read: if belepve() && request.auth.uid == tanarUid;
+
+      allow create: if resource == null
+        && tanar()
+        && request.auth.uid == tanarUid
+        && kepVagyPdf()
+        && maxTizMega();
+
+      // Feltöltött feladatlapot nem írunk felül és nem törlünk kliensről –
+      // a feladat dokumentumok hivatkoznak rá.
+      allow update, delete: if false;
+    }
+    // ---- end Writing Review ----
+  }
+}

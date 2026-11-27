@@ -7,6 +7,12 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test tests/*.test.mjs"
+    "serve": "node scripts/serve.mjs",
+    "build:web": "node scripts/build-web.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "sync:hub": "node scripts/sync-hub.mjs",
+    "sync:engines": "node scripts/sync-engines.mjs",
+    "samples:review": "node scripts/samples-review.mjs",
+    "emulators": "npm run sync:engines && firebase emulators:start --only auth,firestore,functions,storage"
   }
 }

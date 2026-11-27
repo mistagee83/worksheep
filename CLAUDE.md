@@ -62,10 +62,12 @@ Ha a spec és ez a fájl ellentmond, a spec nyer, és ezt a fájlt kell javítan
 - Hub-modulok másolása: `npm run sync:hub` (`--check` csak jelez)
 - Engines a functionsbe: `npm run sync:engines` (functions-deploy előtt automatikus)
 - Statikus build: `npm run build:web` → `dist/`
+- Mintablokkok átnézésre: `npm run samples:review` → `docs/samples-review.md`
+- Kabala és logó újrarajzolása: `node scripts/build-brand.mjs` → `public/img/brand/` (bemutató: `/dev/brand.html`)
 
 ## Hol tartunk
 
-- [ ] F0 Előkészítés – spec átírva a stackre (2026-11-27); hátra: repóváz, kabala és logó, blokkséma, mintablokkok
+- [ ] F0 Előkészítés – spec a stackre, repóváz, blokkséma (`engines/blocks/`), 14 mintablokk (`samples/`), kabala és logó (2026-11-27; kabala jóváhagyva); a séma és a minták jóváhagyásra várnak
 - [ ] F1 Megjelenítő
 - [ ] F2 Generálás
 - [ ] F3 Készlet
