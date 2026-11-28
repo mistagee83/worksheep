@@ -409,3 +409,10 @@ András hétvégén csak magával tud próbálni, és telefonon is meg akarja n�
 - Emulátorban mockkal (a korábbi F5-szkript bővítve), mind OK: a szoba 24 órával a nyitás után zár; a házi 3 nap után; 31 nap és ismeretlen mód `bad-request`; újranyitás `bad-request`, címke bezárás után is átírható; lejárt házinál (a `closesAt` visszaállítva) az indítás `closed`, a megnyitás „closed”; a korábbi F5-ellenőrzések is zöldek maradtak.
 - Böngészőben: szoba nyitása → a QR nagyban; házi 3 napra; a lista két nyitott tétellel, záróidővel; a szoba bezárása az eredménynézetből → „The room is closed.”, a lapon a „Closed” részbe kerül.
 - **Nem próbáltam:** a kód átvételét egy zárt kiadástól (a kód véletlen, emulátorban nem kényszeríthető; a tranzakció logikája rövid, de nem futott); telefonon.
+
+## 2026-11-28 – F5 lezárva
+
+- András élesben kipróbálta a szobát és a házit (tanárként és diákként, telefonon is), működik; az F5-öt lezárta. A valódi csoportos próba helyett a saját élesben tett próbája számít a STOP-kapunak (András döntése).
+- Élesben: functions (`worksheep` codebase), a hub rules Worksheep-blokkja, árlista, 79 téma, Cloudflare Pages `worksheep.mrandrewshub.com`. Minden `main`-push élesíti a felületet (CLAUDE.md frissítve).
+- Továbbvitt pontok az F8-ra: hub `sso.js`, `user-data.js`, Firestore TTL a `deleteAt`-en, `hub/js/pricing.js` címkék, hub-termék, landing, admin felület. Nyitva: a kód átvétele zárt kiadástól élesben még nem fordult elő (nem próbált ág).
+- Következő: F6 Hibaelemzés és follow-up – csak András indítására.

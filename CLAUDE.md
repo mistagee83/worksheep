@@ -19,7 +19,7 @@ Ha a spec és ez a fájl ellentmond, a spec nyer, és ezt a fájlt kell javítan
 
 ## Ágak és deploy
 
-- Minden a `main`-re megy (a hub szabálya). Amíg nincs Cloudflare Pages-bekötés (F8), a `main`-push nem élesít; utána minden `main`-push élesít.
+- Minden a `main`-re megy (a hub szabálya). A Cloudflare Pages 2026-11-28 óta be van kötve (`worksheep` projekt, `worksheep.mrandrewshub.com`): minden `main`-push élesíti a felületet. A felület és a functions együtt menjen ki (functions-deploy előbb), különben eltérnek.
 - Deploy csak András jóváhagyásával: `firebase deploy --only functions:worksheep`. Firestore- és Storage-rules ebből a repóból nem telepíthető (predeploy-tiltás).
 
 ## Megszeghetetlen szabályok
@@ -76,7 +76,7 @@ Ha a spec és ez a fájl ellentmond, a spec nyer, és ezt a fájlt kell javítan
 - [x] F2 Generálás – `functions/` (`wsCreateWorksheet`, `llm.js`, kredit), `engines/generate.js`, promptok v2, `npm run generate:review` (lezárva 2026-11-28)
 - [x] F3 Készlet – `engines/topics.js`, `engines/pool.js`, `topics/catalog.json` (79 téma), `functions/topics.js` (`wsMatchTopic`, `wsSyncTopics`), témamag, készlet a `wsCreateWorksheet`-ben, `npm run pool:review` (lezárva 2026-11-28)
 - [x] F4 Konfigurátor – `public/teacher.html`, `js/teacher.js`, `js/ui.js`, `css/app.css`, `engines/worksheet.js`, `functions/worksheets.js` (`wsSwapBlock`, `wsReport`, `wsUpdateWorksheet`, `wsDeleteWorksheet`), `npm run dev:seed`; kombinálható gamifikáció, vault-kapcsoló, témamag v2 és `points` az elemeken (SPEC 7.2) (lezárva 2026-11-28)
-- [ ] F5 Megosztás és eredmények – kész, jóváhagyásra vár (STOP-kapu: próba egy valódi csoporttal): `engines/editions.js`, `functions/editions.js` (`wsCreateEdition`, `wsUpdateEdition`, `wsDeleteAttempt`, `wsOpenEdition`, `wsStartAttempt`, `wsSaveBlock`), `public/student.html`, `js/student.js`, `_redirects`, megosztás és eredménynézet a `teacher.js`-ben, folytatás újratöltés után (`renderSheet` `saved`), 14/7: első és legjobb próbálkozás
+- [x] F5 Megosztás és eredmények – szoba (24 óra) és házi (1–30 nap), újranyitás nélkül, 5 karakteres kód; `engines/editions.js`, `functions/editions.js` (`wsCreateEdition`, `wsUpdateEdition`, `wsDeleteAttempt`, `wsOpenEdition`, `wsStartAttempt`, `wsSaveBlock`), `public/student.html`, `js/student.js`, `_redirects`, megosztás és eredménynézet a `teacher.js`-ben, folytatás újratöltés után (`renderSheet` `saved`), 14/7: első és legjobb próbálkozás; élesben tesztelésre (functions, hub rules, árlista, Cloudflare Pages `worksheep.mrandrewshub.com`; a `main`-push mostantól élesít) (lezárva 2026-11-28)
 - [ ] F6 Hibaelemzés és follow-up
 - [ ] F7 Gamifikáció és kinézetek
 - [ ] F8 Publikálás
