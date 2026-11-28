@@ -193,11 +193,13 @@
 .summary-mascot { width: 96px; flex: none; }
 
 .sheet-bar {
-  display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 12px 0; padding: 10px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 12px 0; padding: 10px;
   background: var(--sk-surface); border: 1px solid var(--sk-border); border-radius: var(--sk-radius); box-shadow: var(--sk-shadow);
 }
-.bar-part { display: flex; align-items: center; gap: 8px; flex: 1 1 290px; min-width: 0; }
-.bar-trophies, .bar-vault { flex: 1 1 140px; }
+.bar-part { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* Streak and level side by side, the buttons under them; on a phone the streak and the level take a row each. */
+@media (max-width: 559px) { .bar-streak, .bar-levels { grid-column: 1 / -1; } }
+.bar-part:only-child, .bar-part:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .bar-icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: var(--sk-example-bg); color: var(--sk-example-ink); font-size: 20px; }
 .bar-streak.is-hot .bar-icon { background: var(--sk-accent, var(--sk-primary)); color: var(--sk-accent-ink, var(--sk-primary-ink)); }
 .bar-mascot { width: 30px; }
