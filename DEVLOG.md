@@ -463,3 +463,10 @@ Indítás előtt: `git fetch` + `git status -sb` – a `main` naprakész, a munk
 **Élesítéshez (András jóváhagyásával):** hub admin → Credits: `worksheep/analysis: 1`, `worksheep/follow-up: 1` (ár nélkül a function `no-price`-szal elutasít, kredit nem vonódik); utána `firebase deploy --only functions:worksheep` (2 új callable: `wsAnalyze`, `wsFollowUp`), és csak utána a `main`-push (a felület a functionökre épít). A hub rules-blokkja már engedi az `analysis` olvasását (F5). F8-ra: `hub/js/pricing.js` címkék a két új árhoz.
 
 **STOP:** András átnézi egy valódi kiadás elemzését és follow-upját (SPEC 13, F6-kapu).
+
+## 2026-11-28 – F6 élesítve (András jóváhagyásával)
+
+- Hub admin → Credits: `worksheep/analysis: 1`, `worksheep/follow-up: 1` (a `settings/credits` dokumentumban ellenőrizve).
+- `firebase deploy --only functions:worksheep`: 15 callable, ebből új a `wsAnalyze` és a `wsFollowUp` (europe-west1).
+- `main`: `35edf9e`, a Cloudflare Pages felépítette; élesben a `teacher.js` és az `engines/analysis.js` az új változat, a `wsAnalyze` belépés nélkül `sign-in`-nel elutasít.
+- Élesben elemzést és follow-upot nem kértem (valódi kredit és Gemini-hívás): ez András F6-próbája, egy valódi kiadáson.
