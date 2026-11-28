@@ -14,6 +14,8 @@
     "sync:engines": "node scripts/sync-engines.mjs",
     "samples:review": "node scripts/samples-review.mjs",
     "emulators": "npm run sync:engines && firebase emulators:start --only auth,firestore,functions,storage",
-    "generate:review": "node scripts/generate-review.mjs"
+    "generate:review": "node scripts/generate-review.mjs",
+    "topics:review": "node scripts/topics-review.mjs",
+    "pool:review": "node scripts/pool-review.mjs"
   }
 }

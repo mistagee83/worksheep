@@ -174,3 +174,59 @@ András telefonon kipróbálta a mintalapokat (a többszavas hibakereséssel egy
 - András a 2. kör 20 blokkját (`docs/generated-review.md`, promptok v2) megfelelőnek találta, az F2 kész.
 - Továbbvitt pontok: a lap szöveges blokkjainak témaátfedése (C1 vocab) a témamaggal az F3-ban; az újragenerálás ára (SPEC 14/1) a mért költségből (blokkonként kb. $0.019, 2027-től $0.038; 5 friss blokkos lap kb. $0.10 / $0.19) – András döntése; a gondolkodási szint (`medium`) marad, amíg más döntés nincs.
 - Következő: F3 Készlet – csak András indítására.
+
+## 2026-11-28 – F3: készlet (jóváhagyásra vár)
+
+Indítás előtt: az F2 commitolva és pusholva (`2b589e4`, András kérésére).
+
+**Döntések Andrással (SPEC frissítve)**
+
+- A téma szintfüggetlen, fajtánként egyszer él a katalógusban, `levels[]` mondja meg, hol választható; a szinten belüli tartalmat a szintenkénti témamag adja. A blokk-kulcs továbbra is tartalmazza a szintet (SPEC 5.2, 10. `wsTopics`: `level` helyett `levels[]`).
+- A vocab-témamag a szólista mellett 4–6 altémát is ad, és egy lap vocab-blokkjai különböző altémát kapnak (SPEC 5.4). Ez a C1 vocab ismétlődő témájára (F2 nyitott pontja) a válasz.
+- Nincs előre generált tartalom: előre csak a témalista van meg; a blokkverziók és a témamagok a tanárok valódi kéréseire készülnek.
+
+**Elkészült**
+
+- `topics/catalog.json`: kezdő katalógus, 46 grammar- és 33 vocab-téma, szintekkel, angol és magyar alternatív nevekkel. Átnézésre: `npm run topics:review` → `docs/topics-review.md` (szintenként 18–34 grammar-, 21–28 vocab-téma).
+- `engines/topics.js` (tiszta, tesztelt): `topicKey` (kis- és nagybetű, ékezet, írásjel, névelő nem számít), `topicIdFor` (`<fajta>-<slug>`), `findTopic` (saját téma 1. lépcsője, MI nélkül), `suggestTopics` (gépelésre szűkülő lista az F4-hez), `checkCatalog` (azonosító, szintek sorrendje, egy név vagy alternatív név nem jelölhet két témát), a témaillesztő hívás sémája és ellenőrzése, a témamag sémája (`SEED_SCHEMAS`), `checkSeed`, `subtopicFor`, `seedLines`, `mockSeed`.
+- `engines/pool.js` (tiszta, tesztelt): `decide` (első kérés 10 aktívtól, újabb kérés 5 aktívtól, ha van nem látott; véletlen nem látott verzió), `decideAll` (ugyanaz a típus kétszer egy lapon), `retirees` (a 10-es plafonnál a legtöbbet jelentett, különben a legrégebbi megy nyugdíjba).
+- `functions/topics.js`: `wsSyncTopics` (admin: a katalógusfájl `approved` témaként a `wsTopics`-ba, a témamagokhoz nem nyúl), `wsMatchTopic` (pontos egyezés MI nélkül; különben egy `low` gondolkodású hívás: `match` – a tanár megerősíti –, `new` – `private` téma a tulajdonosnak –, vagy `reject`; óránként 20 hívás tanáronként, `wsLimits`; `exclude[]` a már elutasított javaslatokra), `ensureSeed` (a témamag az első generáláskor készül, tranzakcióval: két egyidejű kérésnél az első marad).
+- `wsCreateWorksheet` most a katalógus `topicId`-ját kéri (szabad szöveg helyett), és ellenőrzi, hogy a téma használható-e (approved vagy a saját private, a szint a `levels`-ben). Blokkonként dönt a készlet és a generálás között; a mentés egy tranzakcióban újraolvassa a készletet: új verziók, nyugdíjazás a plafonnál, pontos `activeCount`, `wsSeen`, `wsStats/{nap}` (lap, készletből, friss), feladatlap. A lap blokkjai között `from: pool | new` (a tanárnak a válaszban nem jelenik meg, SPEC 9).
+- Promptok: `seed-vocab.md`, `seed-grammar.md`, `match-topic.md` (mind `version: 1`), `block.md` `version: 3` (`{{seed}}`: szólista + altéma, vagy nyelvtani hatókör).
+- `firestore.rules` (csak az emulátor másolata): Worksheep-blokk – a tanár olvassa az `approved` és a saját témáit és a készletet, minden más csak function. A hubba az F8-ban kerül.
+- `npm run pool:review` → `docs/pool-review.md` (emulátor, csak mock; a futás elején törli az emulátor Firestore-adatait). `scripts/lib/emu.mjs`: közös emulátoros segéd, a `generate:review` is ezt használja.
+
+**Ellenőrzés**
+
+- `npm test`: 56 teszt zöld (14 új: témakulcs, katalógus és -ellenőrzés, 1. lépcső, gépelésre szűkülés, illesztő válasz, témamag, altémák; készletdöntés, két azonos típus egy lapon, plafon és nyugdíjazás, szimuláció egy kulcson 30 tanárral).
+- Emulátorban mockkal (`docs/pool-review.md`):
+  - 12 tanár × ugyanaz a 3 blokkos lap × 3 kör: 1. kör 30 friss + 6 készletből (a 11. és 12. tanár már készletből kap), 2–3. kör 100% készletből; összesen 72%. Kulcsonként 10 aktív.
+  - Egy tanár 13-szor: mindig generál (minden aktívat látott), a 11. kéréstől nyugdíjazás, a végén 10 aktív + 3 nyugdíjas, egyetlen verziót sem kapott kétszer.
+  - 10 egyidejű kérés egy 8 aktívos kulcsra (lapon kétszer ugyanaz a típus): 10/10 lap, 10 aktív, `activeCount` 10; egy lapon a két blokk mindig más verzió.
+  - Témamag csak a kért szinten készül; egy új vocab-lap 3 blokkja 3 különböző altémát kap.
+  - Saját téma: „Befejezett jelen” → Present perfect simple MI nélkül; új téma `private`, a tulajdonos lapot kérhet belőle, más tanár `topic-unavailable`; elutasítás; a 21. MI-hívás óránként `rate-limit`.
+- Külön próbával: ismeretlen téma és nem kínált szint `topic-unavailable`, a régi szabad szöveges kérés `bad-request`, egyiknél sem vonódik le kredit; `wsSyncTopics` nem adminnak `admin-only`. A `generate:review` mockkal ideiglenes fájlba lefutott (20 blokk); a jóváhagyott `docs/generated-review.md` nem változott.
+- `npm run build:web` lefut. A `functions/.env.local`-t a futásra `WS_MOCK_MODEL=true`-ra állítottam, utána visszaállítottam `false`-ra.
+- **Nem próbáltam:** valódi modellel a témamagot, a témaillesztést és az altémás blokkokat (költség; a minőségük még nem látott). A `WS_MOCK_MODEL=broken` visszaírási próbát nem ismételtem (a `withCredits` nem változott). Nem telepítettem semmit.
+
+**Saját döntések (egy sorban visszafordíthatók; jóváhagyásra)**
+
+- Nyugdíjazás: ha van jelentett aktív verzió, a legtöbbet jelentett megy, különben a legrégebbi.
+- Készletből a nem látott aktív verziók közül véletlenszerűen választ.
+- Ha a tervezett készletverzió a mentésig kikerül a forgásból, a tranzakció másik nem látottat ad; ha nincs, a lap elbukik, és a kredit visszaíródik.
+- A témamag és a témaillesztés `low` gondolkodással fut; a blokk marad `medium`.
+- A grammar-témamag hatókör-leírás + 3–8 pont, altéma nélkül (a szöveges blokkokat a szövegforma különbözteti meg).
+- Új saját téma szintjeit a modell javasolja; a kért szint mindig benne van. Ugyanaz a név újra ugyanazt a saját témát adja; katalógusbeli név egyezésnek számít; tiltott névre elutasítás.
+- `wsStats/{nap}` számlálókat már most a `wsCreateWorksheet` írja (az admin-áttekintő F8; a készletarány az F3-kapu mutatója).
+
+**Nyitva**
+
+- Az újragenerálás ára (SPEC 14/1) András döntése, a konfigurátorhoz (F4) kell.
+- A katalógus jóváhagyása (`docs/topics-review.md`): témák, szintek, alternatív nevek.
+- STOP: András átnézi a `docs/topics-review.md`-t és a `docs/pool-review.md`-t (SPEC 13, F3-kapu).
+
+## 2026-11-28 – F3 lezárva
+
+- András átnézte a `docs/topics-review.md`-t (kezdő katalógus, 79 téma) és a `docs/pool-review.md`-t (szimulált kérések), és rendben találta; az F3 kész.
+- Továbbvitt pontok: az újragenerálás ára (SPEC 14/1) az F4 előtt András döntése; a témamag, a témaillesztés és az altémás blokkok minősége valódi modellel még nem látott.
+- Következő: F4 Konfigurátor – csak András indítására.

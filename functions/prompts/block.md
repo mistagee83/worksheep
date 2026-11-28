@@ -1,4 +1,4 @@
-version: 2
+version: 3
 Write one exercise block for a worksheet.
 
 - Level: {{level}} (CEFR)
@@ -6,6 +6,8 @@ Write one exercise block for a worksheet.
 - Topic: {{topic}}
 - Exercise type: {{typeLabel}} ("{{type}}")
 {{textForm}}
+
+{{seed}}
 
 {{kindRules}}
 

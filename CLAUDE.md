@@ -64,6 +64,8 @@ Ha a spec és ez a fájl ellentmond, a spec nyer, és ezt a fájlt kell javítan
 - Engines a functionsbe: `npm run sync:engines` (functions-deploy előtt automatikus)
 - Statikus build: `npm run build:web` → `dist/`
 - Mintablokkok átnézésre: `npm run samples:review` → `docs/samples-review.md`
+- Témakatalógus átnézésre: `npm run topics:review` → `docs/topics-review.md` (forrás: `topics/catalog.json`)
+- Készlet szimulált kérésekkel (futó emulátor, csak mock modellel): `npm run pool:review` → `docs/pool-review.md`
 - Kabala és logó újrarajzolása: `node scripts/build-brand.mjs` → `public/img/brand/` (bemutató: `/dev/brand.html`)
 
 ## Hol tartunk
@@ -71,7 +73,7 @@ Ha a spec és ez a fájl ellentmond, a spec nyer, és ezt a fájlt kell javítan
 - [x] F0 Előkészítés – spec a stackre, repóváz, blokkséma (`engines/blocks/`), 14 mintablokk (`samples/`), kabala és logó (lezárva 2026-11-27)
 - [x] F1 Megjelenítő – `public/js/sheet/`, `css/sheet.css`, `css/skins/hub.css`, előnézet `/dev/sheet.html`, telefonon kipróbálva (lezárva 2026-11-28)
 - [x] F2 Generálás – `functions/` (`wsCreateWorksheet`, `llm.js`, kredit), `engines/generate.js`, promptok v2, `npm run generate:review` (lezárva 2026-11-28)
-- [ ] F3 Készlet
+- [x] F3 Készlet – `engines/topics.js`, `engines/pool.js`, `topics/catalog.json` (79 téma), `functions/topics.js` (`wsMatchTopic`, `wsSyncTopics`), témamag, készlet a `wsCreateWorksheet`-ben, `npm run pool:review` (lezárva 2026-11-28)
 - [ ] F4 Konfigurátor
 - [ ] F5 Megosztás és eredmények
 - [ ] F6 Hibaelemzés és follow-up

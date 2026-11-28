@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { TYPE_IDS } from '../engines/blocks/index.js';
 import { LEVELS, KINDS } from '../engines/blocks/common.js';
 import {
-  checkRequest, topicIdOf, blockKeyOf, modelSchema, toModelSchema, pickSamples, sampleBlocks, sampleForPrompt,
+  checkRequest, blockKeyOf, modelSchema, toModelSchema, pickSamples, sampleBlocks, sampleForPrompt,
   sentencesOf, stamp, checkGenerated, fill, parsePrompt, avoidList, mockBlock, usageOf, sumUsage, costOf, FUNCTION_FIELDS,
   textFormLine, TEXT_FORMS,
 } from '../engines/generate.js';
@@ -17,20 +17,19 @@ const samples = sampleBlocks(sheets);
 const promptDir = new URL('../functions/prompts/', import.meta.url);
 
 test('request: good input passes, bad fields are named', () => {
-  const ok = checkRequest({ level: 'B1', kind: 'grammar', topic: '  Present   perfect ', blocks: ['mcq', 'chips', 'match'] });
+  const ok = checkRequest({ level: 'B1', kind: 'grammar', topicId: 'grammar-present-perfect-simple', blocks: ['mcq', 'chips', 'match'] });
   assert.ok(ok.ok, ok.errors.join('; '));
-  assert.equal(ok.value.topic, 'Present perfect');
-  assert.equal(ok.value.topicId, 'present-perfect');
-  const bad = checkRequest({ level: 'C2', kind: 'reading', topic: 'x', blocks: ['mcq', 'essay'] });
+  assert.equal(ok.value.topicId, 'grammar-present-perfect-simple');
+  const bad = checkRequest({ level: 'C2', kind: 'reading', topicId: 'Present perfect', blocks: ['mcq', 'essay'] });
   assert.equal(bad.ok, false);
-  for (const f of ['level', 'kind', 'topic', 'blocks:', 'blocks[1]']) assert.ok(bad.errors.some((e) => e.startsWith(f)), f);
-  assert.equal(checkRequest({ level: 'B1', kind: 'vocab', topic: 'food', blocks: Array(7).fill('mcq') }).ok, false);
+  for (const f of ['level', 'kind', 'topicId', 'blocks:', 'blocks[1]']) assert.ok(bad.errors.some((e) => e.startsWith(f)), f);
+  assert.ok(checkRequest({ level: 'B1', kind: 'vocab', topicId: 'grammar-the-passive', blocks: ['mcq', 'mcq', 'mcq'] }).errors.includes('topicId: not a topic of this kind'));
+  assert.equal(checkRequest({ level: 'B1', kind: 'vocab', topicId: 'vocab-food', blocks: Array(7).fill('mcq') }).ok, false);
   assert.equal(checkRequest(null).ok, false);
 });
 
-test('topic id and block key are safe ids', () => {
-  assert.equal(topicIdOf("Food & cooking: it’s tasty"), 'food-cooking-it-s-tasty');
-  assert.equal(blockKeyOf({ level: 'B1', kind: 'grammar', topicId: 'present-perfect', type: 'error-hunt' }), 'b1_grammar_present-perfect_error-hunt');
+test('block key is a safe id', () => {
+  assert.equal(blockKeyOf({ level: 'B1', kind: 'grammar', topicId: 'grammar-present-perfect', type: 'error-hunt' }), 'b1_grammar_grammar-present-perfect_error-hunt');
 });
 
 test('model schema: no function fields, no bounds, bounds as words', () => {
@@ -96,7 +95,7 @@ test('mock: every type and kind passes check(), and the next mock does not repea
 });
 
 test('prompts: every file has a version line, the block template fills completely', () => {
-  const ids = ['system', 'block', 'kind-grammar', 'kind-vocab', ...TYPE_IDS];
+  const ids = ['system', 'block', 'kind-grammar', 'kind-vocab', 'seed-grammar', 'seed-vocab', 'match-topic', ...TYPE_IDS];
   for (const id of ids) {
     const p = parsePrompt(readFileSync(new URL(`${id}.md`, promptDir), 'utf8'));
     assert.notEqual(p.version, '0', id);
@@ -104,7 +103,7 @@ test('prompts: every file has a version line, the block template fills completel
   }
   const block = parsePrompt(readFileSync(new URL('block.md', promptDir), 'utf8')).template;
   const vars = Object.fromEntries([...block.matchAll(/\{\{(\w+)\}\}/g)].map((m) => [m[1], 'x']));
-  assert.ok(['level', 'kind', 'topic', 'type', 'typeRules', 'samples', 'avoid', 'repair'].every((k) => k in vars));
+  assert.ok(['level', 'kind', 'topic', 'type', 'seed', 'typeRules', 'samples', 'avoid', 'repair'].every((k) => k in vars));
   assert.doesNotMatch(fill(block, vars), /\{\{/);
   assert.equal(fill('{{a}} {{b}}', { a: 1 }), '1 {{b}}');
   assert.equal(avoidList([]), '(none yet)');

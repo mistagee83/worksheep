@@ -7,12 +7,7 @@
 import { writeFileSync } from 'node:fs';
 import { blockLines } from './lib/block-md.mjs';
 import { sumUsage, costOf } from '../engines/generate.js';
-
-const PROJECT = 'mrashub';
-const AUTH = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1';
-const DB = `http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents`;
-const FN = `http://127.0.0.1:5001/${PROJECT}/europe-west1`;
-const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }; // emulator rule bypass
+import { getDoc, callFn, setUpHub, newTeacher } from './lib/emu.mjs';
 
 // gemini-3.8-flash, USD per 1M tokens (thinking billed as output). Source: aistudio.google.com/docs/pricing,
 // paid tier, checked 2026-11-15 (Hubbaloo functions/llm/prices.json). Introductory until 2026-12-31.
@@ -20,68 +15,35 @@ const PRICES = { now: { input: 0.75, output: 3.75 }, from2027: { input: 1.5, out
 
 // 4 sheets × 5 blocks = 20 blocks: every type in grammar and in vocab, levels A2-C1, topics not in samples/.
 const PLAN = [
-  { level: 'A2', kind: 'grammar', topic: 'Past simple', blocks: ['mcq', 'word-form', 'open-gap', 'chips', 'error-hunt'] },
-  { level: 'B1', kind: 'vocab', topic: 'Travel and holidays', blocks: ['match', 'mcq', 'text-gap', 'word-form', 'chips'] },
-  { level: 'B2', kind: 'grammar', topic: 'The passive', blocks: ['text-gap', 'match', 'mcq', 'error-hunt', 'word-form'] },
-  { level: 'C1', kind: 'vocab', topic: 'The environment', blocks: ['open-gap', 'error-hunt', 'match', 'text-gap', 'chips'] },
+  { level: 'A2', kind: 'grammar', topicId: 'grammar-past-simple', blocks: ['mcq', 'word-form', 'open-gap', 'chips', 'error-hunt'] },
+  { level: 'B1', kind: 'vocab', topicId: 'vocab-travel-and-holidays', blocks: ['match', 'mcq', 'text-gap', 'word-form', 'chips'] },
+  { level: 'B2', kind: 'grammar', topicId: 'grammar-passive', blocks: ['text-gap', 'match', 'mcq', 'error-hunt', 'word-form'] },
+  { level: 'C1', kind: 'vocab', topicId: 'vocab-environment', blocks: ['open-gap', 'error-hunt', 'match', 'text-gap', 'chips'] },
 ];
 
 const arg = (name, dflt) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : dflt; };
 const outFile = arg('out', 'docs/generated-review.md');
 
-async function call(url, body, headers = { 'Content-Type': 'application/json' }, method = 'POST') {
-  const res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`${method} ${url.replace(/\?.*/, '')}: HTTP ${res.status} ${JSON.stringify(json).slice(0, 300)}`);
-  return json;
-}
-
-// Firestore REST values <-> plain JS (only the shapes this script meets).
-const enc = (v) => (Number.isInteger(v) ? { integerValue: String(v) } : typeof v === 'number' ? { doubleValue: v }
-  : typeof v === 'string' ? { stringValue: v } : typeof v === 'boolean' ? { booleanValue: v }
-    : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } }
-      : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } });
-const dec = (v) => {
-  if ('stringValue' in v) return v.stringValue;
-  if ('integerValue' in v) return Number(v.integerValue);
-  if ('doubleValue' in v) return v.doubleValue;
-  if ('booleanValue' in v) return v.booleanValue;
-  if ('nullValue' in v) return null;
-  if ('timestampValue' in v) return v.timestampValue;
-  if ('arrayValue' in v) return (v.arrayValue.values ?? []).map(dec);
-  if ('mapValue' in v) return Object.fromEntries(Object.entries(v.mapValue.fields ?? {}).map(([k, x]) => [k, dec(x)]));
-  return null;
-};
-const getDoc = async (path) => dec({ mapValue: { fields: (await call(`${DB}/${path}`, undefined, OWNER, 'GET')).fields } });
-const setDoc = (path, data) => call(`${DB}/${path}`, { fields: enc(data).mapValue.fields }, OWNER, 'PATCH');
-
 async function main() {
-  // A fresh teacher with credits, and the price row the Hub's settings/credits will get in F8.
-  const email = `review-${Date.now()}@example.test`;
-  const user = await call(`${AUTH}/accounts:signUp?key=emulator`, { email, password: 'review-only', returnSecureToken: true });
-  await setDoc('settings/credits', { prices: { 'worksheep/worksheet': 1 }, lowBalancePercent: 20 });
-  await setDoc(`users/${user.localId}`, { credits: { purchased: 100 } });
-
+  // A fresh teacher with credits, the price row and the catalogue (the Hub's settings arrive in F8).
+  await setUpHub();
+  const user = await newTeacher('review');
   const sheets = [];
   for (const req of PLAN) {
-    const t0 = Date.now();
-    process.stdout.write(`${req.level} ${req.kind} "${req.topic}" (${req.blocks.length} blocks)… `);
-    const res = await fetch(`${FN}/wsCreateWorksheet`, {
-      method: 'POST', headers: { Authorization: `Bearer ${user.idToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ data: req }),
-    });
-    const json = await res.json().catch(() => ({}));
-    const seconds = (Date.now() - t0) / 1000;
-    if (!res.ok || json.error) {
-      console.log(`failed (${seconds.toFixed(0)} s): ${JSON.stringify(json.error ?? json).slice(0, 300)}`);
-      sheets.push({ req, error: json.error ?? json, seconds });
+    process.stdout.write(`${req.level} ${req.kind} ${req.topicId} (${req.blocks.length} blocks)… `);
+    const r = await callFn('wsCreateWorksheet', user, req);
+    const { seconds } = r;
+    if (!r.ok) {
+      console.log(`failed (${seconds.toFixed(0)} s): ${JSON.stringify(r.error).slice(0, 300)}`);
+      sheets.push({ req, error: r.error, seconds });
       continue;
     }
-    const { worksheetId, blocks } = json.result;
+    const { worksheetId, blocks } = r.result;
     const versions = await Promise.all(blocks.map((b) => getDoc(`wsBlockKeys/${b.key}/versions/${b.version}`)));
     console.log(`ok (${seconds.toFixed(0)} s)`);
     sheets.push({ req, worksheetId, seconds, versions });
   }
-  const credits = (await getDoc(`users/${user.localId}`)).credits;
+  const credits = (await getDoc(`users/${user.uid}`)).credits;
 
   // ---- Markdown ----------------------------------------------------------------------------------------
   const all = sheets.flatMap((s) => s.versions ?? []);
@@ -109,7 +71,7 @@ async function main() {
     '',
   );
   sheets.forEach((s, n) => {
-    out.push(`## ${n + 1}. ${s.req.topic} (${s.req.level} ${s.req.kind}) – ${s.seconds.toFixed(0)} s`, '');
+    out.push(`## ${n + 1}. ${s.req.topicId} (${s.req.level} ${s.req.kind}) – ${s.seconds.toFixed(0)} s`, '');
     if (s.error) { out.push(`**Sikertelen:** \`${JSON.stringify(s.error).slice(0, 300)}\``, ''); return; }
     s.versions.forEach((v, i) => out.push(...blockLines(v.block, `### ${n + 1}.${i + 1}`)));
   });

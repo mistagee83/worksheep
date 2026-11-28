@@ -3,6 +3,7 @@
 // mock answer for the emulator, and token usage / cost. The functions (functions/generate.js) wire it up.
 import { BLOCK_TYPES, TYPE_IDS, checkBlock } from './blocks/index.js';
 import { LEVELS, KINDS, normalize, TEXT_GAP } from './blocks/common.js';
+import { TOPIC_ID } from './topics.js';
 
 /** Blocks on one worksheet (SPEC 3, step 4). */
 export const SHEET_BLOCKS = Object.freeze([3, 6]);
@@ -11,29 +12,25 @@ export const FUNCTION_FIELDS = Object.freeze(['type', 'level', 'kind', 'topicId'
 
 // ---- request ------------------------------------------------------------------------------------------
 
-/** Topic id from a free-text name (the catalogue, wsTopics, arrives in F3). */
-export const topicIdOf = (name) => normalize(name).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
-
 /** The block key: level + kind + topic + type (SPEC 1, "Fogalmak"). Safe as a Firestore document id. */
 export const blockKeyOf = ({ level, kind, topicId, type }) => `${level}_${kind}_${topicId}_${type}`.toLowerCase();
 
 /**
- * Checks a worksheet request: { level, kind, topic, blocks: [type, …] }.
- * Returns { ok, errors, value } with the topic trimmed and its id worked out.
+ * Checks a worksheet request: { level, kind, topicId, blocks: [type, …] }. The topic is a catalogue id
+ * (wsTopics, SPEC 5.2); the function then checks that it exists and fits the level.
  */
 export function checkRequest(input) {
   const errors = [];
   const v = input && typeof input === 'object' ? input : {};
   if (!LEVELS.includes(v.level)) errors.push(`level: not one of ${LEVELS.join(', ')}`);
   if (!KINDS.includes(v.kind)) errors.push(`kind: not one of ${KINDS.join(', ')}`);
-  const topic = typeof v.topic === 'string' ? v.topic.replace(/\s+/g, ' ').trim() : '';
-  if (topic.length < 2 || topic.length > 80) errors.push('topic: 2-80 characters');
-  const topicId = topicIdOf(topic);
-  if (topic && !topicId) errors.push('topic: needs letters or numbers');
+  const topicId = typeof v.topicId === 'string' ? v.topicId : '';
+  if (!TOPIC_ID.test(topicId) || topicId.length > 80) errors.push('topicId: not a topic id');
+  else if (KINDS.includes(v.kind) && !topicId.startsWith(`${v.kind}-`)) errors.push('topicId: not a topic of this kind');
   const blocks = Array.isArray(v.blocks) ? v.blocks : [];
   if (blocks.length < SHEET_BLOCKS[0] || blocks.length > SHEET_BLOCKS[1]) errors.push(`blocks: ${SHEET_BLOCKS[0]}-${SHEET_BLOCKS[1]} block types`);
   blocks.forEach((t, i) => { if (!TYPE_IDS.includes(t)) errors.push(`blocks[${i}]: not one of ${TYPE_IDS.join(', ')}`); });
-  return { ok: errors.length === 0, errors, value: { level: v.level, kind: v.kind, topic, topicId, blocks: [...blocks] } };
+  return { ok: errors.length === 0, errors, value: { level: v.level, kind: v.kind, topicId, blocks: [...blocks] } };
 }
 
 // ---- schema for the model ------------------------------------------------------------------------------

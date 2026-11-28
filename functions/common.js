@@ -30,3 +30,32 @@ export function teacher(req) {
   if (t.firebase?.sign_in_provider === 'anonymous') fail('permission-denied', 'teacher-only');
   return { uid: req.auth.uid };
 }
+
+/** An admin of the Hub (settings/admins.emails, verified e-mail), as the Hub's own functions check it. */
+export async function admin(req) {
+  const me = teacher(req);
+  const email = req.auth.token.email;
+  if (!email || req.auth.token.email_verified !== true) fail('permission-denied', 'admin-only');
+  const admins = (await fs().doc('settings/admins').get()).data()?.emails ?? [];
+  if (!admins.includes(email)) fail('permission-denied', 'admin-only');
+  return me;
+}
+
+/**
+ * A rate limit (wsLimits, TTL on deleteAt): at most `max` calls per `windowMs` for `id`, counted in a
+ * transaction. Refuses with 'rate-limit' over the limit.
+ */
+export async function limit(id, max, windowMs) {
+  const slot = Math.floor(Date.now() / windowMs);
+  const ref = fs().doc(`wsLimits/${id}_${slot}`);
+  const ok = await fs().runTransaction(async (tx) => {
+    const count = (await tx.get(ref)).get('count') ?? 0;
+    if (count >= max) return false;
+    tx.set(ref, { count: count + 1, deleteAt: new Date((slot + 1) * windowMs + 86400e3) }, { merge: true });
+    return true;
+  });
+  if (!ok) fail('resource-exhausted', 'rate-limit', { max });
+}
+
+/** Today's stats document (wsStats/{YYYY-MM-DD}, UTC), for the admin pool overview (SPEC 12). */
+export const statsRef = () => fs().doc(`wsStats/${new Date().toISOString().slice(0, 10)}`);

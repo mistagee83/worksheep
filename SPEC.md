@@ -141,7 +141,9 @@ A döntés tiszta függvény (`engines/pool.js`, egységtesztelve); a kiválaszt
 
 ### 5.2 Témakatalógus
 
-A témák közös katalógusban élnek (`wsTopics`), szintenként és típusonként, kanonikus névvel és alternatív nevekkel (például „present perfect”, „befejezett jelen”). A kezdő katalógust az F3-ban a tulajdonos hagyja jóvá (szintenként és típusonként a szokásos tankönyvi témák).
+A témák közös katalógusban élnek (`wsTopics`), típusonként (grammar vagy vocab) egyszer, kanonikus névvel, alternatív nevekkel (például „present perfect”, „befejezett jelen”) és azokkal a szintekkel, amelyeken választható (`levels[]`; vocabnál általában mind az öt, grammarnál szűkebb: a „Third conditional” A1–A2-n nem jelenik meg). A téma szintfüggetlen; hogy egy szinten mivel foglalkozik a lap, azt a szintenkénti témamag dönti el (5.4). A blokk-kulcs továbbra is tartalmazza a szintet (eldőlt 2026-11-28).
+
+A kezdő katalógust az F3-ban a tulajdonos hagyja jóvá: `topics/catalog.json`, átnézésre `npm run topics:review` → `docs/topics-review.md`. A `wsTopics`-ba admin-callable írja (`wsSyncTopics`): a katalógus témáit `approved` állapotban felveszi vagy frissíti, a témamagokhoz és a saját témákhoz nem nyúl.
 
 ### 5.3 Saját téma
 
@@ -155,7 +157,7 @@ Az új téma azonnal használható a létrehozójának, a közös listában csak
 
 Minden téma szintenként egy egyszer generált, eltárolt témamagot kap (`wsTopics/{id}.seeds.<szint>`), és az összes blokk ebből dolgozik. Az első blokk-generáláskor jön létre, külön kredit nélkül.
 
-- **Vocab:** 12–16 elemű szólista, így ugyanannak a lapnak a párosítós és a gap-fill blokkja ugyanazokat a szavakat gyakoroltatja.
+- **Vocab:** 12–16 elemű szólista, így ugyanannak a lapnak a párosítós és a gap-fill blokkja ugyanazokat a szavakat gyakoroltatja; mellette 4–6 altéma (helyzet a témán belül, például Travel B1-en repülőtér, szállás, városnézés). Egy lap vocab-blokkjai különböző altémát kapnak, így két szöveges blokk nem ugyanarról a szűk helyzetről szól (eldőlt 2026-11-28).
 - **Grammar:** rövid hatókör-leírás, mit fed a szerkezet az adott szinten (például B1 present perfect: for, since, already, yet, folyamatos alak nélkül).
 
 ## 6. Generálás és minőség
@@ -268,7 +270,7 @@ Firestore a közös `mrashub` projektben, `ws`-előtaggal (a Hubbaloo/Potluck mi
 
 | Gyűjtemény | Mit tárol | Fő mezők | Ki írja / olvassa |
 | --- | --- | --- | --- |
-| `wsTopics/{id}` | Témakatalógus | level, kind, name, aliases[], seeds{<szint>}, status (approved, private, banned), owner | function ír; belépett tanár olvassa az `approved`-ot és a saját `private`-ját |
+| `wsTopics/{id}` | Témakatalógus | kind, name, aliases[], levels[], seeds{<szint>}, status (approved, private, banned), owner | function ír; belépett tanár olvassa az `approved`-ot és a saját `private`-ját |
 | `wsSamples/{id}` | Mintablokkok | type, kind, level, block, active | function (admin-callable) ír; kliens nem olvassa |
 | `wsBlockKeys/{key}` | Blokk-kulcsok | level, kind, topicId, type, activeCount | function ír; tanár olvassa |
 | `wsBlockKeys/{key}/versions/{v}` | Blokkverziók | block, status (active, retired, flagged, banned), reports, createdAt, model, promptVersion | function ír; tanár és a kiadás diákja olvassa |

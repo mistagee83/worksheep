@@ -1,13 +1,18 @@
-// Worksheet generation (SPEC 3 step 6, 6.2, 9): wsCreateWorksheet spends 1 credit, generates every block
-// (prompt rules + 1-2 samples + the key's earlier sentences), checks each answer (schema, check(), no repeats)
-// with one repair attempt, then saves the versions and the worksheet in one batch. Any failure gives the
-// credit back. The pool decision (serve a stored version instead of generating) arrives in F3.
+// Worksheet generation (SPEC 3 step 6, 5, 6.2, 9): wsCreateWorksheet spends 1 credit, decides for every block
+// whether the pool serves a stored version or a new one is generated (engines/pool.js), makes the topic seed
+// when a block needs generating and the topic has none at this level, generates and checks the new blocks
+// (prompt rules + seed + 1-2 samples + the key's earlier sentences; one repair attempt), then saves in one
+// transaction: new versions, retirements at the ceiling of 10, wsSeen, the day's stats and the worksheet.
+// Any failure gives the credit back.
 import { defineSecret } from 'firebase-functions/params';
-import { callable, fail, fs, teacher, FieldValue, APP } from './common.js';
+import { callable, fail, fs, teacher, FieldValue, APP, statsRef } from './common.js';
 import { spendCredits, refundCredits, CreditError } from './credits.js';
 import { generateJson, prompt, isMock, isBrokenMock, MODEL, ModelUnavailableError } from './llm.js';
 import { samples } from './samples.js';
+import { usableTopic, ensureSeed } from './topics.js';
 import { BLOCK_TYPES } from './engines/blocks/index.js';
+import { decide, decideAll, retirees } from './engines/pool.js';
+import { subtopicFor, seedLines } from './engines/topics.js';
 import {
   checkRequest, blockKeyOf, modelSchema, pickSamples, sampleForPrompt, sentencesOf, stamp, checkGenerated,
   fill, avoidList, repairNote, mockBlock, usageOf, sumUsage, TEXT_FORMS, textFormLine,
@@ -56,7 +61,7 @@ async function earlierSentences(key) {
 
 /**
  * Generates one checked block. `taken` = sentences the block must not repeat. Throws when both attempts fail.
- * Returns { block, usage, attempts }.
+ * req: { type, kind, level, topicId, topic (name), textForm, seed (prompt lines) }. Returns { block, usage, attempts }.
  */
 export async function generateBlock(req, taken, mockN = 1) {
   const { type, kind, level, topic } = req;
@@ -70,6 +75,7 @@ export async function generateBlock(req, taken, mockN = 1) {
     samples: chosen.map((b) => JSON.stringify(sampleForPrompt(b), null, 1)).join('\n\n'),
     avoid: avoidList(taken),
     textForm: req.textForm ?? '',
+    seed: req.seed ?? '',
   };
   const usage = [];
   let errors = [];
@@ -92,51 +98,110 @@ export async function generateBlock(req, taken, mockN = 1) {
   throw new Error(`${type}: checks failed twice (${errors.slice(0, 3).join('; ')})`);
 }
 
+const activeQuery = (key) => fs().collection(`wsBlockKeys/${key}/versions`).where('status', '==', 'active');
+const ms = (t) => (t?.toMillis ? t.toMillis() : t instanceof Date ? t.getTime() : 0);
+
 export const wsCreateWorksheet = callable(async (req) => {
   const me = teacher(req);
   const r = checkRequest(req.data);
   if (!r.ok) fail('invalid-argument', 'bad-request', { errors: r.errors });
   const v = r.value;
+  const topic = await usableTopic(v.topicId, me.uid, v);
   const sheetRef = fs().collection('wsWorksheets').doc();
+  const seenRef = fs().doc(`wsSeen/${me.uid}`);
 
   return withCredits(me.uid, 'worksheet', sheetRef.id, async (spend) => {
-    // Blocks of different keys run in parallel; two blocks of the same key run one after the other, so the
-    // second one avoids the first one's sentences too.
-    const chains = new Map();
-    const offset = Math.floor(Math.random() * TEXT_FORMS.length);
-    const results = v.blocks.map((type, i) => {
-      const req = { ...v, type, textForm: textFormLine(v.blocks, i, offset) };
-      const key = blockKeyOf(req);
-      const prev = chains.get(key) ?? earlierSentences(key);
-      const run = prev.then(async ({ taken, n }) => {
-        const out = await generateBlock(req, taken, n);
-        return { ...out, key, taken: [...taken, ...sentencesOf(out.block)], n: n + 1 };
-      });
-      chains.set(key, run);
-      return run;
-    });
-    const done = await Promise.all(results);
+    // 1. The pool decision for every block (SPEC 5.1), a key's blocks in sheet order.
+    const slots = v.blocks.map((type, i) => ({ i, type, key: blockKeyOf({ ...v, type }) }));
+    const keys = [...new Set(slots.map((s) => s.key))];
+    const seenKeys = (await seenRef.get()).get('keys') ?? {};
+    const actives = new Map(await Promise.all(keys.map(async (k) => [k, (await activeQuery(k).get()).docs.map((d) => d.id)])));
+    for (const k of keys) {
+      const mine = slots.filter((s) => s.key === k);
+      decideAll({ active: actives.get(k), seen: seenKeys[k] ?? [] }, mine.length).forEach((d, j) => { mine[j].plan = d; });
+    }
 
-    const batch = fs().batch();
-    const now = FieldValue.serverTimestamp();
-    const refs = done.map(({ key, block, usage, attempts }) => {
-      const keyRef = fs().doc(`wsBlockKeys/${key}`);
-      const vRef = keyRef.collection('versions').doc();
-      batch.set(keyRef, {
-        level: block.level, kind: block.kind, topicId: block.topicId, type: block.type,
-        activeCount: FieldValue.increment(1), updatedAt: now,
-      }, { merge: true });
-      batch.set(vRef, {
-        block, status: 'active', reports: 0, createdAt: now, createdBy: me.uid,
-        model: isMock() ? 'mock' : MODEL, promptVersion: promptVersionOf(block.type, block.kind), usage, attempts,
+    // 2. Generate what the pool cannot serve. The seed is made once per topic and level, on first need.
+    const toMake = slots.filter((s) => s.plan.action === 'generate');
+    const seed = toMake.length ? await ensureSeed(topic, v.level) : null;
+    const offset = Math.floor(Math.random() * TEXT_FORMS.length);
+    const subOffset = Math.floor(Math.random() * 6);
+    const chains = new Map();
+    await Promise.all(toMake.map((s) => {
+      const sub = subtopicFor(seed, v.kind, s.i, subOffset);
+      const breq = { ...v, type: s.type, topic: topic.name, textForm: textFormLine(v.blocks, s.i, offset), seed: seedLines(v.kind, seed, sub) };
+      const run = (chains.get(s.key) ?? earlierSentences(s.key)).then(async ({ taken, n }) => {
+        const out = await generateBlock(breq, taken, n);
+        Object.assign(s, out, { subtopic: sub || null, ref: fs().collection(`wsBlockKeys/${s.key}/versions`).doc() });
+        return { taken: [...taken, ...sentencesOf(out.block)], n: n + 1 };
       });
-      return { key, version: vRef.id };
+      chains.set(s.key, run);
+      return run;
+    }));
+
+    // 3. Save in one transaction: it reads the pool again, so two requests at once never go over 10 active.
+    const now = FieldValue.serverTimestamp();
+    const served = await fs().runTransaction(async (tx) => {
+      const seenNow = (await tx.get(seenRef)).get('keys') ?? {};
+      const state = new Map();
+      for (const k of keys) {
+        const docs = (await tx.get(activeQuery(k))).docs;
+        state.set(k, docs.map((d) => ({ id: d.id, createdAt: ms(d.get('createdAt')), reports: d.get('reports') ?? 0, block: d.get('block') })));
+      }
+      // A planned version that left the pool meanwhile is swapped for another unseen one, if there is one.
+      const out = new Map();
+      for (const k of keys) {
+        const act = state.get(k);
+        const taken = new Set([...(seenNow[k] ?? [])]);
+        for (const s of slots.filter((x) => x.key === k && x.plan.action === 'serve')) {
+          let pick = act.find((x) => x.id === s.plan.version && !taken.has(x.id));
+          if (!pick) {
+            const d = decide({ active: act.map((x) => x.id), seen: [...taken] });
+            pick = d.action === 'serve' ? act.find((x) => x.id === d.version) : null;
+          }
+          if (!pick) throw new Error(`pool changed under ${k}`);
+          taken.add(pick.id);
+          out.set(s.i, pick);
+        }
+      }
+      for (const k of keys) {
+        const made = slots.filter((s) => s.key === k && s.plan.action === 'generate');
+        const act = state.get(k);
+        const retire = retirees(act, made.length);
+        for (const id of retire) tx.update(fs().doc(`wsBlockKeys/${k}/versions/${id}`), { status: 'retired', retiredAt: now });
+        const [first] = slots.filter((s) => s.key === k);
+        tx.set(fs().doc(`wsBlockKeys/${k}`), {
+          level: v.level, kind: v.kind, topicId: v.topicId, type: first.type,
+          activeCount: act.length - retire.length + made.length, updatedAt: now,
+        }, { merge: true });
+        for (const s of made) {
+          tx.set(s.ref, {
+            block: s.block, status: 'active', reports: 0, createdAt: now, createdBy: me.uid, subtopic: s.subtopic,
+            model: isMock() ? 'mock' : MODEL, promptVersion: promptVersionOf(s.type, v.kind), usage: s.usage, attempts: s.attempts,
+          });
+        }
+        const got = slots.filter((s) => s.key === k).map((s) => (s.plan.action === 'serve' ? out.get(s.i).id : s.ref.id));
+        tx.set(seenRef, { keys: { [k]: FieldValue.arrayUnion(...got) } }, { merge: true });
+      }
+      const fromPool = out.size;
+      tx.set(statsRef(), {
+        sheets: FieldValue.increment(1), blocksServed: FieldValue.increment(fromPool),
+        blocksGenerated: FieldValue.increment(slots.length - fromPool), updatedAt: now,
+      }, { merge: true });
+      tx.set(sheetRef, {
+        owner: me.uid, title: topic.name, level: v.level, kind: v.kind, topicId: v.topicId, topic: topic.name,
+        blocks: slots.map((s) => ({ key: s.key, version: s.plan.action === 'serve' ? out.get(s.i).id : s.ref.id, from: s.plan.action === 'serve' ? 'pool' : 'new' })),
+        skin: 'hub', game: { mode: 'none' }, origin: 'pool', creditLedgerId: spend.ledgerId, createdAt: now,
+      });
+      return out;
     });
-    batch.set(sheetRef, {
-      owner: me.uid, title: v.topic, level: v.level, kind: v.kind, topicId: v.topicId, topic: v.topic,
-      blocks: refs, skin: 'hub', game: { mode: 'none' }, origin: 'pool', creditLedgerId: spend.ledgerId, createdAt: now,
-    });
-    await batch.commit();
-    return { worksheetId: sheetRef.id, blocks: done.map((d, i) => ({ ...refs[i], block: d.block })) };
+
+    // The teacher never sees whether a block came from the pool (SPEC 9).
+    return {
+      worksheetId: sheetRef.id,
+      blocks: slots.map((s) => (s.plan.action === 'serve'
+        ? { key: s.key, version: served.get(s.i).id, block: served.get(s.i).block }
+        : { key: s.key, version: s.ref.id, block: s.block })),
+    };
   });
 }, AI);

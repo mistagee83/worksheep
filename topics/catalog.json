@@ -1,0 +1,1204 @@
+{
+ "version": 1,
+ "topics": [
+  {
+   "id": "grammar-to-be",
+   "kind": "grammar",
+   "name": "To be",
+   "aliases": [
+    "verb to be",
+    "am is are",
+    "be ige",
+    "létige"
+   ],
+   "levels": [
+    "A1"
+   ]
+  },
+  {
+   "id": "grammar-present-simple",
+   "kind": "grammar",
+   "name": "Present simple",
+   "aliases": [
+    "simple present",
+    "egyszerű jelen"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1"
+   ]
+  },
+  {
+   "id": "grammar-present-continuous",
+   "kind": "grammar",
+   "name": "Present continuous",
+   "aliases": [
+    "present progressive",
+    "folyamatos jelen"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1"
+   ]
+  },
+  {
+   "id": "grammar-present-simple-or-present-continuous",
+   "kind": "grammar",
+   "name": "Present simple or present continuous",
+   "aliases": [
+    "present simple vs present continuous",
+    "present simple and continuous",
+    "egyszerű vagy folyamatos jelen"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1",
+    "B2"
+   ]
+  },
+  {
+   "id": "grammar-have-got",
+   "kind": "grammar",
+   "name": "Have got",
+   "aliases": [
+    "have got and has got",
+    "birtoklás"
+   ],
+   "levels": [
+    "A1",
+    "A2"
+   ]
+  },
+  {
+   "id": "grammar-can-and-cant",
+   "kind": "grammar",
+   "name": "Can and can't",
+   "aliases": [
+    "can",
+    "ability",
+    "képesség"
+   ],
+   "levels": [
+    "A1",
+    "A2"
+   ]
+  },
+  {
+   "id": "grammar-there-is-and-there-are",
+   "kind": "grammar",
+   "name": "There is and there are",
+   "aliases": [
+    "there is there are",
+    "there is",
+    "there are"
+   ],
+   "levels": [
+    "A1",
+    "A2"
+   ]
+  },
+  {
+   "id": "grammar-articles",
+   "kind": "grammar",
+   "name": "Articles",
+   "aliases": [
+    "a an the",
+    "névelők"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "grammar-plural-nouns",
+   "kind": "grammar",
+   "name": "Plural nouns",
+   "aliases": [
+    "plurals",
+    "többes szám"
+   ],
+   "levels": [
+    "A1"
+   ]
+  },
+  {
+   "id": "grammar-countable-and-uncountable-nouns",
+   "kind": "grammar",
+   "name": "Countable and uncountable nouns",
+   "aliases": [
+    "some and any",
+    "much and many",
+    "megszámlálható és megszámlálhatatlan főnevek"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1"
+   ]
+  },
+  {
+   "id": "grammar-possessives",
+   "kind": "grammar",
+   "name": "Possessives",
+   "aliases": [
+    "possessive adjectives",
+    "possessive s",
+    "birtokos szerkezet"
+   ],
+   "levels": [
+    "A1",
+    "A2"
+   ]
+  },
+  {
+   "id": "grammar-pronouns",
+   "kind": "grammar",
+   "name": "Pronouns",
+   "aliases": [
+    "subject and object pronouns",
+    "personal pronouns",
+    "névmások"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1"
+   ]
+  },
+  {
+   "id": "grammar-prepositions-of-time-and-place",
+   "kind": "grammar",
+   "name": "Prepositions of time and place",
+   "aliases": [
+    "in on at",
+    "prepositions",
+    "elöljárószók",
+    "prepozíciók"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1"
+   ]
+  },
+  {
+   "id": "grammar-adverbs-of-frequency",
+   "kind": "grammar",
+   "name": "Adverbs of frequency",
+   "aliases": [
+    "always usually never",
+    "gyakoriságot kifejező határozószók"
+   ],
+   "levels": [
+    "A1",
+    "A2"
+   ]
+  },
+  {
+   "id": "grammar-question-forms",
+   "kind": "grammar",
+   "name": "Question forms",
+   "aliases": [
+    "questions",
+    "wh questions",
+    "kérdésképzés"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1",
+    "B2"
+   ]
+  },
+  {
+   "id": "grammar-past-simple",
+   "kind": "grammar",
+   "name": "Past simple",
+   "aliases": [
+    "simple past",
+    "egyszerű múlt"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1"
+   ]
+  },
+  {
+   "id": "grammar-past-continuous",
+   "kind": "grammar",
+   "name": "Past continuous",
+   "aliases": [
+    "past progressive",
+    "folyamatos múlt"
+   ],
+   "levels": [
+    "A2",
+    "B1"
+   ]
+  },
+  {
+   "id": "grammar-past-simple-or-past-continuous",
+   "kind": "grammar",
+   "name": "Past simple or past continuous",
+   "aliases": [
+    "past simple vs past continuous",
+    "past simple and continuous"
+   ],
+   "levels": [
+    "A2",
+    "B1",
+    "B2"
+   ]
+  },
+  {
+   "id": "grammar-comparatives-and-superlatives",
+   "kind": "grammar",
+   "name": "Comparatives and superlatives",
+   "aliases": [
+    "comparatives",
+    "superlatives",
+    "comparison of adjectives",
+    "fokozás",
+    "melléknevek fokozása"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1"
+   ]
+  },
+  {
+   "id": "grammar-going-to",
+   "kind": "grammar",
+   "name": "Going to",
+   "aliases": [
+    "be going to",
+    "going to future"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1"
+   ]
+  },
+  {
+   "id": "grammar-will-for-the-future",
+   "kind": "grammar",
+   "name": "Will for the future",
+   "aliases": [
+    "will",
+    "future simple",
+    "egyszerű jövő"
+   ],
+   "levels": [
+    "A2",
+    "B1"
+   ]
+  },
+  {
+   "id": "grammar-future-forms",
+   "kind": "grammar",
+   "name": "Future forms",
+   "aliases": [
+    "future",
+    "will going to and present continuous",
+    "jövő idő"
+   ],
+   "levels": [
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "grammar-future-continuous-and-future-perfect",
+   "kind": "grammar",
+   "name": "Future continuous and future perfect",
+   "aliases": [
+    "future continuous",
+    "future perfect",
+    "befejezett jövő"
+   ],
+   "levels": [
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "grammar-present-perfect-simple",
+   "kind": "grammar",
+   "name": "Present perfect simple",
+   "aliases": [
+    "present perfect",
+    "befejezett jelen"
+   ],
+   "levels": [
+    "A2",
+    "B1",
+    "B2"
+   ]
+  },
+  {
+   "id": "grammar-present-perfect-or-past-simple",
+   "kind": "grammar",
+   "name": "Present perfect or past simple",
+   "aliases": [
+    "present perfect vs past simple",
+    "present perfect and past simple"
+   ],
+   "levels": [
+    "A2",
+    "B1",
+    "B2"
+   ]
+  },
+  {
+   "id": "grammar-present-perfect-continuous",
+   "kind": "grammar",
+   "name": "Present perfect continuous",
+   "aliases": [
+    "present perfect progressive",
+    "befejezett folyamatos jelen"
+   ],
+   "levels": [
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "grammar-past-perfect",
+   "kind": "grammar",
+   "name": "Past perfect",
+   "aliases": [
+    "past perfect simple",
+    "régmúlt",
+    "befejezett múlt"
+   ],
+   "levels": [
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "grammar-narrative-tenses",
+   "kind": "grammar",
+   "name": "Narrative tenses",
+   "aliases": [
+    "past tenses",
+    "múlt idők",
+    "elbeszélő igeidők"
+   ],
+   "levels": [
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "grammar-used-to",
+   "kind": "grammar",
+   "name": "Used to",
+   "aliases": [
+    "used to and would",
+    "past habits",
+    "múltbeli szokások"
+   ],
+   "levels": [
+    "A2",
+    "B1",
+    "B2"
+   ]
+  },
+  {
+   "id": "grammar-modal-verbs-of-obligation",
+   "kind": "grammar",
+   "name": "Modal verbs of obligation",
+   "aliases": [
+    "must and have to",
+    "should",
+    "obligation",
+    "kötelezettség"
+   ],
+   "levels": [
+    "A2",
+    "B1",
+    "B2"
+   ]
+  },
+  {
+   "id": "grammar-modal-verbs-of-deduction",
+   "kind": "grammar",
+   "name": "Modal verbs of deduction",
+   "aliases": [
+    "must might can't",
+    "deduction",
+    "speculation",
+    "következtetés"
+   ],
+   "levels": [
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "grammar-past-modals",
+   "kind": "grammar",
+   "name": "Past modals",
+   "aliases": [
+    "should have",
+    "could have",
+    "modal perfect",
+    "múltbeli módbeli segédigék"
+   ],
+   "levels": [
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "grammar-zero-and-first-conditional",
+   "kind": "grammar",
+   "name": "Zero and first conditional",
+   "aliases": [
+    "first conditional",
+    "zero conditional",
+    "első feltételes"
+   ],
+   "levels": [
+    "A2",
+    "B1"
+   ]
+  },
+  {
+   "id": "grammar-second-conditional",
+   "kind": "grammar",
+   "name": "Second conditional",
+   "aliases": [
+    "unreal conditional",
+    "második feltételes"
+   ],
+   "levels": [
+    "B1",
+    "B2"
+   ]
+  },
+  {
+   "id": "grammar-third-conditional",
+   "kind": "grammar",
+   "name": "Third conditional",
+   "aliases": [
+    "past conditional",
+    "harmadik feltételes"
+   ],
+   "levels": [
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "grammar-mixed-conditionals",
+   "kind": "grammar",
+   "name": "Mixed conditionals",
+   "aliases": [
+    "mixed conditional",
+    "vegyes feltételes"
+   ],
+   "levels": [
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "grammar-wishes-and-regrets",
+   "kind": "grammar",
+   "name": "Wishes and regrets",
+   "aliases": [
+    "i wish",
+    "if only",
+    "wish"
+   ],
+   "levels": [
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "grammar-passive",
+   "kind": "grammar",
+   "name": "The passive",
+   "aliases": [
+    "passive voice",
+    "szenvedő szerkezet"
+   ],
+   "levels": [
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "grammar-causative-have",
+   "kind": "grammar",
+   "name": "Causative have",
+   "aliases": [
+    "have something done",
+    "get something done",
+    "műveltetés"
+   ],
+   "levels": [
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "grammar-reported-speech",
+   "kind": "grammar",
+   "name": "Reported speech",
+   "aliases": [
+    "indirect speech",
+    "függő beszéd"
+   ],
+   "levels": [
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "grammar-relative-clauses",
+   "kind": "grammar",
+   "name": "Relative clauses",
+   "aliases": [
+    "who which that",
+    "defining and non-defining relative clauses",
+    "vonatkozó mellékmondat"
+   ],
+   "levels": [
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "grammar-gerunds-and-infinitives",
+   "kind": "grammar",
+   "name": "Gerunds and infinitives",
+   "aliases": [
+    "verb patterns",
+    "ing or to",
+    "gerund",
+    "infinitive"
+   ],
+   "levels": [
+    "A2",
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "grammar-quantifiers",
+   "kind": "grammar",
+   "name": "Quantifiers",
+   "aliases": [
+    "a few and a little",
+    "both either neither",
+    "mennyiségjelzők"
+   ],
+   "levels": [
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "grammar-question-tags",
+   "kind": "grammar",
+   "name": "Question tags",
+   "aliases": [
+    "tag questions",
+    "utókérdés"
+   ],
+   "levels": [
+    "B1",
+    "B2"
+   ]
+  },
+  {
+   "id": "grammar-linking-words",
+   "kind": "grammar",
+   "name": "Linking words",
+   "aliases": [
+    "connectors",
+    "conjunctions",
+    "linkers",
+    "kötőszavak"
+   ],
+   "levels": [
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "grammar-inversion",
+   "kind": "grammar",
+   "name": "Inversion",
+   "aliases": [
+    "negative inversion",
+    "inverzió",
+    "fordított szórend"
+   ],
+   "levels": [
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-numbers-dates-and-time",
+   "kind": "vocab",
+   "name": "Numbers, dates and time",
+   "aliases": [
+    "numbers",
+    "dates",
+    "telling the time",
+    "számok"
+   ],
+   "levels": [
+    "A1"
+   ]
+  },
+  {
+   "id": "vocab-countries-and-nationalities",
+   "kind": "vocab",
+   "name": "Countries and nationalities",
+   "aliases": [
+    "countries",
+    "nationalities",
+    "országok"
+   ],
+   "levels": [
+    "A1",
+    "A2"
+   ]
+  },
+  {
+   "id": "vocab-family-and-friends",
+   "kind": "vocab",
+   "name": "Family and friends",
+   "aliases": [
+    "family",
+    "család"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1",
+    "B2"
+   ]
+  },
+  {
+   "id": "vocab-daily-routines",
+   "kind": "vocab",
+   "name": "Daily routines",
+   "aliases": [
+    "daily routine",
+    "everyday life",
+    "napi rutin"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1"
+   ]
+  },
+  {
+   "id": "vocab-personality-and-appearance",
+   "kind": "vocab",
+   "name": "Personality and appearance",
+   "aliases": [
+    "describing people",
+    "personality",
+    "appearance",
+    "külső és belső tulajdonságok"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-feelings-and-emotions",
+   "kind": "vocab",
+   "name": "Feelings and emotions",
+   "aliases": [
+    "feelings",
+    "emotions",
+    "érzelmek"
+   ],
+   "levels": [
+    "A2",
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-relationships",
+   "kind": "vocab",
+   "name": "Relationships",
+   "aliases": [
+    "friendship",
+    "kapcsolatok"
+   ],
+   "levels": [
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-home-and-furniture",
+   "kind": "vocab",
+   "name": "Home and furniture",
+   "aliases": [
+    "home",
+    "house",
+    "furniture",
+    "otthon",
+    "lakás"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1",
+    "B2"
+   ]
+  },
+  {
+   "id": "vocab-food-and-drink",
+   "kind": "vocab",
+   "name": "Food and drink",
+   "aliases": [
+    "food",
+    "cooking",
+    "eating out",
+    "étel",
+    "ételek",
+    "étkezés"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-clothes-and-fashion",
+   "kind": "vocab",
+   "name": "Clothes and fashion",
+   "aliases": [
+    "clothes",
+    "fashion",
+    "ruházat",
+    "divat"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-shopping",
+   "kind": "vocab",
+   "name": "Shopping",
+   "aliases": [
+    "shops",
+    "vásárlás"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1",
+    "B2"
+   ]
+  },
+  {
+   "id": "vocab-money",
+   "kind": "vocab",
+   "name": "Money",
+   "aliases": [
+    "personal finance",
+    "pénz"
+   ],
+   "levels": [
+    "A2",
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-school-and-education",
+   "kind": "vocab",
+   "name": "School and education",
+   "aliases": [
+    "school",
+    "education",
+    "iskola",
+    "oktatás"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-jobs-and-work",
+   "kind": "vocab",
+   "name": "Jobs and work",
+   "aliases": [
+    "jobs",
+    "work",
+    "careers",
+    "munka",
+    "foglalkozások"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-free-time-and-hobbies",
+   "kind": "vocab",
+   "name": "Free time and hobbies",
+   "aliases": [
+    "free time",
+    "hobbies",
+    "leisure",
+    "szabadidő"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1",
+    "B2"
+   ]
+  },
+  {
+   "id": "vocab-sport",
+   "kind": "vocab",
+   "name": "Sport",
+   "aliases": [
+    "sports",
+    "sport és testmozgás"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-films-music-and-books",
+   "kind": "vocab",
+   "name": "Films, music and books",
+   "aliases": [
+    "entertainment",
+    "films",
+    "music",
+    "books",
+    "culture",
+    "kultúra",
+    "szórakozás"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-celebrations-and-festivals",
+   "kind": "vocab",
+   "name": "Celebrations and festivals",
+   "aliases": [
+    "festivals",
+    "holidays and celebrations",
+    "ünnepek"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1",
+    "B2"
+   ]
+  },
+  {
+   "id": "vocab-travel-and-holidays",
+   "kind": "vocab",
+   "name": "Travel and holidays",
+   "aliases": [
+    "travel",
+    "holidays",
+    "tourism",
+    "utazás"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-transport",
+   "kind": "vocab",
+   "name": "Transport",
+   "aliases": [
+    "getting around",
+    "közlekedés"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1"
+   ]
+  },
+  {
+   "id": "vocab-town-and-city",
+   "kind": "vocab",
+   "name": "Town and city",
+   "aliases": [
+    "places in town",
+    "city life",
+    "város"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1",
+    "B2"
+   ]
+  },
+  {
+   "id": "vocab-weather-and-seasons",
+   "kind": "vocab",
+   "name": "Weather and seasons",
+   "aliases": [
+    "weather",
+    "seasons",
+    "időjárás"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1"
+   ]
+  },
+  {
+   "id": "vocab-animals",
+   "kind": "vocab",
+   "name": "Animals",
+   "aliases": [
+    "pets",
+    "wildlife",
+    "állatok"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1"
+   ]
+  },
+  {
+   "id": "vocab-nature-and-landscapes",
+   "kind": "vocab",
+   "name": "Nature and landscapes",
+   "aliases": [
+    "nature",
+    "landscape",
+    "természet"
+   ],
+   "levels": [
+    "A2",
+    "B1",
+    "B2"
+   ]
+  },
+  {
+   "id": "vocab-environment",
+   "kind": "vocab",
+   "name": "The environment",
+   "aliases": [
+    "environment",
+    "climate change",
+    "environmental problems",
+    "környezetvédelem"
+   ],
+   "levels": [
+    "A2",
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-health-and-the-body",
+   "kind": "vocab",
+   "name": "Health and the body",
+   "aliases": [
+    "health",
+    "the body",
+    "illness",
+    "egészség"
+   ],
+   "levels": [
+    "A1",
+    "A2",
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-technology-and-the-internet",
+   "kind": "vocab",
+   "name": "Technology and the internet",
+   "aliases": [
+    "technology",
+    "the internet",
+    "social media",
+    "technológia"
+   ],
+   "levels": [
+    "A2",
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-media-and-advertising",
+   "kind": "vocab",
+   "name": "Media and advertising",
+   "aliases": [
+    "media",
+    "advertising",
+    "news",
+    "média"
+   ],
+   "levels": [
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-science-and-discovery",
+   "kind": "vocab",
+   "name": "Science and discovery",
+   "aliases": [
+    "science",
+    "inventions",
+    "tudomány"
+   ],
+   "levels": [
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-crime-and-the-law",
+   "kind": "vocab",
+   "name": "Crime and the law",
+   "aliases": [
+    "crime",
+    "law",
+    "bűnözés"
+   ],
+   "levels": [
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-global-issues",
+   "kind": "vocab",
+   "name": "Global issues",
+   "aliases": [
+    "world problems",
+    "society",
+    "globális problémák"
+   ],
+   "levels": [
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-phrasal-verbs",
+   "kind": "vocab",
+   "name": "Phrasal verbs",
+   "aliases": [
+    "multi-word verbs",
+    "többszavas igék"
+   ],
+   "levels": [
+    "B1",
+    "B2",
+    "C1"
+   ]
+  },
+  {
+   "id": "vocab-word-formation",
+   "kind": "vocab",
+   "name": "Word formation",
+   "aliases": [
+    "prefixes and suffixes",
+    "word building",
+    "szóképzés"
+   ],
+   "levels": [
+    "B1",
+    "B2",
+    "C1"
+   ]
+  }
+ ]
+}

@@ -458,5 +458,26 @@ service cloud.firestore {
     match /plSecrets/{pid} { allow read, write: if false; }
     match /plLimits/{id} { allow read, write: if false; } // wrong-code counters per address (K-7), TTL on expiresAt
     // ---- end Potluck ------------------------------------------------------------------
+
+    // ---- Worksheep (D:/dev/worksheep, SPEC 10) ------------------------------------------
+    // Every write goes through a ws* function. Teachers read the catalogue (approved topics and their own
+    // private ones) and the pool; the rest is function-only.
+    match /wsTopics/{id} {
+      allow read: if teacher() && (resource.data.status == 'approved' || resource.data.owner == request.auth.uid);
+      allow write: if false;
+    }
+    match /wsBlockKeys/{key} {
+      allow read: if teacher();
+      allow write: if false;
+      match /versions/{v} {
+        allow read: if teacher();
+        allow write: if false;
+      }
+    }
+    match /wsSamples/{id} { allow read, write: if false; }
+    match /wsSeen/{uid} { allow read, write: if false; }
+    match /wsStats/{day} { allow read: if admin(); allow write: if false; }
+    match /wsLimits/{id} { allow read, write: if false; }
+    // ---- end Worksheep ------------------------------------------------------------------
   }
 }
