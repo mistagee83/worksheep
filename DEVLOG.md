@@ -57,3 +57,47 @@
 
 - András jóváhagyta a blokksémát (SPEC 4.2), a 14 mintablokkot (`samples/`) és a kabalát (`public/img/brand/`). Az F0 kész.
 - Következő: F1 Megjelenítő (a 7 feladattípus `render()`-je és önellenőrzése a `hub` kinézettel) – csak András indítására.
+
+## 2026-11-28 – F1: megjelenítő
+
+**Elkészült**
+
+- `public/js/sheet/`: `index.js` (`renderSheet(el, sheet, { skin, seed, onBlockChecked })` – fejléc, blokkok, összesítő), `dom.js` (elemépítő, Tabler-ikonok inline, seedelt keverés, szövegdarabolás), `parts.js` (sorszám, jó/rossz jel, kulcs), `types/` – a 7 típus kirajzolása (`word-form` és `open-gap` közös `typed.js`). A pontozás a közös `engines/blocks` `score()`-ja; MI és hálózat nincs.
+- `public/css/sheet.css`: az elrendezés, csak `--sk-*` változókkal; `public/css/skins/hub.css`: a `hub` kinézet a hub tokenjeiből (árnyék és színátmenet nélkül). Egy új kinézet csak ezeket a változókat állítja (F7).
+- `public/dev/sheet.html`: előnézet a 4 mintalappal, „Start again” gombbal. A dev-szerver a `samples/`-t is kiszolgálja (a `dist/`-be nem kerül).
+- SPEC 4.2: a `render` a megjelenítőben él (`public/js/sheet/types/`), nem az `engines/`-ben – a functionsbe nem kell DOM-kód.
+
+**Működés (saját döntések, jóváhagyásra – mind egy-két sorban visszafordítható)**
+
+- Blokkonként „Check answers” gomb. Üres válasznál első koppintásra figyelmeztet („2 answers are still empty.”), a gomb „Check anyway”-re vált; az üres válasz rossznak számít.
+- Ellenőrzés után a blokk lezárul (nem javítható), soronként pipa vagy kereszt, rossz válasznál a helyes megoldás („Answer: …”), a blokk alján a pont. Minden blokk után összesítő a vidám birkával.
+- mcq: 4 gomb a mondat alatt (telefonon 2×2), a választás a mondat hiányában is megjelenik.
+- word-form / open-gap: beviteli mező a hiányban (automatikus javítás és nagybetű kikapcsolva), a word-form megadott szava címkében mellette; Enter a következő hiányra ugrik.
+- match: a jobb oldalak betűzött listában, seedelt keverésben (újratöltve ugyanaz a sorrend); bal oldalanként egy sor betűgomb, a máshol már használt betű halványabb. Húzás nincs (telefon).
+- text-gap: szóbank ábécérendben fölül (görgetéskor a blokk tetejéhez tapad); hiány kiválasztása, majd szó; a következő üres hiány lesz aktív; kitöltött hiányra koppintva kiürül; egy szó egyszerre egy hiányban.
+- chips: a szövegben a két lehetőség pirulaként, koppintással.
+- error-hunt: a mondat szavai gombok; a kijelölt szó alatt megnyílik a javítás mezője („do → …”).
+
+**Ellenőrzés**
+
+- `npm test`: 28 teszt zöld (24 eddigi + 4 új a megjelenítő tiszta segédfüggvényeire: szövegdarabolás a mintákon, `___` szétvágás, seedelt keverés).
+- Böngészőben (telefonméret 375×812 és asztali 1200 px): a 4 mintalap mind a 14 blokkja kirajzolódik, konzolhiba nincs. Szkripttel mind a 14 blokkot kitöltöttem úgy, hogy minden második elem jó (beírósnál nagybetűvel és fölös szóközzel), a text-gapnél néhány hiány üresen maradt: a megjelenített pont mind a 14 blokkban egyezett a várttal, az összesítő is. Képernyőképen néztem az ellenőrzött állapotot (error-hunt, összesítő), a text-gap aktív hiányát, a chips-et és a match betűsorát.
+- `npm run build:web`: a megjelenítő és a CSS a `dist/`-be kerül.
+- Nem próbáltam: valódi telefonon (ez a STOP-kapu), képernyőolvasóval, régi böngészőn. Az újratöltés utáni folytatás (SPEC 8.2) az F5-ben jön a mentéssel; most újratöltéskor a lap üresen indul.
+- Ismert: match-nél telefonon a betűzött lista a sorok fölött van, hosszabb feladatnál görgetni kell közöttük.
+
+## 2026-11-28 – F1: többszavas hiba az error-huntban (András döntése)
+
+**Miért:** a 4-es mintamondatban („If they would have asked me…”) a hiba két szó; az egyszavas sémával a javítás „had have asked” lett volna. Nyelvtanban gyakori, hogy egy szerkezetet vagy igeidőt kell másikra cserélni (present perfect → past simple: 2 szó helyett 1).
+
+**Elkészült**
+
+- `engines/blocks/error-hunt.js`: `wrong` 1–3 egymás melletti egész szó (`MAX_SPAN = 3`), `errorSpan()` adja a helyét; `fixSentence()` kicseréli a kijelölt részt (a szélső írásjel marad); válasz `{ start, end, text }`. A pont a javított mondat egyezésén múlik, nem a koppintás helyén: ha valaki egy szóval többet jelöl ki és azt is jól írja vissza („they would have → they had”), az is jó.
+- Megjelenítő: a diák maga építi a kijelölést (a jelöléssel szomszédos szó hozzáadódik, a jelölés szélén lévő lekerül, máshová koppintva új jelölés indul, legfeljebb 3 szó). A program magától nem bővít, mert azzal elárulná, hogy jó helyen jár. Ellenőrzés után a kulcs szerinti rész zöld, a diák rossz jelölése piros; ha a diák válasza jó, a saját jelölése zöld.
+- Minta: 4-es mondat `wrong: "would have"`; az utasítás mindkét error-hunt blokkban: „Each sentence has one mistake. Tap the wrong word or words, then write the correction.” SPEC 4.1 és 4.2 frissítve.
+
+**Ellenőrzés**
+
+- `npm test`: 31 teszt zöld (új: hibás rész keresése, többszavas pontozás – „would → had” rossz, „would have → had” jó, 3 szónál hosszabb kijelölés nem jó –, írásjel megtartása, a kijelölés koppintási szabályai). A régi `{ index, text }` válaszalak már nem ad pontot.
+- Böngészőben telefonméretben: a 4-es mondatban „would” + „have” kijelölve → „would have →” címke, „had” jó; a 7-es mondatban „be cancelled → been cancelled” is jó; az elrontott két mondattal 5/7, ahogy várható. Konzolhiba nincs.
+- Nem próbáltam valódi telefonon.

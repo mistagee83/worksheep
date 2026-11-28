@@ -3,7 +3,7 @@
 // Usage: npm run samples:review
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { checkBlock, BLOCK_TYPES } from '../engines/blocks/index.js';
-import { errorIndex } from '../engines/blocks/error-hunt.js';
+import { errorSpan, fixSentence } from '../engines/blocks/error-hunt.js';
 
 const root = new URL('../', import.meta.url);
 const dir = new URL('samples/', root);
@@ -16,7 +16,7 @@ const keyOf = (b, i) => {
     case 'match': return `${i.left} ↔ ${i.right}`;
     case 'text-gap': return `{${i.id}} → **${i.answer}**`;
     case 'chips': return `{${i.id}} [${i.options.join(' / ')}] → **${i.answer}**`;
-    case 'error-hunt': return `${i.sentence} → *${i.wrong}* (word ${errorIndex(i) + 1}) → **${i.accepted.join(' | ')}**`;
+    case 'error-hunt': { const sp = errorSpan(i); return `${i.sentence} → *${i.wrong}* (word ${sp.start + 1}${sp.end - sp.start > 1 ? `–${sp.end}` : ''}) → **${i.accepted.join(' | ')}** (${fixSentence(i.sentence, sp.start, sp.end, i.accepted[0])})`; }
     default: return JSON.stringify(i);
   }
 };

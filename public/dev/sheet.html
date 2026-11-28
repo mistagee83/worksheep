@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Worksheep sheet preview</title>
+  <link rel="icon" href="/img/brand/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Fredoka:wght@500;600&family=Shantell+Sans:wght@400;600&display=swap">
+  <link rel="stylesheet" href="/css/hub/tokens.css">
+  <link rel="stylesheet" href="/css/skins/hub.css">
+  <link rel="stylesheet" href="/css/sheet.css">
+  <style>
+    /* Developer preview of the renderer (F1): the sample sheets from samples/, served by npm run serve. */
+    body { margin: 0; background: var(--cream); }
+    .dev-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px;
+      background: var(--white); border-bottom: 1px solid var(--sand); font: 400 14px/1.4 var(--font-body);
+    }
+    .dev-bar select, .dev-bar button { font: inherit; min-height: 40px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--sand); background: var(--white); }
+  </style>
+</head>
+<body>
+  <div class="dev-bar">
+    <label for="pick">Sample</label>
+    <select id="pick"></select>
+    <button type="button" id="again">Start again</button>
+  </div>
+  <main id="sheet"></main>
+  <script type="module">
+    import { renderSheet } from '/js/sheet/index.js';
+
+    const SHEETS = ['b1-grammar-present-perfect', 'b2-grammar-conditionals', 'a2-vocab-food', 'b2-vocab-work'];
+    const pick = document.getElementById('pick');
+    for (const id of SHEETS) pick.append(new Option(id, id));
+    const params = new URLSearchParams(location.search);
+    pick.value = SHEETS.includes(params.get('sheet')) ? params.get('sheet') : SHEETS[0];
+
+    async function show() {
+      const sheet = await (await fetch(`/samples/${pick.value}.json`)).json();
+      renderSheet(document.getElementById('sheet'), sheet, {
+        onBlockChecked: (i, { answers, result }) => console.log(`block ${i + 1}`, result.points, '/', result.max, answers),
+      });
+      history.replaceState(null, '', `?sheet=${pick.value}`);
+    }
+    pick.addEventListener('change', show);
+    document.getElementById('again').addEventListener('click', () => { show(); scrollTo(0, 0); });
+    show();
+  </script>
+</body>
+</html>

@@ -43,12 +43,12 @@
       "level": "B2",
       "kind": "grammar",
       "topicId": "third-mixed-conditionals",
-      "instruction": "Each sentence has one wrong word. Tap it and write the correct word.",
+      "instruction": "Each sentence has one mistake. Tap the wrong word or words, then write the correction.",
       "items": [
         { "id": "1", "sentence": "If I had seen you, I would have say hello.", "wrong": "say", "accepted": ["said"] },
         { "id": "2", "sentence": "If we had left earlier, we will have arrived on time.", "wrong": "will", "accepted": ["would", "could", "might"] },
         { "id": "3", "sentence": "She would have won the race if she hadn't fall.", "wrong": "fall", "accepted": ["fallen"] },
-        { "id": "4", "sentence": "If they would have asked me, I'd have helped them.", "wrong": "would", "accepted": ["had"] },
+        { "id": "4", "sentence": "If they would have asked me, I'd have helped them.", "wrong": "would have", "accepted": ["had"] },
         { "id": "5", "sentence": "If I has known it was your birthday, I would have bought you a cake.", "wrong": "has", "accepted": ["had"] },
         { "id": "6", "sentence": "We wouldn't have got lost if we had took the map.", "wrong": "took", "accepted": ["taken"] },
         { "id": "7", "sentence": "If it hadn't rained, the match wouldn't have be cancelled.", "wrong": "be", "accepted": ["been"] }

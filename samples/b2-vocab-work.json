@@ -46,7 +46,7 @@
       "level": "B2",
       "kind": "vocab",
       "topicId": "work-and-careers",
-      "instruction": "Each sentence has one wrong word. Tap it and write the correct word.",
+      "instruction": "Each sentence has one mistake. Tap the wrong word or words, then write the correction.",
       "items": [
         { "id": "1", "sentence": "I need to do a decision about the job offer by Friday.", "wrong": "do", "accepted": ["make", "take"] },
         { "id": "2", "sentence": "He got a promotion after he won a lot of experience abroad.", "wrong": "won", "accepted": ["gained", "got"] },

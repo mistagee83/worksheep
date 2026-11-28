@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { BLOCK_TYPES, TYPE_IDS, checkBlock, scoreBlock } from '../engines/blocks/index.js';
 import { normalize, matches, validate } from '../engines/blocks/common.js';
-import { tokenize, errorIndex } from '../engines/blocks/error-hunt.js';
+import { tokenize, errorSpan, fixSentence } from '../engines/blocks/error-hunt.js';
 
 const SAMPLES = new URL('../samples/', import.meta.url);
 const sheets = readdirSync(SAMPLES).filter((f) => f.endsWith('.json'))
@@ -46,7 +46,7 @@ test('a perfect answer sheet scores full marks on every sample', () => {
     const answers = {};
     for (const item of block.items) {
       if (block.type === 'match') answers[item.id] = item.id;
-      else if (block.type === 'error-hunt') answers[item.id] = { index: errorIndex(item), text: item.accepted[0] };
+      else if (block.type === 'error-hunt') answers[item.id] = { ...errorSpan(item), text: item.accepted[0] };
       else if ('accepted' in item) answers[item.id] = item.accepted[0];
       else answers[item.id] = item.answer;
     }
@@ -182,19 +182,22 @@ test('chips: two different options, the answer among them', () => {
   assert.match(messages(checkBlock(b)), /duplicate option/);
 });
 
-test('error-hunt: the wrong word is one token, exactly once, and not its own correction', () => {
+test('error-hunt: the wrong part is 1-3 whole words, found exactly once, and not its own correction', () => {
   let b = sample('error-hunt');
-  b.items[0].wrong = 'not there';
-  assert.match(messages(checkBlock(b)), /must be one word/);
+  b.items[0].wrong = 'one two three four';
+  assert.match(messages(checkBlock(b)), /at most 3 words/);
   b = sample('error-hunt');
   b.items[0].wrong = 'zebra';
   assert.match(messages(checkBlock(b)), /exactly once/);
   b = sample('error-hunt');
   b.items[0].accepted = [b.items[0].wrong];
   assert.match(messages(checkBlock(b)), /equals the wrong word/);
-  // A word that appears twice cannot be the wrong one: the tap would be ambiguous.
-  const twice = { id: 'x', sentence: 'I would say I would go.', wrong: 'would', accepted: ['will'] };
-  assert.equal(errorIndex(twice), -1);
+  // A part that appears twice cannot be the wrong one: the key would be ambiguous.
+  assert.equal(errorSpan({ sentence: 'I would say I would go.', wrong: 'would' }), null);
+  // Whole words only, next to each other, in order.
+  assert.equal(errorSpan({ sentence: 'I would have gone.', wrong: 'have would' }), null);
+  assert.equal(errorSpan({ sentence: 'I would have gone.', wrong: 'ould' }), null);
+  assert.deepEqual(errorSpan({ sentence: 'If they would have asked me, I would help.', wrong: 'would have' }), { start: 2, end: 4 });
 });
 
 // ---- scoring ---------------------------------------------------------------------------------------
@@ -228,16 +231,35 @@ test('match: the right side of another pair is wrong', () => {
   assert.deepEqual(r.items.slice(0, 2).map((x) => x.correct), [false, true]);
 });
 
-test('error-hunt: both the place and the correction must be right', () => {
+test('error-hunt: one wrong word - the place and the correction must both be right', () => {
   const b = sample('error-hunt', 'grammar');
   const item = b.items[0]; // "If I had seen you, I would have say hello." -> say/said
-  const at = errorIndex(item);
+  const { start: at } = errorSpan(item);
   assert.equal(tokenize(item.sentence)[at].word, 'say');
   const one = (a) => scoreBlock(b, { [item.id]: a }).items[0].correct;
-  assert.equal(one({ index: at, text: 'Said' }), true);
-  assert.equal(one({ index: at, text: 'says' }), false);
-  assert.equal(one({ index: at - 1, text: 'said' }), false);
-  assert.equal(one({ index: at }), false);
+  assert.equal(one({ start: at, end: at + 1, text: 'Said' }), true);
+  assert.equal(one({ start: at, end: at + 1, text: 'says' }), false);
+  assert.equal(one({ start: at - 1, end: at, text: 'said' }), false);
+  assert.equal(one({ start: at, end: at + 1 }), false);
+  assert.equal(one({ index: at, text: 'said' }), false); // the old one-word answer shape is not an answer
+});
+
+test('error-hunt: several wrong words - the corrected sentence decides', () => {
+  const b = sample('error-hunt', 'grammar');
+  const item = b.items.find((i) => i.wrong === 'would have'); // "If they would have asked me, ..." -> had
+  const one = (start, end, text) => scoreBlock(b, { [item.id]: { start, end, text } }).items.find((x) => x.id === item.id).correct;
+  assert.equal(one(2, 4, 'had'), true); // would have -> had
+  assert.equal(one(2, 3, 'had'), false); // would -> had leaves "had have asked"
+  assert.equal(one(1, 4, 'they had'), true); // a little more marked, the sentence is still right
+  assert.equal(one(2, 5, 'had asked'), true);
+  assert.equal(one(2, 6, 'had asked me,'), false); // more than 3 words cannot be marked
+  assert.equal(one(4, 5, 'asked'), false); // the sentence keeps its mistake
+});
+
+test('fixSentence(): the punctuation at the edges of the marked part stays', () => {
+  const s = 'If they would have asked me, I would help.';
+  assert.equal(fixSentence(s, 2, 4, ' had '), 'If they had asked me, I would help.');
+  assert.equal(fixSentence(s, 4, 6, 'told us'), 'If they would have told us, I would help.');
 });
 
 test('tokenize(): punctuation at the edges is trimmed, inner apostrophes and hyphens stay', () => {

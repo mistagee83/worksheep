@@ -159,15 +159,15 @@ Box: for, was, set, become, have, ago, ate, since, yet, already, ever, did, went
 
 ### 3. Error hunt (`error-hunt`)
 
-*Each sentence has one wrong word. Tap it and write the correct word.*
+*Each sentence has one mistake. Tap the wrong word or words, then write the correction.*
 
-- (1) If I had seen you, I would have say hello. → *say* (word 9) → **said**
-- (2) If we had left earlier, we will have arrived on time. → *will* (word 7) → **would | could | might**
-- (3) She would have won the race if she hadn't fall. → *fall* (word 10) → **fallen**
-- (4) If they would have asked me, I'd have helped them. → *would* (word 3) → **had**
-- (5) If I has known it was your birthday, I would have bought you a cake. → *has* (word 3) → **had**
-- (6) We wouldn't have got lost if we had took the map. → *took* (word 9) → **taken**
-- (7) If it hadn't rained, the match wouldn't have be cancelled. → *be* (word 9) → **been**
+- (1) If I had seen you, I would have say hello. → *say* (word 9) → **said** (If I had seen you, I would have said hello.)
+- (2) If we had left earlier, we will have arrived on time. → *will* (word 7) → **would | could | might** (If we had left earlier, we would have arrived on time.)
+- (3) She would have won the race if she hadn't fall. → *fall* (word 10) → **fallen** (She would have won the race if she hadn't fallen.)
+- (4) If they would have asked me, I'd have helped them. → *would have* (word 3–4) → **had** (If they had asked me, I'd have helped them.)
+- (5) If I has known it was your birthday, I would have bought you a cake. → *has* (word 3) → **had** (If I had known it was your birthday, I would have bought you a cake.)
+- (6) We wouldn't have got lost if we had took the map. → *took* (word 9) → **taken** (We wouldn't have got lost if we had taken the map.)
+- (7) If it hadn't rained, the match wouldn't have be cancelled. → *be* (word 9) → **been** (If it hadn't rained, the match wouldn't have been cancelled.)
 
 ## Work and careers (B2 vocab) – `b2-vocab-work.json`
 
@@ -201,11 +201,11 @@ Box: for, was, set, become, have, ago, ate, since, yet, already, ever, did, went
 
 ### 3. Error hunt (`error-hunt`)
 
-*Each sentence has one wrong word. Tap it and write the correct word.*
+*Each sentence has one mistake. Tap the wrong word or words, then write the correction.*
 
-- (1) I need to do a decision about the job offer by Friday. → *do* (word 4) → **make | take**
-- (2) He got a promotion after he won a lot of experience abroad. → *won* (word 7) → **gained | got**
-- (3) Our team has to reach the deadline by the end of the week. → *reach* (word 5) → **meet**
-- (4) The company gave him the sack because he was always lately. → *lately* (word 11) → **late**
-- (5) I work from nine to five, so I have a full-day job. → *full-day* (word 11) → **full-time**
-- (6) She's looking for a work with better pay. → *work* (word 5) → **job | position**
+- (1) I need to do a decision about the job offer by Friday. → *do* (word 4) → **make | take** (I need to make a decision about the job offer by Friday.)
+- (2) He got a promotion after he won a lot of experience abroad. → *won* (word 7) → **gained | got** (He got a promotion after he gained a lot of experience abroad.)
+- (3) Our team has to reach the deadline by the end of the week. → *reach* (word 5) → **meet** (Our team has to meet the deadline by the end of the week.)
+- (4) The company gave him the sack because he was always lately. → *lately* (word 11) → **late** (The company gave him the sack because he was always late.)
+- (5) I work from nine to five, so I have a full-day job. → *full-day* (word 11) → **full-time** (I work from nine to five, so I have a full-time job.)
+- (6) She's looking for a work with better pay. → *work* (word 5) → **job | position** (She's looking for a job with better pay.)

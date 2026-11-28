@@ -68,7 +68,7 @@ Ha a spec és ez a fájl ellentmond, a spec nyer, és ezt a fájlt kell javítan
 ## Hol tartunk
 
 - [x] F0 Előkészítés – spec a stackre, repóváz, blokkséma (`engines/blocks/`), 14 mintablokk (`samples/`), kabala és logó (lezárva 2026-11-27)
-- [ ] F1 Megjelenítő
+- [ ] F1 Megjelenítő – `public/js/sheet/`, `css/sheet.css`, `css/skins/hub.css`, előnézet `/dev/sheet.html` (2026-11-28); telefonon kipróbálva
 - [ ] F2 Generálás
 - [ ] F3 Készlet
 - [ ] F4 Konfigurátor

@@ -84,7 +84,7 @@ A tanár listában látja a feladatlapjait (cím, szint, téma, kiadások száma
 | `match` | Párosítós | Összetartozó elemeket párosít | pontos egyezés |
 | `text-gap` | Összefüggő szöveges gap-fill | 10 hiányt tölt ki egy szövegben, szóbankból; minden hiányba egyetlen szó kerül (az érettségi szóbankos feladata szerint) | pontos egyezés |
 | `chips` | Highlight chips | A szövegen belül 2 lehetőség közül kattint a helyesre | pontos egyezés |
-| `error-hunt` | Hibakeresés | Rákattint a hibás szóra, és beírja a helyes változatot | hely + elfogadott válaszok listája |
+| `error-hunt` | Hibakeresés | Kijelöli a hibás szót vagy egymás melletti szavakat (legfeljebb 3), és beírja a javítást | a javított mondat egyezik a kulcs szerintivel |
 
 Első körben mind a 7 típus grammarhoz és vocabhoz is elérhető; a mintablokkok készítésekor (F0) derül ki, melyik párosítás nem ad jó feladatot – azt a konfigurátor elrejti.
 
@@ -92,7 +92,7 @@ Beírós válasz összevetése: a kis- és nagybetű, a szóközök és az egyen
 
 ### 4.2 A blokkséma (az F0-ban véglegesítve)
 
-Kód: `engines/blocks/` – feladattípusonként egy modul ugyanazzal a felülettel: `SCHEMA` (a Gemini által elfogadott JSON Schema-részhalmaz, így ugyanaz az objektum megy a modellnek és a validálásnak), `check(block)` (amit séma nem tud: pontosan egy helyes válasz, a helyes válasz az opciók között, elemszám, egyedi azonosítók, a szöveg hiányjelei és a kulcs egyezése), `score(block, answers)` (tiszta függvény, a böngésző és a function is ezt hívja), `render(block, el, opts)` (csak a kliens). Közös mezők minden blokkon: `type`, `level`, `kind` (grammar|vocab), `topicId`, `instruction`, `items[]`, `example?`. A modulok függőség nélküliek, a functionsbe a `scripts/sync-engines.mjs` másolja (Potluck-minta).
+Kód: `engines/blocks/` – feladattípusonként egy modul ugyanazzal a felülettel: `SCHEMA` (a Gemini által elfogadott JSON Schema-részhalmaz, így ugyanaz az objektum megy a modellnek és a validálásnak), `check(block)` (amit séma nem tud: pontosan egy helyes válasz, a helyes válasz az opciók között, elemszám, egyedi azonosítók, a szöveg hiányjelei és a kulcs egyezése), `score(block, answers)` (tiszta függvény, a böngésző és a function is ezt hívja), a kirajzolás (`render`) csak a kliensé, ezért nem az `engines/`-ben, hanem a megjelenítőben él (`public/js/sheet/types/<típus>.js`, 7.). Közös mezők minden blokkon: `type`, `level`, `kind` (grammar|vocab), `topicId`, `instruction`, `items[]`, `example?`. A modulok függőség nélküliek, a functionsbe a `scripts/sync-engines.mjs` másolja (Potluck-minta).
 
 A séma típusonként (F0-javaslat, jóváhagyásra). A `type`, `level`, `kind`, `topicId` mezőt a function tölti ki, a modell a többit. Az `example` ugyanolyan alakú, mint egy elem; kitöltve látszik, nem pontozzuk. Elemenként 1 pont.
 
@@ -104,7 +104,7 @@ A séma típusonként (F0-javaslat, jóváhagyásra). A `type`, `level`, `kind`,
 | `match` | 5–8 | `left`, `right` (a jobb oldalt a megjelenítő keveri) | – | annak az elemnek az `id`-ja, amelynek a jobb oldalát választotta |
 | `text-gap` | 10 | `answer` (egyetlen szó a szóbankból) | `text` (`{1}` … `{10}` hiányjelekkel), `bank` (egyszavas elemek: minden válasz egyszer + 1–3 fölösleges szó; vegyes szófajok, nyelvtannál például segédige, főige alakja, kötőszó, időhatározó, mint az érettségin) | a választott szó |
 | `chips` | 6–10 | `options` (2), `answer` | `text` (`{1}` … `{n}`) | a választott opció |
-| `error-hunt` | 5–8 | `sentence` (pontosan egy hibás szó), `wrong` (a hibás szó, egyetlen szóként és egyszer szerepel), `accepted[]` | – | `{ index, text }`: a kijelölt szó sorszáma (`tokenize()`) és a javítás; pont csak, ha mindkettő jó |
+| `error-hunt` | 5–8 | `sentence` (pontosan egy hiba), `wrong` (a hibás rész: 1–3 egymás melletti egész szó, pontosan egyszer szerepel; például „would have”), `accepted[]` (a javítás, lehet több vagy kevesebb szó: „would have” → „had”, „has gone” → „went”) | – | `{ start, end, text }`: a kijelölt szavak (`tokenize()` sorszámok, `end` nem tartozik bele, legfeljebb 3 szó) és a javítás. Pont, ha a kijelölést a javításra cserélve a mondat egyezik valamelyik kulcs szerinti mondattal (a `would` → `had` a „would have asked”-ben rossz, mert „had have asked” lesz) |
 
 Azonosítók: rövid, kisbetűs, blokkon belül egyediek; a szöveges típusoknál `"1"`, `"2"` … sorrendben, a példa `"0"` (`{0}` a szövegben). A `check()` ezen felül nézi: a helyes válasz pontosan egyszer szerepel az opciók között, nincs ismétlődő opció, mondat, elfogadott válasz, szóbankszó vagy párosítási oldal; a szöveg hiányjelei sorrendben egyeznek az elemekkel; a szövegben nincs `___`. A modellnek átadott `SCHEMA` csak a Gemini által elfogadott kulcsszavakat használja (`type`, `properties`, `required`, `items`, `enum`, `minItems`, `maxItems`, `maxLength`, `minimum`, `maximum`, `description`); ismeretlen mező hiba.
 

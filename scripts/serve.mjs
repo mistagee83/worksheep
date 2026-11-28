@@ -1,5 +1,5 @@
 // Dependency-free local server. Serves public/ as the site root and engines/ at /engines/
-// (the browser imports the same block modules the functions use).
+// (the browser imports the same block modules the functions use), and samples/ for the dev preview.
 // Usage: node scripts/serve.mjs [port]
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -23,7 +23,8 @@ const TYPES = {
 };
 
 function resolvePath(urlPath) {
-  const base = urlPath.startsWith('/engines/') ? root : join(root, 'public');
+  // engines/ and (dev only, not in dist/) samples/ come from the repo root; everything else from public/.
+  const base = /^\/(engines|samples)\//.test(urlPath) ? root : join(root, 'public');
   const full = normalize(join(base, decodeURIComponent(urlPath)));
   if (!full.startsWith(base + sep) && full !== base) return null; // no path traversal
   return full;

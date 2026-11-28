@@ -1,0 +1,39 @@
+/* Skin "hub" (default, SPEC 11.2): the Hub design system. A skin sets only these variables (plus the
+   page background and the mascot colours); sheet.css does the layout and is the same for every skin.
+   Needs the Hub tokens (css/hub/tokens.css). Hub rules: no shadows, no gradients, pill controls. */
+[data-skin="hub"] {
+  --sk-bg: var(--cream);
+  --sk-surface: var(--white);
+  --sk-text: var(--deep-green);
+  --sk-muted: var(--muted);
+  --sk-border: var(--sand);
+  --sk-head-bg: var(--board-green);
+  --sk-head-ink: var(--cream);
+  --sk-head-muted: var(--yellow-pale);
+  --sk-number-bg: var(--yellow);
+  --sk-number-ink: var(--deep-green);
+  --sk-primary: var(--yellow);
+  --sk-primary-ink: var(--deep-green);
+  --sk-choice-bg: var(--white);
+  --sk-choice-border: var(--sand);
+  --sk-selected-bg: var(--board-green);
+  --sk-selected-ink: var(--white);
+  --sk-gap-bg: var(--cream);
+  --sk-gap-line: var(--board-green);
+  --sk-active: var(--yellow);
+  --sk-example-bg: var(--blue-gray);
+  --sk-example-ink: var(--blue-ink);
+  --sk-ok: var(--success);
+  --sk-ok-bg: var(--success-bg);
+  --sk-ok-ink: var(--success-ink);
+  --sk-bad: var(--danger);
+  --sk-bad-bg: var(--danger-bg);
+  --sk-bad-ink: var(--danger-ink);
+  --sk-focus: var(--board-green);
+  --sk-font-display: var(--font-display);
+  --sk-font-body: var(--font-body);
+  --sk-radius: var(--radius-md);
+  --sk-radius-pill: var(--radius-pill);
+  --sk-shadow: none;
+  --sheep-ink: var(--deep-green);
+}
