@@ -4,4 +4,5 @@
 export { wsCreateWorksheet } from './generate.js';
 export { wsMatchTopic, wsSyncTopics } from './topics.js';
 export { wsUpdateWorksheet, wsDeleteWorksheet, wsSwapBlock, wsReport } from './worksheets.js';
+export { wsAnalyze, wsFollowUp } from './analysis.js';
 export { wsCreateEdition, wsUpdateEdition, wsDeleteAttempt, wsOpenEdition, wsStartAttempt, wsSaveBlock } from './editions.js';

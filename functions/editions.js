@@ -15,6 +15,7 @@ import {
   isCode, normaliseCode, randomCode, checkLabel, checkShare, closesAtFor, isOpen, normaliseNick, uniqueNick, cleanAnswers, deleteAtFrom, vaultOf,
   ATTEMPTS_PER_EDITION, SAVES_PER_MINUTE,
 } from './engines/editions.js';
+import { withoutDevice } from './engines/analysis.js';
 
 const GEMINI_KEY = defineSecret('WS_GEMINI_API_KEY');
 const AI = { secrets: [GEMINI_KEY], timeoutSeconds: 120, memory: '512MiB' };
@@ -31,7 +32,7 @@ function someone(req) {
 }
 
 /** The caller's edition: { ref, data }. Refuses with 'no-edition' (also for another teacher's one). */
-async function ownEdition(id, uid) {
+export async function ownEdition(id, uid) {
   if (!idOk(id)) fail('invalid-argument', 'bad-request');
   const snap = await editionRef(id).get();
   if (!snap.exists || snap.get('owner') !== uid) fail('not-found', 'no-edition');
@@ -40,7 +41,7 @@ async function ownEdition(id, uid) {
 
 // A stored block version never changes (SPEC 1), so an instance keeps the ones it has read.
 const versions = new Map();
-async function blocksOf(edition) {
+export async function blocksOf(edition) {
   return Promise.all((edition.blocks ?? []).map(async (b) => {
     if (b.block) return b.block; // a follow-up sheet keeps its own blocks (SPEC 8.5)
     const k = `${b.key}/${b.version}`;
@@ -158,8 +159,13 @@ export const wsDeleteAttempt = callable(async (req) => {
   if (!uidOk(d.deviceUid)) fail('invalid-argument', 'bad-request');
   const snap = await attemptsOf(ref.id).where('deviceUid', '==', d.deviceUid).get();
   const finished = snap.docs.filter((x) => x.get('finishedAt')).length;
+  const analyses = await ref.collection('analysis').get();
   const batch = fs().batch();
   for (const x of snap.docs) batch.delete(x.ref);
+  // The nickname leaves the stored analyses too (the counts stay: the analysis was made with this student).
+  for (const a of analyses.docs) {
+    if ((a.get('patterns') ?? []).some((p) => (p.devices ?? []).includes(d.deviceUid))) batch.update(a.ref, { patterns: withoutDevice(a.get('patterns'), d.deviceUid) });
+  }
   batch.update(ref, { [`nicks.${d.deviceUid}`]: FieldValue.delete(), finished: FieldValue.increment(-finished), updatedAt: FieldValue.serverTimestamp() });
   await batch.commit();
   return { deleted: snap.size };

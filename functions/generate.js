@@ -48,8 +48,8 @@ export async function withCredits(uid, action, ref, fn) {
 }
 
 /** The prompt version of a block: every file that went into it. */
-export const promptVersionOf = (type, kind) =>
-  ['system', 'block', `kind-${kind}`, type].map((id) => `${id}@${prompt(id).version}`).join('+');
+export const promptVersionOf = (type, kind, request = 'block') =>
+  ['system', request, `kind-${kind}`, type].map((id) => `${id}@${prompt(id).version}`).join('+');
 
 /**
  * Sentences of the key's stored versions (all statuses: a retired version's sentences are still used up),
@@ -62,7 +62,8 @@ export async function earlierSentences(key) {
 
 /**
  * Generates one checked block. `taken` = sentences the block must not repeat. Throws when both attempts fail.
- * req: { type, kind, level, topicId, topic (name), textForm, seed (prompt lines), points (seed entry count) }.
+ * req: { type, kind, level, topicId, topic (name), textForm, seed (prompt lines), points (seed entry count),
+ *   request? ('block', or 'follow-up' with focus: the mistakes to practise, SPEC 8.5) }.
  * Returns { block, usage, attempts }.
  */
 export async function generateBlock(req, taken, mockN = 1) {
@@ -78,11 +79,13 @@ export async function generateBlock(req, taken, mockN = 1) {
     avoid: avoidList(taken),
     textForm: req.textForm ?? '',
     seed: req.seed ?? '',
+    focus: req.focus ?? '',
   };
+  const request = req.request ?? 'block';
   const usage = [];
   let errors = [];
   for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
-    const text = fill(prompt('block').template, { ...base, repair: errors.length ? repairNote(errors) : '' }).trim();
+    const text = fill(prompt(request).template, { ...base, repair: errors.length ? repairNote(errors) : '' }).trim();
     const { data, usage: raw } = await generateJson({
       system, text, schema: modelSchema(type, req.points), thinking: THINKING,
       mock: () => (isBrokenMock() ? { instruction: 'Broken mock.', items: [] } : mockBlock(samples(), req, mockN)),
@@ -93,7 +96,7 @@ export async function generateBlock(req, taken, mockN = 1) {
     ({ errors } = checkGenerated(block, taken, req.points));
     console.log('ws-model', JSON.stringify({
       step: 'block', type, kind, level, attempt, ok: !errors.length, errors: errors.slice(0, 5),
-      model: isMock() ? 'mock' : MODEL, promptVersion: promptVersionOf(type, kind), usage: u,
+      model: isMock() ? 'mock' : MODEL, promptVersion: promptVersionOf(type, kind, request), usage: u,
     }));
     if (!errors.length) return { block, usage: sumUsage(usage), attempts: attempt };
   }

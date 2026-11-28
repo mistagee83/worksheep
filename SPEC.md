@@ -269,9 +269,24 @@ A tanár egy kiadás eredménynézetében 1 kreditért elemzést kér (`wsAnalyz
 
 Az elemzés a kiadás mellé tárolódik, újbóli megnyitása ingyenes. Mindig MI-hívás, készlet nincs. A diákok beírt szövege a promptban anyag, nem utasítás (hub biztonsági audit A-4 mintája).
 
+Részletek (eldőlt 2026-11-28, F6):
+
+- Diákonként az első kitöltés számít, mint a „Most missed”-nél; a félbehagyott kitöltés mentett blokkjai is. Legalább 3 befejezett első kitöltés kell (14/3); kevesebbnél és hibás válasz nélkül a function kredit levonása előtt elutasít. Az üres válasz nem kerül az elemzésbe.
+- Új kitöltések után új elemzés kérhető, újabb 1 kreditért; a korábbiak megmaradnak, és ingyen megnyithatók (14/2).
+- A becenevek nem mennek a modellhez: a diákok „S1”, „S2” … jelet kapnak, az azonos rossz válaszok csoportja azonosítót („w1” …). A modell csak mintát nevez meg, csoportokat választ és tippet ír; az érintett diákokat, a beceneveket és a példákat a function a tárolt válaszokból számolja, így ezek mindig valósak. A diák szövegéből a `<` és `>` kimarad.
+- Ha a tanár töröl egy sort (8.3), a becenév a tárolt elemzésekből is kikerül; a diákszám marad.
+- Kód: `engines/analysis.js` (tiszta, tesztelt), `functions/analysis.js`, promptok: `system-analysis.md`, `analysis.md`.
+
 ### 8.5 Follow-up feladatlap
 
 A kész elemzésből további 1 kreditért follow-up lap kérhető (`wsFollowUp`), amely a feltárt hibamintákat gyakoroltatja; ugyanaz a 7 típus, megjelenítő és megosztás. Egyedi tartalom: a tanár saját lapja, nem kerül a közös készletbe, a verziószabályok nem vonatkoznak rá; a mintablokkok és az automatikus ellenőrzés itt is működnek.
+
+Részletek (eldőlt 2026-11-28, F6):
+
+- A tanár az elemzés alatt bejelöli, mely mintákat gyakoroltassa (alapból mind), és összeállítja a blokkokat, mint a konfigurátorban (3–6, sorrend); a lista az eredeti lap blokktípusaival előtöltve.
+- Szint, fajta, téma és kinézet (kinézet, játék, vault) az eredeti lapé; cím „Follow-up: <az eredeti címe>”. A blokkok a témamagból dolgoznak (vault-hivatkozással), és nem ismétlik az eredeti lap mondatait.
+- A follow-up lapon nincs blokkcsere és „Report a problem” (nincs a készletben); kinézet, cím, megosztás és eredmények ugyanúgy működnek.
+- Prompt: `follow-up.md` (a `block.md` kérése a gyakoroltatandó hibákkal).
 
 ## 9. Kreditek
 
@@ -304,10 +319,10 @@ Firestore a közös `mrashub` projektben, `ws`-előtaggal (a Hubbaloo/Potluck mi
 | `wsBlockKeys/{key}` | Blokk-kulcsok | level, kind, topicId, type, activeCount | function ír; tanár olvassa |
 | `wsBlockKeys/{key}/versions/{v}` | Blokkverziók | block, status (active, retired, flagged, banned), reports, createdAt, model, promptVersion | function ír; tanár és a kiadás diákja olvassa |
 | `wsSeen/{uid}` | Mit kapott már a tanár | keys{<key>: [verzióazonosítók]} | function ír; nem olvassa kliens |
-| `wsWorksheets/{id}` | A tanár feladatlapjai | owner, title, level, kind, topicId, topic, blocks[] (key + version + from, vagy follow-upnál maga a blokk), skin, game{streak, levels, trophies (mind logikai), streakGoal, reward{kind: text|link, text, url} – a cél és a jutalom csak bekapcsolt streaknél}, vault (logikai, 7.2), origin (pool, follow-up), swaps (elvégzett blokkcserék száma, 3.2), editions (kiadások száma, F5 tartja karban), lastAttemptAt (F5), createdAt, updatedAt | function hozza létre; a tulajdonos olvassa; címet, kinézetet, játékot `wsUpdateWorksheet`, törlést `wsDeleteWorksheet` |
-| `wsEditions/{id}` | Kiadások (szoba vagy házi) | worksheetId, owner, label, code, mode (room, homework), days (házinál), openedAt, closesAt, closedAt, status (open, closed; nyitott csak `closesAt` előtt), blocks[] (a lap blokklistája a kiadáskor), max, vault (a témamag vault-részének másolata, ha a lapon be van kapcsolva, 7.2), attempts (indított kitöltések, a 200-as korláthoz), finished, nicks{<deviceUid>: becenév}, lastAttemptAt, createdAt | function ír (`wsCreateEdition`, `wsUpdateEdition`, `wsDeleteAttempt`); tulajdonos olvassa; diák a `wsOpenEdition`-ön át |
+| `wsWorksheets/{id}` | A tanár feladatlapjai | owner, title, level, kind, topicId, topic, blocks[] (key + version + from, vagy follow-upnál maga a blokk), skin, game{streak, levels, trophies (mind logikai), streakGoal, reward{kind: text|link, text, url} – a cél és a jutalom csak bekapcsolt streaknél}, vault (logikai, 7.2), origin (pool, follow-up), source (follow-upnál: worksheetId, editionId, analysisId, patterns[] – a gyakoroltatott minták neve), swaps (elvégzett blokkcserék száma, 3.2), editions (kiadások száma, F5 tartja karban), lastAttemptAt (F5), createdAt, updatedAt | function hozza létre; a tulajdonos olvassa; címet, kinézetet, játékot `wsUpdateWorksheet`, törlést `wsDeleteWorksheet` |
+| `wsEditions/{id}` | Kiadások (szoba vagy házi) | worksheetId, owner, label, code, mode (room, homework), days (házinál), openedAt, closesAt, closedAt, status (open, closed; nyitott csak `closesAt` előtt), blocks[] (a lap blokklistája a kiadáskor), max, vault (a témamag vault-részének másolata, ha a lapon be van kapcsolva, 7.2), analyses, lastAnalysisAt (F6), attempts (indított kitöltések, a 200-as korláthoz), finished, nicks{<deviceUid>: becenév}, lastAttemptAt, createdAt | function ír (`wsCreateEdition`, `wsUpdateEdition`, `wsDeleteAttempt`); tulajdonos olvassa; diák a `wsOpenEdition`-ön át |
 | `wsEditions/{id}/attempts/{deviceUid}_{n}` | Kitöltések | nickname, deviceUid, try (n), blocks{<i>: score, max, answers, wrong[], savedAt}, total, max, startedAt, finishedAt, deleteAt | function ír; tulajdonos olvassa |
-| `wsEditions/{id}/analysis/{n}` | Hibaelemzés | patterns[] (name, students, nicknames[], examples[], tip), attemptsCount, createdAt | function ír; tulajdonos olvassa |
+| `wsEditions/{id}/analysis/{a}` | Hibaelemzés (kiadásonként több is) | patterns[] (name, tip, points[], students, nicknames[], devices[], examples[]{block, item, text, answer, key, students}, items[]{block, item}), tries, finished, groups, createdAt, createdBy, model, promptVersion, usage, creditLedgerId | function ír (`wsAnalyze`; sortörlésnél `wsDeleteAttempt` kiveszi a becenevet); tulajdonos olvassa |
 | `wsCodes/{code}` | Rövid kód → kiadás (a legutóbbi, amelyik megkapta) | editionId, status, closesAt | function ír; bárki olvashat egy kódot |
 | `wsReports/{key}__{version}__{uid}` | Hibajelentések (tanáronként és verziónként egy) | blockKey, version, reporter, note, status | function ír (`wsReport`); admin olvassa (F8) |
 | `wsLimits/{id}` | Sebességkorlátok | count, deleteAt | csak function, TTL |
@@ -380,8 +395,8 @@ Mindegyikhez javaslat tartozik; az első kettő költséget érint, a többi rá
 | # | Kérdés | Javaslat |
 | --- | --- | --- |
 | 1 | Hogyan működjön és mennyibe kerüljön az újragenerálás? | Eldőlt (2026-11-28): blokkcsere, készlet vagy generálás az 5.1 szerint, laponként 2 ingyen, utána cserénként 1 kredit (3.2) |
-| 2 | Frissíthető-e a hibaelemzés, ha új kitöltések érkeztek? | Igen, új elemzésként, újabb 1 kreditért |
-| 3 | Hány kitöltéstől kérhető hibaelemzés? | Legalább 3 befejezett kitöltéstől |
+| 2 | Frissíthető-e a hibaelemzés, ha új kitöltések érkeztek? | Eldőlt (2026-11-28): igen, új elemzésként, újabb 1 kreditért; a korábbiak megmaradnak (8.4) |
+| 3 | Hány kitöltéstől kérhető hibaelemzés? | Eldőlt (2026-11-28): legalább 3 befejezett (első) kitöltéstől (8.4) |
 | 4 | Milyen nyelvűek az utasítások, kell-e magyar jelentés a vocabnál? | Csak angol; a magyar jelentés a nemzetközi piacon nem kell |
 | 5 | Mely szintek legyenek? | A1–C1, C2 nélkül |
 | 6 | Kombinálhatók-e a gamifikációs módok? | Eldőlt (2026-11-28): igen, jelölőnégyzetekkel, bármilyen kombinációban (7.1) |

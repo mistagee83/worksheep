@@ -27,6 +27,7 @@ import {
 import {
   LABEL_MAX, HOMEWORK_DAYS, ROOM_HOURS, isOpen, editionPath, students, missedItems, resultsCsv, durationOf, fmtDuration,
 } from '/engines/editions.js';
+import { ANALYSIS_MIN, typesOf, checkFollowUp } from '/engines/analysis.js';
 
 const $app = document.getElementById('app');
 const fb = firebase();
@@ -63,6 +64,8 @@ const S = {
   sid: null, editTitle: false, editLook: null, report: null, // report: { index, sent }
   editions: [], // the open sheet's editions
   eid: null, edition: null, attempts: [], attemptsLoaded: false, editLabel: false, // the results view
+  analyses: [], aid: null, // the edition's analyses (newest first) and the one on show (SPEC 8.4)
+  fu: null, // the follow-up form: { analysisId, patterns: [bool], blocks: [type] } (SPEC 8.5)
   qr: null, // the code whose QR code is shown large
   homework: false, // the homework fields are open in the share box
 };
@@ -206,6 +209,7 @@ function openSheet(id) {
 function closeEdition() {
   subs.edition.forEach((u) => u()); subs.edition = [];
   S.eid = null; S.edition = null; S.attempts = []; S.attemptsLoaded = false; S.editLabel = false;
+  S.analyses = []; S.aid = null; S.fu = null;
 }
 function openEdition(id) {
   if (S.eid === id && S.view === 'results') return;
@@ -224,8 +228,16 @@ function openEdition(id) {
       render();
     }, gone),
     onSnapshot(collection(fb.db, 'wsEditions', id, 'attempts'), (s) => { S.attempts = list(s); S.attemptsLoaded = true; render(); }, (e) => console.warn('attempts', e.code)),
+    onSnapshot(collection(fb.db, 'wsEditions', id, 'analysis'), (s) => {
+      S.analyses = list(s).filter((a) => a.createdAt).sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
+      if (!S.analyses.some((a) => a.id === S.aid)) S.aid = S.analyses[0]?.id ?? null;
+      render();
+    }, (e) => console.warn('analysis', e.code)),
   ];
 }
+/** A block of a sheet or an edition: a follow-up keeps its own block, a pool sheet points to a version. */
+const blockOf = (b) => b.block ?? versions.get(`${b.key}/${b.version}`) ?? null;
+const isFollowUp = (w) => w?.origin === 'follow-up';
 async function loadVersions(w) {
   const missing = (w.blocks ?? []).filter((b) => b.key && !versions.has(`${b.key}/${b.version}`));
   if (!missing.length) return;
@@ -318,7 +330,7 @@ function sheetCard(w) {
   const last = w.lastAttemptAt ? ` · Last answered ${fmtDate(w.lastAttemptAt)}` : '';
   return `<li><a class="card sheet-card" href="${sheetHash(w.id)}">
     <span class="sheet-card-title">${esc(w.title)}</span>
-    <span class="tags"><span class="badge">${esc(w.level)}</span><span class="badge">${esc(KIND_LABEL[w.kind] ?? w.kind)}</span>${w.title !== w.topic ? `<span class="badge">${esc(w.topic)}</span>` : ''}</span>
+    <span class="tags"><span class="badge">${esc(w.level)}</span><span class="badge">${esc(KIND_LABEL[w.kind] ?? w.kind)}</span>${w.title !== w.topic ? `<span class="badge">${esc(w.topic)}</span>` : ''}${isFollowUp(w) ? '<span class="badge badge--ok">Follow-up</span>' : ''}</span>
     <span class="muted small">${plural(w.blocks?.length ?? 0, 'block')} · ${esc(shared)}${esc(last)} · Made ${esc(fmtDate(w.createdAt))}</span>
   </a></li>`;
 }
@@ -376,23 +388,24 @@ function topicStep() {
     ${own}${matchBox}`;
 }
 
-function blocksStep() {
-  const c = S.cfg;
-  const n = c.blocks.length;
+/** The block list of the configurator ("cfg") or of the follow-up form ("fu"): order, remove, add (3-6). */
+function blockPicker(blocks, list) {
+  const n = blocks.length;
   const [min, max] = SHEET_BLOCKS;
-  const chosen = n ? `<ol class="plain chosen">${c.blocks.map((type, i) => `<li class="chosen-row">
+  const chosen = n ? `<ol class="plain chosen">${blocks.map((type, i) => `<li class="chosen-row">
       <span class="block-n-small">${i + 1}</span><span class="chosen-name">${esc(BLOCK_TYPES[type].label)}</span>
       <span class="row tight">
-        <button class="icon-btn" type="button" data-move="${i}" data-dir="-1" aria-label="Move up" ${i === 0 ? 'disabled' : off()}>${ICON.up}</button>
-        <button class="icon-btn" type="button" data-move="${i}" data-dir="1" aria-label="Move down" ${i === n - 1 ? 'disabled' : off()}>${ICON.down}</button>
-        <button class="icon-btn" type="button" data-removeblock="${i}" aria-label="Remove" ${off()}>${ICON.x}</button>
+        <button class="icon-btn" type="button" data-list="${list}" data-move="${i}" data-dir="-1" aria-label="Move up" ${i === 0 ? 'disabled' : off()}>${ICON.up}</button>
+        <button class="icon-btn" type="button" data-list="${list}" data-move="${i}" data-dir="1" aria-label="Move down" ${i === n - 1 ? 'disabled' : off()}>${ICON.down}</button>
+        <button class="icon-btn" type="button" data-list="${list}" data-removeblock="${i}" aria-label="Remove" ${off()}>${ICON.x}</button>
       </span></li>`).join('')}</ol>`
     : '<p class="muted small">No blocks yet. Add them below.</p>';
   const full = n >= max;
   return `${chosen}<p class="small ${n < min ? 'warn' : 'muted'}">${n < min ? `Add ${plural(min - n, 'more block')}.` : full ? `A worksheet has at most ${max} blocks.` : `${plural(n, 'block')}. You can add ${plural(max - n, 'more')}.`}</p>
-    <ul class="plain types">${TYPE_IDS.map((type) => `<li><button class="type-btn" type="button" data-addblock="${type}" ${full ? 'disabled' : off()}>
+    <ul class="plain types">${TYPE_IDS.map((type) => `<li><button class="type-btn" type="button" data-list="${list}" data-addblock="${type}" ${full ? 'disabled' : off()}>
       <span class="type-name">${esc(BLOCK_TYPES[type].label)}</span><span class="muted small">${esc(TYPE_NOTE[type])}</span></button></li>`).join('')}</ul>`;
 }
+const blocksStep = () => blockPicker(S.cfg.blocks, 'cfg');
 
 /**
  * The look fields (SPEC 3 step 5, 7.1, 7.2); `p` is the draft prefix ("cfg" in the configurator, "look" in
@@ -475,9 +488,12 @@ function sheetHead(w) {
         <button class="btn btn--solid btn--small" type="submit" ${off()}>Save title</button>
         <button class="btn btn--ghost btn--small" type="button" data-canceltitle ${off()}>Cancel</button></form>`
     : `<div class="row"><h1 class="sheet-name">${esc(w.title)}</h1><button class="icon-btn" type="button" data-edittitle aria-label="Rename" ${off()}>${ICON.pencil}</button></div>`;
-  return `${title}<p class="muted">${esc(w.level)} · ${esc(KIND_LABEL[w.kind] ?? w.kind)} · ${esc(w.topic)} · Made ${esc(fmtDate(w.createdAt))}</p>`;
+  const src = isFollowUp(w) && w.source ? S.sheets.find((x) => x.id === w.source.worksheetId) : null;
+  const from = isFollowUp(w) ? `<p class="muted small">Follow-up${src ? ` of <a href="${sheetHash(src.id)}">${esc(src.title)}</a>` : ''}. It practises: ${esc((w.source?.patterns ?? []).join('; '))}.</p>` : '';
+  return `${title}<p class="muted">${esc(w.level)} · ${esc(KIND_LABEL[w.kind] ?? w.kind)} · ${esc(w.topic)} · Made ${esc(fmtDate(w.createdAt))}</p>${from}`;
 }
 function swapNote(w) {
+  if (isFollowUp(w)) return 'This follow-up was made for your class from its mistakes, so its blocks cannot be swapped.';
   if (w.editions) return 'This worksheet has been shared, so its blocks stay as they are.';
   const left = freeSwapsLeft(w.swaps);
   return left ? `Swap a block you do not like. ${left === 2 ? 'The first 2 swaps are' : '1 more swap is'} free.` : `Swap a block you do not like. Each swap uses ${plural(price('regenerate'), 'credit')}.`;
@@ -496,7 +512,7 @@ function lookBox(w) {
 function sheetView_() {
   const w = current();
   if (!w) return '<p class="muted">Loading</p>';
-  const ready = (w.blocks ?? []).every((b) => versions.has(`${b.key}/${b.version}`));
+  const ready = (w.blocks ?? []).every((b) => blockOf(b));
   return `${errorLine()}${flashLine()}<p><a href="#/sheets">Back to my worksheets</a></p>
     ${sheetHead(w)}
     ${lookBox(w)}
@@ -514,9 +530,9 @@ function mountSheet() {
   const host = document.getElementById('sheet-host');
   const w = current();
   if (!host || !w) return;
-  const blocks = (w.blocks ?? []).map((b) => versions.get(`${b.key}/${b.version}`));
+  const blocks = (w.blocks ?? []).map(blockOf);
   if (blocks.some((b) => !b)) return;
-  const sig = `${w.id}|${w.skin}|${w.title}|${(w.blocks ?? []).map((b) => b.version).join(',')}`;
+  const sig = `${w.id}|${w.skin}|${w.title}|${(w.blocks ?? []).map((b, i) => b.version ?? `own${i}`).join(',')}`;
   if (!sheetView || sheetView.sig !== sig) {
     const node = document.createElement('div');
     renderSheet(node, { title: w.title, level: w.level, kind: w.kind, blocks }, { skin: w.skin, seed: `preview:${w.id}` });
@@ -529,9 +545,12 @@ function mountSheet() {
     sheetView = { sig, node };
   }
   // Tool rows follow the state (busy, the open report form).
-  const canSwap = !w.editions;
+  // A follow-up is not in the pool: no swap, no report (eldőlt 2026-11-28).
+  const own = isFollowUp(w);
+  const canSwap = !w.editions && !own;
   sheetView.node.querySelectorAll('[data-tools]').forEach((tools) => {
     const i = Number(tools.dataset.tools);
+    if (own) { tools.hidden = true; return; }
     const cost = swapCost(w.swaps, price('regenerate'));
     const r = S.report?.index === i ? S.report : null;
     tools.innerHTML = `<div class="row tight">
@@ -694,7 +713,71 @@ function resultsView() {
       ${rows.length ? `<p class="muted small">${plural(rows.length, 'student')}, ${finished} finished. The table shows each student’s first try; Best is the best of their tries.</p>` : ''}
       ${!S.attemptsLoaded || !ready ? '<p class="muted">Loading</p>' : rows.length ? resultsTable(rows, blocks) : `<div class="card empty"><img src="/img/brand/mascot-default.svg" alt="" width="100" height="100"><div><h2>No answers yet</h2><p>Results show here as the students check their blocks.</p></div></div>`}
     </section>
-    ${rows.length && ready ? `<section class="stack-sm"><h2>Most missed</h2><p class="muted small">From the students’ first tries.</p>${missedList(blocks, rows)}</section>` : ''}`;
+    ${rows.length && ready ? `<section class="stack-sm"><h2>Most missed</h2><p class="muted small">From the students’ first tries.</p>${missedList(blocks, rows)}</section>` : ''}
+    ${S.attemptsLoaded && ready ? analysisSection(rows, finished, blocks) : ''}`;
+}
+
+// ---- mistake analysis and follow-up (SPEC 8.4, 8.5) -------------------------------------------------------
+function patternCard(p, blocks) {
+  const names = (p.nicknames ?? []).filter(Boolean);
+  const more = p.students - names.length;
+  const who = `${plural(p.students, 'student')}${names.length ? `: ${names.map(esc).join(', ')}${more > 0 ? ` and ${more} more` : ''}` : ''}`;
+  return `<li class="pattern card stack-sm">
+    <h3>${esc(p.name)}</h3>
+    <p class="muted small">${who}</p>
+    <ul class="plain stack-sm">${(p.examples ?? []).map((x) => `<li class="pattern-example">
+      <span class="muted small">Block ${x.block + 1}${blocks[x.block] ? ` · ${esc(BLOCK_TYPES[blocks[x.block].type]?.label ?? '')}` : ''}</span>
+      <span class="missed-text">${esc(x.text)}</span>
+      <span class="small">Wrote: <strong class="wrong">${esc(x.answer)}</strong>${x.students > 1 ? ` <span class="muted">(${x.students})</span>` : ''} · Answer: <strong>${esc(x.key)}</strong></span></li>`).join('')}</ul>
+    <p class="pattern-tip"><span class="label">Tip</span> ${esc(p.tip)}</p></li>`;
+}
+
+function followUpForm(a) {
+  const f = S.fu;
+  const cost = price('follow-up');
+  const picked = f.patterns.filter(Boolean).length;
+  const ok = checkFollowUp({ patterns: f.patterns.map((on, i) => (on ? i : -1)).filter((i) => i >= 0), blocks: f.blocks }, a.patterns.length).ok;
+  if (S.busy === 'followup') {
+    return `<div class="making card" role="status"><img src="/img/brand/mascot-happy.svg" alt="" width="120" height="120">
+      <h2>Making the follow-up worksheet…</h2><p class="muted">This can take up to two minutes. Keep this page open.</p></div>`;
+  }
+  return `<div class="card stack-sm follow-up">
+    <h3>Follow-up worksheet</h3>
+    <p class="muted small">New blocks on the same topic and level that practise the mistakes you choose. The sheet is yours only, with the same look. It uses ${plural(cost, 'credit')}. ${esc(creditLine())}</p>
+    <fieldset class="opts"><legend class="label">Mistakes to practise</legend>
+      <ul class="plain stack-sm">${a.patterns.map((p, i) => `<li><label class="opt"><input type="checkbox" data-fupat="${i}" ${f.patterns[i] ? 'checked' : ''} ${off()}>
+        <span><span class="opt-name">${esc(p.name)}</span><span class="muted small">${plural(p.students, 'student')}</span></span></label></li>`).join('')}</ul>
+      ${picked ? '' : '<p class="small warn">Choose at least one mistake.</p>'}</fieldset>
+    <p class="label">Blocks</p>${blockPicker(f.blocks, 'fu')}
+    <div class="row"><button class="btn" type="button" data-makefu ${ok ? off() : 'disabled'}>Make the follow-up</button>
+      <button class="btn btn--ghost" type="button" data-cancelfu ${off()}>Cancel</button></div></div>`;
+}
+
+function analysisSection(rows, finished, blocks) {
+  const cost = price('analysis');
+  const a = S.analyses.find((x) => x.id === S.aid) ?? null;
+  const enough = finished >= ANALYSIS_MIN;
+  const busy = S.busy === 'analyse'
+    ? '<p class="muted" role="status">Looking at the answers… This can take a minute.</p>' : '';
+  const askBtn = (again) => `<button class="btn ${again ? 'btn--ghost btn--small' : ''}" type="button" data-analyse ${enough ? off() : 'disabled'}>${again ? 'Analyse again' : 'Analyse the mistakes'} · ${plural(cost, 'credit')}</button>`;
+  if (!a) {
+    return `<section class="stack-sm"><h2>Mistake analysis</h2>
+      <p class="muted small">Find the typical mistakes in the students’ first tries, with the students who made them and a tip for the next lesson. It uses ${plural(cost, 'credit')}.</p>
+      ${enough ? '' : `<p class="small">You can ask for it when at least ${ANALYSIS_MIN} students have finished. Finished now: ${finished}.</p>`}
+      ${busy || askBtn(false)}</section>`;
+  }
+  const newer = rows.length - (a.tries ?? 0);
+  const newerFinished = finished - (a.finished ?? 0);
+  const pick = S.analyses.length > 1 ? `<div class="seg" role="group">${S.analyses.map((x, i) =>
+    `<button type="button" data-aid="${esc(x.id)}" aria-pressed="${x.id === a.id}" ${off()}>${i === 0 ? 'Latest' : esc(fmtWhen(x.createdAt))}</button>`).join('')}</div>` : '';
+  return `<section class="stack-sm"><div class="row head"><h2>Mistake analysis</h2>
+      ${S.fu ? '' : `<button class="btn btn--solid btn--small" type="button" data-openfu ${off()}>Make a follow-up worksheet</button>`}</div>
+    ${pick}
+    <p class="muted small">From ${plural(a.tries ?? 0, 'student')}’ first tries (${a.finished ?? 0} finished), made ${esc(fmtWhen(a.createdAt))}.</p>
+    ${S.fu?.analysisId === a.id ? followUpForm(a) : ''}
+    <ol class="plain patterns">${(a.patterns ?? []).map((p) => patternCard(p, blocks)).join('')}</ol>
+    ${a.id === S.analyses[0].id && (newer > 0 || newerFinished > 0) ? `<div class="card card--soft stack-sm"><p class="small">Since this analysis: ${newer > 0 ? `${plural(newer, 'new student')}` : ''}${newer > 0 && newerFinished > 0 ? ', ' : ''}${newerFinished > 0 ? `${newerFinished} more finished` : ''}. A new analysis keeps this one.</p>${busy || askBtn(true)}</div>` : busy}
+  </section>`;
 }
 
 function downloadCsv() {
@@ -725,7 +808,7 @@ function accountView() {
       <p><button class="btn btn--ghost" type="button" data-signout>Sign out</button></p></div>
     <div class="card stack-sm"><h2>Credits</h2>
       <p><strong>${b ? (b.unlimited ? 'Unlimited credits' : plural(b.total, 'credit')) : '…'}</strong></p>
-      <p class="muted">A worksheet uses ${plural(price('worksheet'), 'credit')}. On each worksheet the first 2 block swaps are free, then a swap uses ${plural(price('regenerate'), 'credit')}. Sharing, results and changing the look are free.</p>
+      <p class="muted">A worksheet uses ${plural(price('worksheet'), 'credit')}. On each worksheet the first 2 block swaps are free, then a swap uses ${plural(price('regenerate'), 'credit')}. Sharing, results and changing the look are free. A mistake analysis of a room or homework uses ${plural(price('analysis'), 'credit')}, and a follow-up worksheet made from it ${plural(price('follow-up'), 'credit')}.</p>
       <p><a class="btn btn--solid" href="${esc(HUB_ACCOUNT_URL)}" target="_blank" rel="noopener">Open your Hub account</a></p></div>`;
 }
 
@@ -790,11 +873,13 @@ $app.addEventListener('click', (e) => {
   if ('cleartopic' in d) { c.topic = null; c.match = null; c.exclude = []; return render(); }
   if (d.notthis) { c.exclude = [...new Set([...c.exclude, d.notthis])]; c.match = null; return act('match', checkOwnTopic); }
   if ('owntopic' in d) return act('match', checkOwnTopic);
-  if (d.addblock && c.blocks.length < SHEET_BLOCKS[1]) { c.blocks.push(d.addblock); return render(); }
-  if (d.removeblock) { c.blocks.splice(Number(d.removeblock), 1); return render(); }
-  if (d.move) {
+  // block lists: the configurator's or the follow-up form's
+  const bl = d.list === 'fu' ? S.fu?.blocks : c.blocks;
+  if (d.addblock && bl && bl.length < SHEET_BLOCKS[1]) { bl.push(d.addblock); return render(); }
+  if (d.removeblock && bl) { bl.splice(Number(d.removeblock), 1); return render(); }
+  if (d.move && bl) {
     const i = Number(d.move); const j = i + Number(d.dir);
-    if (j >= 0 && j < c.blocks.length) [c.blocks[i], c.blocks[j]] = [c.blocks[j], c.blocks[i]];
+    if (j >= 0 && j < bl.length) [bl[i], bl[j]] = [bl[j], bl[i]];
     return render();
   }
   for (const [prefix, look] of [['cfg', c.look], ['look', S.editLook]]) {
@@ -862,6 +947,40 @@ $app.addEventListener('click', (e) => {
     if (!confirm(`Close this ${d.close}? Students cannot start or send answers any more, and it does not open again.`)) return;
     return act('status', async () => { await fb.call('wsUpdateEdition', { editionId: ed.id, status: 'closed' }); S.flash = `The ${d.close} is closed.`; });
   }
+  // mistake analysis and follow-up (SPEC 8.4, 8.5)
+  if ('analyse' in d && ed) {
+    const cost = price('analysis');
+    if (!confirm(`Analyse the mistakes of this ${isHomework(ed) ? 'homework' : 'room'}? This uses ${plural(cost, 'credit')}.`)) return;
+    return act('analyse', async () => {
+      try {
+        const r = await fb.call('wsAnalyze', { editionId: ed.id }, { timeout: GEN_TIMEOUT });
+        S.aid = r.analysisId; S.fu = null;
+        S.flash = `The analysis is ready. It used ${plural(r.cost, 'credit')}.`;
+      } catch (err) {
+        if (err.reason === 'generation-failed') err.reason = 'analysis-failed';
+        throw err;
+      }
+    });
+  }
+  if (d.aid) { S.aid = d.aid; S.fu = null; return render(); }
+  if ('openfu' in d && ed) {
+    const a = S.analyses.find((x) => x.id === S.aid);
+    if (!a) return;
+    S.fu = { analysisId: a.id, patterns: a.patterns.map(() => true), blocks: typesOf(editionBlocks(ed)).slice(0, SHEET_BLOCKS[1]) };
+    return render();
+  }
+  if ('cancelfu' in d) { S.fu = null; return render(); }
+  if ('makefu' in d && ed && S.fu) {
+    const f = S.fu;
+    const patterns = f.patterns.map((on, i) => (on ? i : -1)).filter((i) => i >= 0);
+    const cost = price('follow-up');
+    if (!confirm(`Make a follow-up worksheet with ${plural(f.blocks.length, 'block')}? This uses ${plural(cost, 'credit')}.`)) return;
+    return act('followup', async () => {
+      const r = await fb.call('wsFollowUp', { editionId: ed.id, analysisId: f.analysisId, patterns, blocks: f.blocks }, { timeout: GEN_TIMEOUT });
+      S.fu = null;
+      go(sheetHash(r.worksheetId)); // the new sheet's page says it is a follow-up and what it practises
+    });
+  }
   if (d.delrow && ed) {
     if (!confirm(`Delete the row of “${d.nick}” with all their tries? This cannot be undone.`)) return;
     return act('delrow', async () => { await fb.call('wsDeleteAttempt', { editionId: ed.id, deviceUid: d.delrow }); S.flash = 'The row is deleted.'; });
@@ -880,6 +999,8 @@ $app.addEventListener('click', (e) => {
 
 $app.addEventListener('change', (e) => {
   // A game option or the vault (checkboxes): the streak shows its goal and reward fields when switched on.
+  const fp = e.target.dataset?.fupat;
+  if (fp !== undefined && S.fu && !S.busy) { S.fu.patterns[Number(fp)] = e.target.checked; render(); return; }
   const opt = e.target.dataset?.opt;
   if (!opt || S.busy) return;
   const [prefix, id] = opt.split(':');

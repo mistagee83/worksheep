@@ -194,6 +194,14 @@ table.results { border-collapse: collapse; width: 100%; font: var(--text-body-sm
 .missed-n { flex: none; min-width: 4.5em; }
 .missed-body { display: grid; gap: 2px; min-width: 0; }
 .missed-text { overflow-wrap: anywhere; }
+/* mistake analysis and follow-up (SPEC 8.4, 8.5) */
+.patterns { display: grid; gap: var(--space-3); }
+.pattern h3 { overflow-wrap: anywhere; }
+.pattern-example { display: grid; gap: 2px; padding: 8px 12px; background: var(--cream); border-radius: var(--radius-sm); min-width: 0; }
+.pattern-example .wrong { color: var(--danger-ink); text-decoration: line-through; text-decoration-thickness: 1px; overflow-wrap: anywhere; }
+.pattern-tip { padding-top: var(--space-2); border-top: 1px dashed var(--sand); }
+.pattern-tip .label { margin-right: var(--space-1); }
+.follow-up .btn { justify-self: start; }
 
 /* ---- the student page (SPEC 8.2) ---- */
 .student { max-width: 760px; }

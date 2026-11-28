@@ -416,3 +416,50 @@ András hétvégén csak magával tud próbálni, és telefonon is meg akarja n�
 - Élesben: functions (`worksheep` codebase), a hub rules Worksheep-blokkja, árlista, 79 téma, Cloudflare Pages `worksheep.mrandrewshub.com`. Minden `main`-push élesíti a felületet (CLAUDE.md frissítve).
 - Továbbvitt pontok az F8-ra: hub `sso.js`, `user-data.js`, Firestore TTL a `deleteAt`-en, `hub/js/pricing.js` címkék, hub-termék, landing, admin felület. Nyitva: a kód átvétele zárt kiadástól élesben még nem fordult elő (nem próbált ág).
 - Következő: F6 Hibaelemzés és follow-up – csak András indítására.
+
+## 2026-11-28 – F6: hibaelemzés és follow-up (jóváhagyásra vár)
+
+Indítás előtt: `git fetch` + `git status -sb` – a `main` naprakész, a munkakönyvtár tiszta volt.
+
+**Döntések Andrással (SPEC 8.4, 8.5, 10., 14/2, 14/3 frissítve)**
+
+- 14/3: elemzés legalább 3 befejezett kitöltéstől; 14/2: új kitöltések után új elemzés újabb 1 kreditért, a régiek megmaradnak.
+- Az elemzésbe diákonként az első kitöltés megy (mint a „Most missed”).
+- Follow-up: a tanár bejelöli a mintákat (alapból mind) és összeállítja a blokkokat (3–6, az eredeti lap típusaival előtöltve).
+- A follow-up lapon nincs blokkcsere és hibajelentés.
+
+**Elkészült**
+
+- `engines/analysis.js` (tiszta, a functions és a tanári oldal is használja): `mistakeData` (első kitöltések; a rossz válaszok tételenként és válaszonként csoportosítva, üres válasz nélkül, legfeljebb 250 csoport; a diákok `S1`, `S2` … jellel), `answerText` (match: a választott jobb oldal; error-hunt: „kijelölt szavak → javítás”), `itemContext` (szöveges típusnál a hiány mondata `[gap]`-pel), `mistakeLines`, `seedList`, `analysisSchema` (1–6 minta: név, a csoportok azonosítói, 1–3 példa, tipp, témamag-pontok), `checkAnalysis` (ismert azonosító, a példa a minta válaszai közül, egy válasz egy mintában, egyedi név, pont a témamagon belül), `buildAnalysis` (a diákszám, a becenevek, a példák és az érintett elemek a tárolt válaszokból), `mockAnalysis`, `withoutDevice`, `checkFollowUp`, `typesOf`, `followUpTitle`, `focusLines`.
+- `functions/analysis.js`:
+  - `wsAnalyze` `{ editionId }` → `{ analysisId }`: csak a tulajdonosnak; 3-nál kevesebb befejezett első kitöltésnél `too-few`, hibás válasz nélkül `no-mistakes`, mindkettő a kredit levonása előtt. Utána `worksheep/analysis` a `withCredits`-szel; a témamag (ha van, vagy ingyen elkészíthető) számozva megy a promptba; kötött séma, ellenőrzés, egy javító kör; hibánál visszaírás. Tárolás: `wsEditions/{id}/analysis/{auto-id}`, a kiadáson `analyses`, `lastAnalysisAt`; `wsStats.analyses`.
+  - `wsFollowUp` `{ editionId, analysisId, patterns, blocks }` → `{ worksheetId }`: `worksheep/follow-up`; az eredeti lap szintje, fajtája, témája, kinézete; blokkonként a `generateBlock` a `follow-up.md` kéréssel (témamag, altéma, szövegforma, minták, `check()` + `points`, egy javító kör); az eredeti lap mondatai és az azonos típusú follow-up blokkok mondatai tiltólistán. Mentés: `origin: 'follow-up'`, a blokkok magukban (`{ block, from, model, promptVersion, usage }`), `source`. A készletbe semmi nem kerül; `wsStats.followUps`.
+- `functions/generate.js`: a `generateBlock` a `req.request` / `req.focus` mezővel a follow-up kérést is kiszolgálja; `promptVersionOf(type, kind, request)`.
+- `functions/editions.js`: `ownEdition`, `blocksOf` exportálva; a `wsDeleteAttempt` a sor törlésekor a becenevet és az eszközazonosítót a tárolt elemzésekből is kiveszi (a diákszám marad).
+- Promptok: `system-analysis.md` v1, `analysis.md` v1, `follow-up.md` v1 (a README frissítve). A diák szövege `<answer>` címkében, a `<` és `>` kiszűrve.
+- Tanári oldal: az eredménynézet alján „Mistake analysis”: leírás az árral; 3 befejezett kitöltés alatt letiltott gomb a mostani számmal; „Analyse the mistakes · 1 credit” (megerősítéssel); a minták kártyán (név, diákszám és becenevek, példák: mondat, a rossz válasz áthúzva, hány diák adta, a helyes válasz; tipp); több elemzésnél választó („Latest”, dátumok); új kitöltéseknél „Since this analysis: …” és „Analyse again”. „Make a follow-up worksheet”: a minták jelölőnégyzettel, a blokklista a konfigurátor elemével (`blockPicker`, közös a konfigurátorral), „Make the follow-up”, generálás alatt a kabala. A follow-up lap a listán „Follow-up” jelvényt kap; az előnézetben „Follow-up of <eredeti>. It practises: …”, nincs csere- és jelentésgomb. Fiókoldal: az elemzés és a follow-up ára. Új hibaszövegek (`too-few`, `no-mistakes`, `no-analysis`, `analysis-failed`).
+- `npm run dev:seed`: a `worksheep/analysis` és `worksheep/follow-up` árlistasor is.
+
+**Ellenőrzés**
+
+- `npm test`: 85 teszt zöld (9 új az `engines/analysis.js`-re: válaszszöveg minden fajtára, első kitöltés, csoportosítás normalizálva, üres válasz kihagyva, becenév nem kerül a promptba, `</answer>` nem zárhatja le a címkét, 250-es plafon, séma csak a Gemini-kulcsszavakkal, minden ellenőrzési hiba, tárolt alak, sortörlés, follow-up kérés és cím; a prompttesztben az új fájlok és a follow-up helyőrzői).
+- Emulátorban mockkal, szkripttel (scratchpadben, nem a repóban), 53 ellenőrzés, mind OK: 0 és 1 befejezett kitöltésnél `too-few` kredit nélkül; más tanár `no-edition`, diák `teacher-only`; az elemzés 1 kredit, 4 diák / 3 befejezett (az egyik diák második, hibátlan próbálkozása nem számít, a félbehagyott diák mentett blokkja igen); a minta diákjai és becenevei a válaszokból; a beinjektált `</answer>` nem kerül a tárolt adatba; rules: a tulajdonos olvassa az elemzést, más tanár és a diák nem; a második elemzés új dokumentum, a régi marad; hibás follow-up kérések (nincs minta, 2 blokk, ismeretlen elemzés, más tanár) kredit nélkül elutasítva; a follow-up 1 kredit, cím, szint, fajta, téma, kinézet az eredetié, 4 blokk a kért sorrendben, mind átmegy a `check()`-en, minden elemen `points`, `follow-up@1` a promptVersionben, az eredeti lap mondatai nem ismétlődnek, a két mcq blokk sem egymásét, a készletbe nem került semmi; a follow-up blokkja nem cserélhető (`no-swap`, kredit nélkül); a follow-up házinak kiadható, a diák a vault-másolattal kapja, a pontot a function a tárolt kulcsból számolja; kiadott follow-up nem törölhető; sortörlés után a becenév kikerül az elemzésből, a diákszám marad; a kreditnapló: worksheet, analysis ×2, follow-up.
+- `WS_MOCK_MODEL=broken`-nel (újraindított emulátor): az elemzés kétszer próbálkozik, `generation-failed`, a kredit visszaíródik, elemzés nem tárolódik.
+- Böngészőben (asztali és 375 px), a teszttanárral, 4 diákos szobán: elemzés kérése → 3 minta kártyán; follow-up űrlap: egy minta kivéve, error-hunt hozzáadva → az új lap előnézete 4 blokkal, csere- és jelentésgomb nélkül, a „Follow-up of …” sorral; a listán „Follow-up” jelvény; egy újabb diák után „Since this analysis: 1 new student, 1 more finished” és „Analyse again” → a választóban „Latest” és az előző dátuma. Telefonméretben nincs vízszintes görgetés. Az egyetlen konzolhiba egy korábbi emulátorfutás bejelentkezési tokenjének ellenőrzése (400), nem ehhez a változáshoz tartozik.
+- Javítva közben: a follow-up után kiírt üzenetet a navigáció rögtön törölte (a konfigurátor „Make worksheet”-je is így működik), ezért kivettem; a lap fejléce mondja meg, hogy follow-up.
+- `npm run build:web` lefut (`dist/engines/analysis.js`), `sync:hub --check` tiszta. A `functions/.env.local` a futásokra `true`, majd `broken`, utána vissza `false`; az emulátorokat leállítottam.
+- **Nem próbáltam:** valódi modellel – sem az elemzés minőségét (jó mintákat nevez-e meg, használható-e a tipp, betartja-e, hogy egy válasz egy mintában legyen), sem a follow-up blokkokat (tényleg a hibákra épülnek-e). Ez a STOP-kapu: egy valódi kiadás elemzése és follow-upja élesben; ehhez a functions-deploy és az árlista két új sora kell (lent). A 3 kitöltés alatti letiltott gombot böngészőben nem néztem (a szkript a function elutasítását nézte).
+
+**Saját döntések (egy sorban visszafordíthatók; jóváhagyásra)**
+
+- A becenevek nem mennek a modellhez (S1, S2 …), és a modell nem ír diákszámot vagy példát: csoportazonosítókat ad, a többit a function számolja.
+- Elemzésenként 1–6 minta, egy rossz válasz legfeljebb egy mintában; a gyenge, egyszeri hibát a modell kihagyhatja. A promptba legfeljebb 250 válaszcsoport kerül (a leggyakoribbak).
+- Az elemzés dokumentumazonosítója automatikus (a SPEC `{n}`-je helyett), a sorrendet a `createdAt` adja.
+- A sortörlés a becenevet az elemzésből is kiveszi, a diákszámot nem.
+- Az elemzés a témamagot is megkapja (ha nincs, ingyen elkészül; ha az nem sikerül, nélküle fut), hogy a minta a vault pontjaira mutathasson (`points`; a follow-up promptja használja).
+- A follow-up a kinézetet, a játékot és a vaultot is az eredeti lapról veszi; címe „Follow-up: <cím>”.
+- A follow-up blokkjai nem ismétlik az eredeti lap mondatait; két azonos típusú blokk egymás után készül (egymás mondatait sem ismétlik), a különbözők párhuzamosan.
+
+**Élesítéshez (András jóváhagyásával):** hub admin → Credits: `worksheep/analysis: 1`, `worksheep/follow-up: 1` (ár nélkül a function `no-price`-szal elutasít, kredit nem vonódik); utána `firebase deploy --only functions:worksheep` (2 új callable: `wsAnalyze`, `wsFollowUp`), és csak utána a `main`-push (a felület a functionökre épít). A hub rules-blokkja már engedi az `analysis` olvasását (F5). F8-ra: `hub/js/pricing.js` címkék a két új árhoz.
+
+**STOP:** András átnézi egy valódi kiadás elemzését és follow-upját (SPEC 13, F6-kapu).

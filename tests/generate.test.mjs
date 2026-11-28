@@ -132,7 +132,7 @@ test('mock: every type and kind passes check(), and the next mock does not repea
 });
 
 test('prompts: every file has a version line, the block template fills completely', () => {
-  const ids = ['system', 'block', 'kind-grammar', 'kind-vocab', 'seed-grammar', 'seed-vocab', 'match-topic', ...TYPE_IDS];
+  const ids = ['system', 'block', 'kind-grammar', 'kind-vocab', 'seed-grammar', 'seed-vocab', 'match-topic', 'system-analysis', 'analysis', 'follow-up', ...TYPE_IDS];
   for (const id of ids) {
     const p = parsePrompt(readFileSync(new URL(`${id}.md`, promptDir), 'utf8'));
     assert.notEqual(p.version, '0', id);
@@ -142,6 +142,11 @@ test('prompts: every file has a version line, the block template fills completel
   const vars = Object.fromEntries([...block.matchAll(/\{\{(\w+)\}\}/g)].map((m) => [m[1], 'x']));
   assert.ok(['level', 'kind', 'topic', 'type', 'seed', 'typeRules', 'samples', 'avoid', 'repair'].every((k) => k in vars));
   assert.doesNotMatch(fill(block, vars), /\{\{/);
+  // The follow-up request has every placeholder of a block request, plus the mistakes to practise (SPEC 8.5).
+  const names = (id) => new Set([...parsePrompt(readFileSync(new URL(`${id}.md`, promptDir), 'utf8')).template.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]));
+  const fu = names('follow-up');
+  assert.ok([...Object.keys(vars), 'focus'].every((k) => fu.has(k)), 'follow-up placeholders');
+  assert.deepEqual([...names('analysis')].sort(), ['finished', 'kind', 'level', 'mistakes', 'repair', 'seed', 'students', 'topic']);
   assert.equal(fill('{{a}} {{b}}', { a: 1 }), '1 {{b}}');
   assert.equal(avoidList([]), '(none yet)');
   assert.equal(avoidList(['a', 'b', 'c'], 2), '- c\n- b');

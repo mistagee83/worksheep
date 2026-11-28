@@ -1,0 +1,170 @@
+// Mistake analysis and follow-up worksheets (SPEC 8.4, 8.5). Both run only for the teacher, never while a
+// student works (SPEC 2.2), and both spend their credit first and give it back on any failure (SPEC 9).
+// - wsAnalyze: 1 credit, the wrong answers of the students' first tries → 1-6 patterns with the students, real
+//   examples and a teaching tip, stored under the edition (wsEditions/{id}/analysis/{a}). Nicknames never go to
+//   the model (engines/analysis.js). A new analysis is a new document; the earlier ones stay (14/2).
+// - wsFollowUp: 1 credit, a new worksheet of the teacher's own (origin 'follow-up', not in the pool, no version
+//   rules) whose blocks practise the chosen patterns; every block goes through the same checks as a pool block.
+import { defineSecret } from 'firebase-functions/params';
+import { callable, fail, fs, teacher, FieldValue, statsRef } from './common.js';
+import { generateJson, prompt, isMock, isBrokenMock, MODEL } from './llm.js';
+import { withCredits, generateBlock, promptVersionOf } from './generate.js';
+import { ensureSeed } from './topics.js';
+import { ownEdition, blocksOf } from './editions.js';
+import { seedLines, seedEntries, subtopicFor } from './engines/topics.js';
+import { sentencesOf, fill, usageOf, sumUsage, TEXT_FORMS, textFormLine } from './engines/generate.js';
+import { checkTitle } from './engines/worksheet.js';
+import {
+  ANALYSIS_MIN, seedList, mistakeData, mistakeLines, analysisSchema, checkAnalysis, buildAnalysis, mockAnalysis, checkFollowUp, focusLines, followUpTitle,
+} from './engines/analysis.js';
+
+const GEMINI_KEY = defineSecret('WS_GEMINI_API_KEY');
+const AI = { secrets: [GEMINI_KEY], timeoutSeconds: 300, memory: '512MiB' };
+const ATTEMPTS = 2;
+const idOk = (id) => typeof id === 'string' && /^[A-Za-z0-9]{10,40}$/.test(id);
+
+/** The edition's worksheet and its topic (with ref, for the seed). The topic may be missing (an old sheet). */
+async function sheetAndTopic(e) {
+  const sheet = (await fs().doc(`wsWorksheets/${e.worksheetId}`).get()).data();
+  if (!sheet) fail('not-found', 'no-worksheet');
+  const snap = sheet.topicId ? await fs().doc(`wsTopics/${sheet.topicId}`).get() : null;
+  const topic = snap?.exists ? { id: snap.id, ref: snap.ref, ...snap.data() } : null;
+  return { sheet, topic };
+}
+
+/** The topic seed at the sheet's level (made once, free, SPEC 5.4), or null when there is none to be had. */
+async function seedOf(topic, level, need) {
+  if (!topic) {
+    if (need) fail('failed-precondition', 'topic-unavailable');
+    return null;
+  }
+  try {
+    return await ensureSeed(topic, level);
+  } catch (e) {
+    if (need) throw e;
+    console.error('analysis without seed', topic.id, level, e?.message);
+    return null;
+  }
+}
+
+// ---- wsAnalyze (SPEC 8.4) ----------------------------------------------------------------------------------
+
+/**
+ * { editionId } → { analysisId, cost, balanceAfter }. At least ANALYSIS_MIN finished first tries (14/3) and at
+ * least one wrong answer, both checked before the credit is spent.
+ */
+export const wsAnalyze = callable(async (req) => {
+  const me = teacher(req);
+  const { ref, data: e } = await ownEdition(req.data?.editionId, me.uid);
+  const attempts = (await ref.collection('attempts').get()).docs.map((x) => x.data());
+  const blocks = await blocksOf(e);
+  const data = mistakeData(blocks, attempts);
+  if (data.finished < ANALYSIS_MIN) fail('failed-precondition', 'too-few', { finished: data.finished, min: ANALYSIS_MIN });
+  if (!data.groups.length) fail('failed-precondition', 'no-mistakes');
+  const { sheet, topic } = await sheetAndTopic(e);
+  const aRef = ref.collection('analysis').doc();
+
+  return withCredits(me.uid, 'analysis', `${ref.id}:${aRef.id}`, async (spend) => {
+    const seed = await seedOf(topic, sheet.level, false);
+    const points = seed ? seedEntries(sheet.kind, seed).length : 0;
+    const p = prompt('analysis');
+    const base = {
+      level: sheet.level, kind: sheet.kind, topic: sheet.topic ?? topic?.name ?? '', students: data.tries, finished: data.finished,
+      seed: seedList(sheet.kind, seed),
+      mistakes: mistakeLines(blocks, data),
+    };
+    const usage = [];
+    let errors = [];
+    let answer = null;
+    for (let attempt = 1; attempt <= ATTEMPTS && !answer; attempt += 1) {
+      const repair = errors.length ? `Your previous answer failed these checks. Answer again so that it passes them all:\n${errors.slice(0, 20).map((x) => `- ${x}`).join('\n')}` : '';
+      const { data: out, usage: raw } = await generateJson({
+        system: prompt('system-analysis').template, text: fill(p.template, { ...base, repair }).trim(),
+        schema: analysisSchema(points), thinking: 'medium',
+        mock: () => (isBrokenMock() ? { patterns: [] } : mockAnalysis(data, points)),
+      });
+      const u = usageOf(raw);
+      usage.push(u);
+      ({ errors } = checkAnalysis(out, data, points));
+      console.log('ws-model', JSON.stringify({ step: 'analysis', edition: ref.id, groups: data.groups.length, attempt, ok: !errors.length, errors: errors.slice(0, 5), model: isMock() ? 'mock' : MODEL, usage: u }));
+      if (!errors.length) answer = out;
+    }
+    if (!answer) throw new Error(`analysis ${ref.id}: checks failed twice (${errors.slice(0, 3).join('; ')})`);
+
+    const now = FieldValue.serverTimestamp();
+    const batch = fs().batch();
+    batch.set(aRef, {
+      patterns: buildAnalysis(answer, data), tries: data.tries, finished: data.finished, groups: data.groups.length,
+      createdAt: now, createdBy: me.uid, model: isMock() ? 'mock' : MODEL,
+      promptVersion: `system-analysis@${prompt('system-analysis').version}+analysis@${p.version}`, usage: sumUsage(usage), creditLedgerId: spend.ledgerId,
+    });
+    batch.update(ref, { analyses: FieldValue.increment(1), lastAnalysisAt: now, updatedAt: now });
+    batch.set(statsRef(), { analyses: FieldValue.increment(1), updatedAt: now }, { merge: true });
+    await batch.commit();
+    return { analysisId: aRef.id };
+  });
+}, AI);
+
+// ---- wsFollowUp (SPEC 8.5) ---------------------------------------------------------------------------------
+
+/**
+ * { editionId, analysisId, patterns: [index], blocks: [type] } → { worksheetId, blocks, cost, balanceAfter }.
+ * The new sheet has the original's level, kind, topic and look; its blocks are its own (not in the pool), so
+ * they cannot be swapped or reported (eldőlt 2026-11-28). They do not repeat the first sheet's sentences.
+ */
+export const wsFollowUp = callable(async (req) => {
+  const me = teacher(req);
+  const d = req.data ?? {};
+  const { ref, data: e } = await ownEdition(d.editionId, me.uid);
+  if (!idOk(d.analysisId)) fail('invalid-argument', 'bad-request');
+  const analysis = (await ref.collection('analysis').doc(d.analysisId).get()).data();
+  if (!analysis) fail('not-found', 'no-analysis');
+  const r = checkFollowUp(d, (analysis.patterns ?? []).length);
+  if (!r.ok) fail('invalid-argument', 'bad-request', { errors: r.errors });
+  const { sheet, topic } = await sheetAndTopic(e);
+  const chosen = r.value.patterns.map((i) => analysis.patterns[i]);
+  const types = r.value.blocks;
+  const first = await blocksOf(e);
+  const sheetRef = fs().collection('wsWorksheets').doc();
+
+  return withCredits(me.uid, 'follow-up', sheetRef.id, async (spend) => {
+    const seed = await seedOf(topic, sheet.level, true);
+    const v = { level: sheet.level, kind: sheet.kind, topicId: sheet.topicId };
+    const focus = focusLines(chosen);
+    const offset = Math.floor(Math.random() * TEXT_FORMS.length);
+    const subOffset = Math.floor(Math.random() * 6);
+    const tag = Date.now().toString(36);
+    // Blocks of the same type one after the other (no repeats between them), different types at once.
+    const chains = new Map();
+    const start = { taken: first.flatMap(sentencesOf) };
+    const made = await Promise.all(types.map((type, i) => {
+      const breq = {
+        ...v, type, topic: topic.name, request: 'follow-up', focus,
+        textForm: textFormLine(types, i, offset), seed: seedLines(sheet.kind, seed, subtopicFor(seed, sheet.kind, i, subOffset)), points: seedEntries(sheet.kind, seed).length,
+      };
+      const run = (chains.get(type) ?? Promise.resolve(start)).then(async ({ taken }) => {
+        const out = await generateBlock(breq, taken, `F${tag}-${i + 1}`);
+        return { taken: [...taken, ...sentencesOf(out.block)], out };
+      });
+      chains.set(type, run);
+      return run.then((x) => x.out);
+    }));
+
+    const now = FieldValue.serverTimestamp();
+    const title = checkTitle(followUpTitle(sheet.title)).value;
+    const batch = fs().batch();
+    batch.set(sheetRef, {
+      owner: me.uid, title, level: sheet.level, kind: sheet.kind, topicId: sheet.topicId, topic: sheet.topic,
+      blocks: made.map((m, i) => ({
+        block: m.block, from: 'follow-up', model: isMock() ? 'mock' : MODEL,
+        promptVersion: promptVersionOf(types[i], sheet.kind, 'follow-up'), usage: m.usage, attempts: m.attempts,
+      })),
+      skin: sheet.skin ?? 'hub', game: sheet.game ?? null, vault: sheet.vault === true, origin: 'follow-up',
+      source: { worksheetId: e.worksheetId, editionId: ref.id, analysisId: d.analysisId, patterns: chosen.map((p) => p.name) },
+      swaps: 0, editions: 0, creditLedgerId: spend.ledgerId, createdAt: now, updatedAt: now,
+    });
+    batch.set(statsRef(), { followUps: FieldValue.increment(1), blocksFollowUp: FieldValue.increment(made.length), updatedAt: now }, { merge: true });
+    await batch.commit();
+    return { worksheetId: sheetRef.id, blocks: made.map((m) => ({ block: m.block })) };
+  });
+}, AI);

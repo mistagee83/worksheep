@@ -70,6 +70,10 @@ export const ERRORS = {
   'no-price': 'This step is not available yet.',
   'model-unavailable': 'The AI is not available right now. Your credit was not used. Try again later.',
   'generation-failed': 'The worksheet could not be made this time. Your credit was given back. Try again.',
+  'too-few': 'The analysis needs at least 3 finished tries.',
+  'no-mistakes': 'There is no wrong answer to analyse yet.',
+  'no-analysis': 'This analysis is not available.',
+  'analysis-failed': 'The analysis could not be made this time. Your credit was given back. Try again.',
   network: 'No connection. Check the internet and try again.',
   timeout: 'This is taking too long. Look at My worksheets in a minute before you try again.',
 };
