@@ -1,6 +1,7 @@
 // Worksheep teacher page (SPEC 3, 3.1, 3.2, 6.4, 11.1): sign-in with the Mr. Andrew's Hub account (Google or
 // e-mail; one click from the Hub with #sso=<code>), the configurator (level, kind, topic, blocks, look, make),
-// the preview with block swap and problem reports, and the teacher's own worksheets.
+// the preview with block swap and problem reports, the teacher's own worksheets, sharing (editions with a link,
+// a code and a QR code) and the results of an edition (SPEC 8.1, 8.3).
 // Reads are live Firestore listeners (rules: own sheets, the catalogue, the pool); every write is a ws* callable.
 import {
   onAuthStateChanged, signInWithPopup, signInWithRedirect, GoogleAuthProvider, signOut,
@@ -12,7 +13,7 @@ import {
 import { ONE_ACCOUNT_TEXT, authErrorText, isEmail, hubAccountUrl, redeemSso, takeSsoCode } from './hub/sso.js';
 import { HUB_ORIGIN, avatarSrc, initialOf } from './hub/avatar.js';
 import { firebase, USE_EMULATORS } from './firebase.js';
-import { HUB_ACCOUNT_URL } from './config.js';
+import { HUB_ACCOUNT_URL, publicBaseUrl } from './config.js';
 import { esc, t, plural, header, drafts, keepFocus, fmtDate, millis, errorText } from './ui.js';
 import { renderSheet } from './sheet/index.js';
 import { balance, costFor } from '/engines/hub/credits.js';
@@ -23,6 +24,9 @@ import { suggestTopics, findTopic, topicsFor } from '/engines/topics.js';
 import {
   SKINS, GAME_OPTIONS, VAULT, STREAK_GOAL, REWARD_TEXT_MAX, REWARD_URL_MAX, TITLE_MAX, checkLook, checkTitle, swapCost, freeSwapsLeft, lookLabels,
 } from '/engines/worksheet.js';
+import {
+  LABEL_MAX, editionPath, students, missedItems, resultsCsv, durationOf, fmtDuration,
+} from '/engines/editions.js';
 
 const $app = document.getElementById('app');
 const fb = firebase();
@@ -57,8 +61,11 @@ const S = {
   approved: [], ownTopics: [], sheets: [], sheetsLoaded: false,
   cfg: newCfg(),
   sid: null, editTitle: false, editLook: null, report: null, // report: { index, sent }
+  editions: [], // the open sheet's editions
+  eid: null, edition: null, attempts: [], attemptsLoaded: false, editLabel: false, // the results view
+  qr: null, // the code whose QR code is shown large
 };
-const subs = { account: [], sheet: null };
+const subs = { account: [], sheet: null, editions: null, edition: [] };
 const versions = new Map(); // "key/version" -> block (a stored version never changes)
 let sheetView = null; // { sig, node }: the rendered preview, kept across re-renders
 
@@ -125,10 +132,12 @@ const VIEWS = ['sheets', 'new', 'account'];
 function parseRoute(hash = location.hash) {
   const [a = '', b = ''] = hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return ''; } });
   if (a === 'w' && b) return { view: 'sheet', sid: b };
+  if (a === 'e' && b) return { view: 'results', eid: b };
   return { view: VIEWS.includes(a) ? a : 'sheets' };
 }
 const sheetHash = (id) => `#/w/${encodeURIComponent(id)}`;
-const hashFor = () => (S.view === 'sheet' ? sheetHash(S.sid) : `#/${S.view}`);
+const editionHash = (id) => `#/e/${encodeURIComponent(id)}`;
+const hashFor = () => (S.view === 'sheet' ? sheetHash(S.sid) : S.view === 'results' ? editionHash(S.eid) : `#/${S.view}`);
 function setHash() {
   const h = hashFor();
   if (location.hash !== h) history.replaceState(null, '', `${location.pathname}${location.search}${h}`);
@@ -138,8 +147,8 @@ function go(hash) {
 }
 function applyRoute(r) {
   S.error = ''; S.flash = ''; S.fieldErrors = [];
-  if (r.view === 'sheet') openSheet(r.sid);
-  else { closeSheet(); S.view = r.view; }
+  S.qr = null;
+  if (r.view === 'sheet') { closeEdition(); openSheet(r.sid); } else if (r.view === 'results') { closeSheet(); openEdition(r.eid); } else { closeSheet(); closeEdition(); S.view = r.view; }
   setHash(); render();
   window.scrollTo(0, 0);
 }
@@ -170,6 +179,7 @@ const current = () => S.sheets.find((x) => x.id === S.sid) ?? null;
 
 function closeSheet() {
   subs.sheet?.(); subs.sheet = null;
+  subs.editions?.(); subs.editions = null; S.editions = [];
   S.sid = null; S.editTitle = false; S.editLook = null; S.report = null; sheetView = null;
 }
 function openSheet(id) {
@@ -185,6 +195,35 @@ function openSheet(id) {
     loadVersions(w);
     render();
   }, () => { closeSheet(); S.view = 'sheets'; setHash(); S.error = 'This worksheet is not available.'; render(); });
+  subs.editions = onSnapshot(query(collection(fb.db, 'wsEditions'), where('owner', '==', user.uid), where('worksheetId', '==', id)), (s) => {
+    S.editions = list(s).sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
+    render();
+  }, (e) => console.warn('editions', e.code));
+}
+
+// ---- the results view (SPEC 8.3): the edition and its attempts, live ---------------------------------------
+function closeEdition() {
+  subs.edition.forEach((u) => u()); subs.edition = [];
+  S.eid = null; S.edition = null; S.attempts = []; S.attemptsLoaded = false; S.editLabel = false;
+}
+function openEdition(id) {
+  if (S.eid === id && S.view === 'results') return;
+  closeEdition();
+  S.view = 'results'; S.eid = id;
+  const gone = () => { closeEdition(); S.view = 'sheets'; setHash(); S.error = 'These results are not available.'; render(); };
+  subs.edition = [
+    onSnapshot(doc(fb.db, 'wsEditions', id), (s) => {
+      if (!s.exists()) { gone(); return; }
+      S.edition = { id: s.id, ...s.data() };
+      loadVersions(S.edition);
+      // The sheet (title) is in the list already; an old link opens it on its own.
+      if (!S.sheets.some((x) => x.id === S.edition.worksheetId)) {
+        getDoc(doc(fb.db, 'wsWorksheets', S.edition.worksheetId)).then((w) => { if (w.exists() && !S.sheets.some((x) => x.id === w.id)) { S.sheets.push({ id: w.id, ...w.data() }); render(); } }).catch(() => {});
+      }
+      render();
+    }, gone),
+    onSnapshot(collection(fb.db, 'wsEditions', id, 'attempts'), (s) => { S.attempts = list(s); S.attemptsLoaded = true; render(); }, (e) => console.warn('attempts', e.code)),
+  ];
 }
 async function loadVersions(w) {
   const missing = (w.blocks ?? []).filter((b) => b.key && !versions.has(`${b.key}/${b.version}`));
@@ -213,6 +252,8 @@ const ICON = {
   down: svg('<path d="M6 9l6 6 6-6"/>'),
   x: svg('<path d="M18 6L6 18M6 6l12 12"/>'),
   pencil: svg('<path d="M4 20h4L18.5 9.5a2.83 2.83 0 0 0-4-4L4 16v4"/><path d="M13.5 6.5l4 4"/>'),
+  copy: svg('<path d="M8 8m0 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2z"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
+  qr: svg('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><path d="M14 14h2v2h-2zM18 14h2M14 18h2v2M18 18h2v2h-2"/>'),
   trash: svg('<path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/>'),
 };
 
@@ -237,7 +278,7 @@ const topbar = () => header(`${avatarHtml()}<span class="who">${esc(user.email ?
 
 const NAV = [['sheets', 'My worksheets'], ['new', 'New worksheet'], ['account', 'Account']];
 function nav() {
-  const cur = S.view === 'sheet' ? 'sheets' : S.view;
+  const cur = S.view === 'sheet' || S.view === 'results' ? 'sheets' : S.view;
   return `<nav class="side" aria-label="Main"><ul>${NAV.map(([k, label]) => `<li><a href="#/${k}"${cur === k ? ' aria-current="page"' : ''}>${ICON[k]}<span>${label}</span></a></li>`).join('')}</ul></nav>`;
 }
 const shell = (body) => `${topbar()}<div class="shell">${nav()}<main class="page">${body}</main></div>`;
@@ -452,6 +493,7 @@ function sheetView_() {
   return `${errorLine()}${flashLine()}<p><a href="#/sheets">Back to my worksheets</a></p>
     ${sheetHead(w)}
     ${lookBox(w)}
+    ${shareBox()}
     <p class="muted small swap-note">${esc(swapNote(w))}</p>
     <div class="preview-label row head"><span class="label">Preview: this is what your students see</span>
       ${S.busy === 'swap' ? '<span class="muted small" role="status">Swapping the block…</span>' : ''}</div>
@@ -497,6 +539,151 @@ function mountSheet() {
   host.replaceChildren(sheetView.node);
 }
 
+// ---- sharing (SPEC 8.1): editions with a link, a code and a QR code ---------------------------------------
+const linkOf = (code) => `${publicBaseUrl()}${editionPath(code)}`;
+const prettyLink = (code) => linkOf(code).replace(/^https?:\/\//, '');
+/** A QR code of the edition link as SVG (qrcode-generator, loaded at the start), or '' until it has loaded. */
+function qrSvg(code) {
+  if (typeof window.qrcode !== 'function') return '';
+  const q = window.qrcode(0, 'M');
+  q.addData(linkOf(code));
+  q.make();
+  return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+}
+const editionName = (e) => e.label || `Link ${e.code}`;
+const statusBadge = (e) => (e.status === 'open' ? '<span class="badge badge--ok">Open</span>' : '<span class="badge badge--off">Closed</span>');
+
+function editionRow(e) {
+  const q = qrSvg(e.code);
+  const finished = e.finished ?? 0;
+  const started = Object.keys(e.nicks ?? {}).length;
+  return `<li class="edition">
+    ${q ? `<button class="qr qr--small" type="button" data-qr="${esc(e.code)}" aria-label="Show the QR code large">${q}</button>` : ''}
+    <div class="edition-body">
+      <p class="edition-name">${esc(editionName(e))} ${statusBadge(e)}</p>
+      <p class="edition-link"><span class="code">${esc(e.code)}</span> <span class="muted small">${esc(prettyLink(e.code))}</span></p>
+      <p class="muted small">${started ? `${plural(started, 'student')}, ${finished} finished` : 'No answers yet'} · Made ${esc(fmtDate(e.createdAt))}</p>
+      <div class="row tight">
+        <a class="btn btn--solid btn--small" href="${editionHash(e.id)}">Results</a>
+        <button class="btn btn--ghost btn--small" type="button" data-copy="${esc(e.code)}">${ICON.copy} Copy link</button>
+        <button class="btn btn--ghost btn--small" type="button" data-qr="${esc(e.code)}">${ICON.qr} QR code</button>
+      </div>
+    </div></li>`;
+}
+function shareBox() {
+  const first = !S.editions.length;
+  return `<section class="card stack-sm share" aria-labelledby="share-title">
+    <h2 id="share-title">Share with students</h2>
+    <p class="muted small">Students open the link, type a nickname and do the worksheet. Each link collects its own results. Making a link is free.${first ? ' After the first link the blocks of this worksheet stay as they are.' : ''}</p>
+    <form class="row share-form" data-shareform>
+      <div class="field"><label for="ed-label">Label (optional)</label>
+        <input id="ed-label" type="text" data-k="ed-label" maxlength="${LABEL_MAX}" value="${esc(val('ed-label', ''))}" placeholder="For example 9.B, Monday"></div>
+      <button class="btn btn--small" type="submit" ${off()}>${S.busy === 'share' ? 'Making the link…' : 'Make a link'}</button>
+    </form>
+    ${S.editions.length ? `<ul class="plain editions">${S.editions.map(editionRow).join('')}</ul>` : ''}
+  </section>`;
+}
+
+/** The large QR code for the board: the code, the link, and Close. */
+function qrOverlay() {
+  if (!S.qr) return '';
+  const q = qrSvg(S.qr);
+  return `<div class="qr-overlay" data-closeqr role="dialog" aria-modal="true" aria-label="QR code">
+    <div class="qr-big">${q || '<p class="muted">The QR code is loading.</p>'}
+      <p class="code code--big">${esc(S.qr)}</p>
+      <p class="qr-link">${esc(prettyLink(S.qr))}</p>
+      <button class="btn btn--solid" type="button" data-closeqr>Close</button></div></div>`;
+}
+
+// ---- results (SPEC 8.3) ------------------------------------------------------------------------------------
+const editionBlocks = (e) => (e.blocks ?? []).map((b) => b.block ?? versions.get(`${b.key}/${b.version}`) ?? null);
+
+function resultsTable(rows, blocks) {
+  const maxes = blocks.map((b) => b.items.length);
+  const max = maxes.reduce((x, y) => x + y, 0);
+  const head = `<tr><th scope="col">Nickname</th><th scope="col" class="num">Score</th><th scope="col" class="num">Best</th>${maxes.map((m, i) => `<th scope="col" class="num">${i + 1}<span class="muted small"> /${m}</span></th>`).join('')}<th scope="col" class="num">Time</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Delete</span></th></tr>`;
+  const body = rows.map((r) => {
+    const a = r.first;
+    const time = fmtDuration(durationOf(a));
+    return `<tr>
+      <th scope="row">${esc(r.nickname)}</th>
+      <td class="num"><strong>${a.total ?? 0}</strong><span class="muted small"> /${max}</span></td>
+      <td class="num">${r.tries > 1 ? `${r.best.total ?? 0}<span class="muted small"> (${plural(r.tries, 'try', 'tries')})</span>` : '<span class="muted">–</span>'}</td>
+      ${maxes.map((m, i) => `<td class="num">${a.blocks?.[i] ? `${a.blocks[i].score}` : '<span class="muted">–</span>'}</td>`).join('')}
+      <td class="num">${time ? esc(time) : '<span class="muted">–</span>'}</td>
+      <td>${a.finishedAt ? 'Finished' : '<span class="muted">In progress</span>'}</td>
+      <td><button class="icon-btn" type="button" data-delrow="${esc(r.deviceUid)}" data-nick="${esc(r.nickname)}" aria-label="Delete ${esc(r.nickname)}" ${off()}>${ICON.trash}</button></td>
+    </tr>`;
+  }).join('');
+  return `<div class="table-wrap"><table class="results"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+}
+
+function missedList(blocks, rows) {
+  const m = missedItems(blocks, rows.map((r) => r.first), 10);
+  if (!m.length) return '<p class="muted">No item was missed yet.</p>';
+  return `<ol class="plain missed">${m.map((x) => `<li class="missed-row">
+    <span class="missed-n"><strong>${x.n}</strong><span class="muted small"> of ${x.of}</span></span>
+    <span class="missed-body"><span class="muted small">Block ${x.block + 1} · ${esc(BLOCK_TYPES[blocks[x.block].type]?.label ?? '')}</span>
+      <span class="missed-text">${esc(x.text)}</span>
+      <span class="small">Answer: <strong>${esc(x.key)}</strong></span></span></li>`).join('')}</ol>`;
+}
+
+function resultsView() {
+  const e = S.edition;
+  if (!e) return '<p class="muted">Loading</p>';
+  const w = S.sheets.find((x) => x.id === e.worksheetId);
+  const blocks = editionBlocks(e);
+  const ready = blocks.every(Boolean);
+  const rows = students(S.attempts);
+  const finished = rows.filter((r) => r.first.finishedAt).length;
+  const q = qrSvg(e.code);
+  const label = S.editLabel
+    ? `<form class="row title-form" data-labelform><label class="visually-hidden" for="e-label">Label</label>
+        <input id="e-label" type="text" data-k="e-label" maxlength="${LABEL_MAX}" value="${esc(val('e-label', e.label ?? ''))}" placeholder="For example 9.B, Monday">
+        <button class="btn btn--solid btn--small" type="submit" ${off()}>Save label</button>
+        <button class="btn btn--ghost btn--small" type="button" data-cancellabel ${off()}>Cancel</button></form>`
+    : `<div class="row"><h1 class="sheet-name">${esc(editionName(e))}</h1><button class="icon-btn" type="button" data-editlabel aria-label="Change the label" ${off()}>${ICON.pencil}</button>${statusBadge(e)}</div>`;
+  return `${errorLine()}${flashLine()}<p><a href="${sheetHash(e.worksheetId)}">Back to the worksheet</a></p>
+    ${label}
+    <p class="muted">${esc(w?.title ?? '')}${w ? ` · ${esc(w.level)} · ${esc(KIND_LABEL[w.kind] ?? w.kind)}` : ''} · Made ${esc(fmtDate(e.createdAt))}</p>
+    <div class="card edition-head">
+      ${q ? `<button class="qr qr--small" type="button" data-qr="${esc(e.code)}" aria-label="Show the QR code large">${q}</button>` : ''}
+      <div class="stack-sm">
+        <p class="edition-link"><span class="code">${esc(e.code)}</span> <span class="muted small">${esc(prettyLink(e.code))}</span></p>
+        <div class="row tight">
+          <button class="btn btn--ghost btn--small" type="button" data-copy="${esc(e.code)}">${ICON.copy} Copy link</button>
+          <button class="btn btn--ghost btn--small" type="button" data-qr="${esc(e.code)}">${ICON.qr} QR code</button>
+          <button class="btn ${e.status === 'open' ? 'btn--ghost' : 'btn--solid'} btn--small" type="button" data-status="${e.status === 'open' ? 'closed' : 'open'}" ${off()}>${e.status === 'open' ? 'Close the link' : 'Open the link again'}</button>
+        </div>
+        <p class="muted small">${e.status === 'open' ? 'Close the link when the class is done. A closed link takes no new answers.' : 'This link is closed. Students cannot start or send answers.'}</p>
+      </div>
+    </div>
+    <section class="stack-sm"><div class="row head"><h2>Results</h2>
+      ${rows.length && ready ? '<button class="btn btn--ghost btn--small" type="button" data-csv>Download CSV</button>' : ''}</div>
+      ${rows.length ? `<p class="muted small">${plural(rows.length, 'student')}, ${finished} finished. The table shows each student’s first try; Best is the best of their tries.</p>` : ''}
+      ${!S.attemptsLoaded || !ready ? '<p class="muted">Loading</p>' : rows.length ? resultsTable(rows, blocks) : `<div class="card empty"><img src="/img/brand/mascot-default.svg" alt="" width="100" height="100"><div><h2>No answers yet</h2><p>Results show here as the students check their blocks.</p></div></div>`}
+    </section>
+    ${rows.length && ready ? `<section class="stack-sm"><h2>Most missed</h2><p class="muted small">From the students’ first tries.</p>${missedList(blocks, rows)}</section>` : ''}`;
+}
+
+function downloadCsv() {
+  const e = S.edition;
+  const blocks = editionBlocks(e);
+  const csv = resultsCsv(students(S.attempts), blocks.map((b) => b.items.length));
+  const w = S.sheets.find((x) => x.id === e.worksheetId);
+  const slug = (x) => String(x ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+  const name = `worksheep-${[slug(w?.title), slug(e.label) || e.code.toLowerCase()].filter(Boolean).join('-')}.csv`;
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function copyLink(code) {
+  try { await navigator.clipboard.writeText(linkOf(code)); S.flash = 'The link is copied.'; } catch { S.flash = `The link: ${linkOf(code)}`; }
+  render();
+}
+
 // ---- account ----------------------------------------------------------------------------------------------
 function accountView() {
   const b = credits();
@@ -512,11 +699,11 @@ function accountView() {
 }
 
 // ---- render -----------------------------------------------------------------------------------------------
-const VIEW = { sheets: sheetsView, new: newView, sheet: sheetView_, account: accountView };
+const VIEW = { sheets: sheetsView, new: newView, sheet: sheetView_, results: resultsView, account: accountView };
 function render() {
   if (user === undefined) { $app.innerHTML = `${header()}<main class="signin"><p class="muted">Loading</p></main>`; return; }
   keepFocus($app, () => {
-    $app.innerHTML = !user ? signInView() : shell((VIEW[S.view] ?? sheetsView)());
+    $app.innerHTML = !user ? signInView() : shell((VIEW[S.view] ?? sheetsView)()) + qrOverlay();
     if (user && S.view === 'sheet') mountSheet();
   });
 }
@@ -551,13 +738,17 @@ function setLookField(look, field, value) {
 
 // ---- events -----------------------------------------------------------------------------------------------
 $app.addEventListener('click', (e) => {
+  if (e.target.classList?.contains('qr-overlay')) { S.qr = null; render(); return; }
   const el = e.target.closest('button');
   if (!el || el.disabled) return;
   const d = el.dataset;
   if ('google' in d) return step(googleSignIn);
   if ('reset' in d) return step(() => resetPassword($app.querySelector('[data-email]').email.value.trim()));
   if ('testteacher' in d) return step(testTeacherSignIn);
-  if ('signout' in d) { closeSheet(); S.view = 'sheets'; history.replaceState(null, '', location.pathname); return signOut(fb.auth); }
+  if (d.qr) { S.qr = d.qr; return render(); }
+  if ('closeqr' in d) { S.qr = null; return render(); }
+  if (d.copy) return copyLink(d.copy);
+  if ('signout' in d) { closeEdition(); closeSheet(); S.view = 'sheets'; history.replaceState(null, '', location.pathname); return signOut(fb.auth); }
   if (S.busy) return;
   const c = S.cfg;
 
@@ -614,6 +805,19 @@ $app.addEventListener('click', (e) => {
       S.flash = `Block ${i + 1} is new.${r.cost ? ` It used ${plural(r.cost, 'credit')}.` : ''}`;
     });
   }
+  // results
+  const ed = S.edition;
+  if ('csv' in d && ed) return downloadCsv();
+  if ('editlabel' in d && ed) { S.editLabel = true; clear('e-label'); render(); return document.getElementById('e-label')?.focus(); }
+  if ('cancellabel' in d) { S.editLabel = false; clear('e-label'); return render(); }
+  if (d.status && ed) {
+    if (d.status === 'closed' && !confirm('Close this link? Students cannot start or send answers until you open it again.')) return;
+    return act('status', async () => { await fb.call('wsUpdateEdition', { editionId: ed.id, status: d.status }); S.flash = d.status === 'closed' ? 'The link is closed.' : 'The link is open again.'; });
+  }
+  if (d.delrow && ed) {
+    if (!confirm(`Delete the row of “${d.nick}” with all their tries? This cannot be undone.`)) return;
+    return act('delrow', async () => { await fb.call('wsDeleteAttempt', { editionId: ed.id, deviceUid: d.delrow }); S.flash = 'The row is deleted.'; });
+  }
   if (d.report) { const i = Number(d.report); S.report = S.report?.index === i ? null : { index: i, sent: false }; return render(); }
   if ('closereport' in d) { S.report = null; return render(); }
   if ('delete' in d && w) {
@@ -655,6 +859,19 @@ $app.addEventListener('submit', (e) => {
     if (!tt.ok) { S.error = 'A title has 1-80 characters.'; return render(); }
     return act('title', async () => { await fb.call('wsUpdateWorksheet', { worksheetId: w.id, title: tt.value }); S.editTitle = false; clear('w-title'); });
   }
+  if ('shareform' in f.dataset && w) {
+    const first = !S.editions.length;
+    if (first && !confirm('Make a link for students? After this, the blocks of this worksheet cannot be swapped.')) return;
+    return act('share', async () => {
+      const r = await fb.call('wsCreateEdition', { worksheetId: w.id, label: val('ed-label', '') }, { timeout: 150e3 });
+      clear('ed-label');
+      S.flash = `The link is ready: ${prettyLink(r.code)}`;
+    });
+  }
+  const ed = S.edition;
+  if ('labelform' in f.dataset && ed) {
+    return act('label', async () => { await fb.call('wsUpdateEdition', { editionId: ed.id, label: val('e-label', ed.label ?? '') }); S.editLabel = false; clear('e-label'); });
+  }
   if (f.dataset.reportform !== undefined && w) {
     const i = Number(f.dataset.reportform);
     const b = w.blocks[i];
@@ -666,13 +883,24 @@ $app.addEventListener('submit', (e) => {
 });
 
 // ---- start ------------------------------------------------------------------------------------------------
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.qr) { S.qr = null; render(); } });
+// QR codes (SPEC 3 step 7): qrcode-generator from jsDelivr, as in Hubbaloo. Subresource integrity: the browser
+// runs the file only if it is exactly this version (Hub security audit A-8).
+{
+  const qs = document.createElement('script');
+  qs.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+  qs.integrity = 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k';
+  qs.crossOrigin = 'anonymous';
+  qs.onload = () => render();
+  document.head.appendChild(qs);
+}
 render();
 onAuthStateChanged(fb.auth, async (u) => {
   const next = u && !u.isAnonymous ? u : null;
   if (!next && ssoPending && await ssoPending) return;
   user = next;
   subs.account.forEach((x) => x()); subs.account = [];
-  closeSheet();
+  closeSheet(); closeEdition();
   if (!user) { S.view = 'sheets'; render(); return; }
   SI.email = ''; SI.note = ''; SI.error = '';
   S.sheetsLoaded = false;

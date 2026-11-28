@@ -34,6 +34,13 @@ export function render(block, ctx) {
   return {
     node: h('ol.items', {}, rows.map((r) => r.row)),
     answers: () => ({ ...typed }),
+    restore(saved) {
+      for (const { item, input } of rows) {
+        if (typeof saved[item.id] !== 'string') continue;
+        typed[item.id] = saved[item.id];
+        input.value = saved[item.id];
+      }
+    },
     progress: () => ({ done: Object.values(typed).filter((v) => v.trim()).length, total: block.items.length }),
     lock(result) {
       for (const { item, input, row } of rows) {

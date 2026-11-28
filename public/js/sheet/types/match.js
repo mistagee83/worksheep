@@ -43,6 +43,14 @@ export function render(block, ctx) {
   return {
     node: h('div.match', {}, list, h('ol.items', {}, rows.map((r) => r.row))),
     answers: () => ({ ...picked }),
+    restore(saved) {
+      for (const { item, buttons } of rows) {
+        const id = saved[item.id];
+        if (!(id in letterOf)) continue;
+        picked[item.id] = id;
+        for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.letter === letterOf[id]));
+      }
+    },
     progress: () => ({ done: Object.keys(picked).length, total: block.items.length }),
     lock(result) {
       for (const { item, row, buttons } of rows) {

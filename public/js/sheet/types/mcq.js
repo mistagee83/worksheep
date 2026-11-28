@@ -31,12 +31,22 @@ export function render(block, ctx) {
     }, opt));
     const btnOf = (opt) => buttons[item.options.indexOf(opt)];
     const row = itemRow(i + 1, s.node, h('div.choices', { role: 'group', 'aria-label': `Options for ${i + 1}` }, buttons));
-    return { item, row, buttons, btnOf };
+    return { item, row, s, buttons, btnOf };
   });
 
   return {
     node: h('ol.items', {}, rows.map((r) => r.row)),
     answers: () => ({ ...chosen }),
+    restore(saved) {
+      for (const { item, s, buttons, btnOf } of rows) {
+        const opt = saved[item.id];
+        if (!item.options.includes(opt)) continue;
+        chosen[item.id] = opt;
+        for (const b of buttons) b.setAttribute('aria-pressed', String(b === btnOf(opt)));
+        s.gap.textContent = opt;
+        s.gap.removeAttribute('data-empty');
+      }
+    },
     progress: () => ({ done: Object.keys(chosen).length, total: block.items.length }),
     lock(result) {
       for (const { item, row, buttons, btnOf } of rows) {

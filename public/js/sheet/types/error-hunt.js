@@ -47,12 +47,25 @@ export function render(block, ctx) {
       },
     }, t.text));
     const row = itemRow(i + 1, h('p.sentence.words', {}, words.map((w) => [w, ' '])), fix);
-    return { item, row, words, input };
+    const restore = (a) => {
+      span = { start: a.start, end: a.end };
+      answers[item.id] = { ...span, text: a.text ?? '' };
+      input.value = a.text ?? '';
+      label.textContent = `${tokens.slice(span.start, span.end).map((x) => x.word).join(' ')} → `;
+      fix.hidden = false;
+    };
+    return { item, row, words, input, restore };
   });
 
   return {
     node: h('ol.items', {}, rows.map((r) => r.row)),
     answers: () => structuredClone(answers),
+    restore(saved) {
+      for (const r of rows) {
+        const a = saved[r.item.id];
+        if (a && Number.isInteger(a.start) && Number.isInteger(a.end) && a.end > a.start && a.end <= r.words.length) r.restore(a);
+      }
+    },
     progress: () => ({
       done: Object.values(answers).filter((a) => a.text?.trim()).length,
       total: block.items.length,

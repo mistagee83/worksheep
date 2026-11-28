@@ -235,7 +235,9 @@ A diák a linkre kattint, becenevet ír, kitölti a lapot; a tanár a saját fel
 
 - Egy feladatlapból több kiadás készíthető, mindegyik saját linkkel (`worksheep.mrandrewshub.com/w/<kód>`, 6 karakteres kód, `wsCodes`) és szabadon beírható címkével. A kiadás az egyetlen egység, amelyhez eredmények tartoznak.
 - Új kiadás ingyenes.
-- A tanár bármikor lezárhatja; utána a link nem fogad új kitöltést.
+- A tanár bármikor lezárhatja; utána a link nem fogad új kitöltést és mentést. Újra megnyitható; a címke átírható (eldőlt 2026-11-28).
+- QR-kód a linkhez: a Hubbaloo mintája (`qrcode-generator@1.4.4` a jsDelivrről, SRI-vel, csak a tanári oldal tölti be); kattintásra nagyban, a kóddal és a linkkel, kivetítéshez (eldőlt 2026-11-28).
+- A főoldalon kódmező: a diák a táblára írt kódot is beírhatja, ugyanoda visz (`/w/<kód>`; Cloudflare Pages: `public/_redirects`) (eldőlt 2026-11-28).
 
 ### 8.2 Kitöltés
 
@@ -243,10 +245,14 @@ A diák a linkre kattint, becenevet ír, kitölti a lapot; a tanár a saját fel
 - Belépés: anonim Firebase Auth (a böngésző megőrzi, így újratöltés után ott folytatja, ahol abbahagyta); ez az eszközazonosító. Anonim fióknak nem jön létre `users/{uid}` dokumentum.
 - Az eredmény blokkonként mentődik a `wsSaveBlock` callable-lel: a function ellenőrzi, hogy a kiadás nyitott, és a tárolt megoldókulcsból újraszámolja a pontot, így a tanárnál látott eredmény nem hamisítható. Azonnali visszajelzés a böngészőben (`score()`).
 - Sebességkorlát: kiadásonként legfeljebb 200 kitöltés, egy eszközről percenként legfeljebb 30 mentés.
+- Callable-ök: `wsOpenEdition` (kód → a lap a kulccsal, a kiadás állapota, az eszköz utolsó kitöltése), `wsStartAttempt` (becenév, új vagy folytatott kitöltés), `wsSaveBlock` (egy blokk; egy mentett blokk nem írható felül).
+- Többszöri kitöltés (14/7, eldőlt 2026-11-28): a kész lap alatt „Try again” új kitöltést indít ugyanazzal a becenévvel; amíg egy kitöltés nincs kész, újratöltéskor az folytatódik. Azonos becenév egy másik eszközről „(2)”, „(3)” … jelölést kap.
 
 ### 8.3 Tanári eredménynézet
 
 Kiadásonként táblázat: becenév, összpontszám, blokkonkénti pontszám, kitöltési idő, állapot (folyamatban vagy kész). Alatta a legtöbbször elrontott feladatok listája. CSV-export; egy-egy sor törölhető (például sértő becenév miatt).
+
+Egy sor egy eszköz (diák): a táblázat az első kitöltést mutatja, mellette a legjobb összpontszámot és a próbálkozások számát (14/7). A legtöbbször elrontott feladatok az első kitöltésekből számolódnak. A sor törlése az eszköz összes kitöltését törli, és felszabadítja a becenevet (`wsDeleteAttempt`). A CSV-ben a képletnek látszó szöveg (`=`, `+`, `-`, `@`) elé aposztróf kerül (eldőlt 2026-11-28).
 
 ### 8.4 Hibaelemzés
 
@@ -295,8 +301,8 @@ Firestore a közös `mrashub` projektben, `ws`-előtaggal (a Hubbaloo/Potluck mi
 | `wsBlockKeys/{key}/versions/{v}` | Blokkverziók | block, status (active, retired, flagged, banned), reports, createdAt, model, promptVersion | function ír; tanár és a kiadás diákja olvassa |
 | `wsSeen/{uid}` | Mit kapott már a tanár | keys{<key>: [verzióazonosítók]} | function ír; nem olvassa kliens |
 | `wsWorksheets/{id}` | A tanár feladatlapjai | owner, title, level, kind, topicId, topic, blocks[] (key + version + from, vagy follow-upnál maga a blokk), skin, game{streak, levels, trophies (mind logikai), streakGoal, reward{kind: text|link, text, url} – a cél és a jutalom csak bekapcsolt streaknél}, vault (logikai, 7.2), origin (pool, follow-up), swaps (elvégzett blokkcserék száma, 3.2), editions (kiadások száma, F5 tartja karban), lastAttemptAt (F5), createdAt, updatedAt | function hozza létre; a tulajdonos olvassa; címet, kinézetet, játékot `wsUpdateWorksheet`, törlést `wsDeleteWorksheet` |
-| `wsEditions/{id}` | Kiadások | worksheetId, owner, label, code, status (open, closed), vault (a témamag vault-részének másolata, ha a lapon be van kapcsolva, 7.2), createdAt | function ír; tulajdonos olvassa; diák a kódon át |
-| `wsEditions/{id}/attempts/{aid}` | Kitöltések | nickname, deviceUid, blocks{<i>: score, answers}, total, startedAt, finishedAt, deleteAt | function ír; tulajdonos olvassa |
+| `wsEditions/{id}` | Kiadások | worksheetId, owner, label, code, status (open, closed), blocks[] (a lap blokklistája a kiadáskor), max, vault (a témamag vault-részének másolata, ha a lapon be van kapcsolva, 7.2), attempts (indított kitöltések, a 200-as korláthoz), finished, nicks{<deviceUid>: becenév}, lastAttemptAt, createdAt | function ír (`wsCreateEdition`, `wsUpdateEdition`, `wsDeleteAttempt`); tulajdonos olvassa; diák a `wsOpenEdition`-ön át |
+| `wsEditions/{id}/attempts/{deviceUid}_{n}` | Kitöltések | nickname, deviceUid, try (n), blocks{<i>: score, max, answers, wrong[], savedAt}, total, max, startedAt, finishedAt, deleteAt | function ír; tulajdonos olvassa |
 | `wsEditions/{id}/analysis/{n}` | Hibaelemzés | patterns[] (name, students, nicknames[], examples[], tip), attemptsCount, createdAt | function ír; tulajdonos olvassa |
 | `wsCodes/{code}` | Rövid kód → kiadás | editionId, status | function ír; bárki olvashat egy kódot |
 | `wsReports/{key}__{version}__{uid}` | Hibajelentések (tanáronként és verziónként egy) | blockKey, version, reporter, note, status | function ír (`wsReport`); admin olvassa (F8) |
@@ -375,7 +381,7 @@ Mindegyikhez javaslat tartozik; az első kettő költséget érint, a többi rá
 | 4 | Milyen nyelvűek az utasítások, kell-e magyar jelentés a vocabnál? | Csak angol; a magyar jelentés a nemzetközi piacon nem kell |
 | 5 | Mely szintek legyenek? | A1–C1, C2 nélkül |
 | 6 | Kombinálhatók-e a gamifikációs módok? | Eldőlt (2026-11-28): igen, jelölőnégyzetekkel, bármilyen kombinációban (7.1) |
-| 7 | Többször kitölthető-e ugyanaz a kiadás, és mi van azonos becenévnél? | Több próbálkozás engedélyezett, a tanár az első és a legjobb eredményt látja; azonos becenévnél a második „(2)” jelölést kap |
+| 7 | Többször kitölthető-e ugyanaz a kiadás, és mi van azonos becenévnél? | Eldőlt (2026-11-28): több próbálkozás engedélyezett, a tanár az első és a legjobb eredményt látja; azonos becenévnél a második „(2)” jelölést kap (8.2, 8.3) |
 | 8 | Meddig maradnak meg az eredmények? | 12 hónapig, utána TTL törli |
 | 9 | Hol történik a válaszok ellenőrzése? | Azonnali visszajelzés a böngészőben, a tanárnál látott pont a functionben újraszámolva (8.2). A megoldókulcs a böngészőben kiolvasható marad; dolgozatmódhoz (kulcs csak a szerveren, visszajelzés a végén) külön döntés kell |
 | 10 | Név és aldomain | Eldőlt: Worksheep; aldomain javaslat `worksheep.mrandrewshub.com` |

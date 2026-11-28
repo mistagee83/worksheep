@@ -1,5 +1,6 @@
 // Dependency-free local server. Serves public/ as the site root and engines/ at /engines/
 // (the browser imports the same block modules the functions use), and samples/ for the dev preview.
+// /w/<code> serves student.html (the student link, SPEC 8.1).
 // Usage: node scripts/serve.mjs [port]
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -31,7 +32,9 @@ function resolvePath(urlPath) {
 }
 
 createServer(async (req, res) => {
-  const urlPath = new URL(req.url, 'http://localhost').pathname;
+  let urlPath = new URL(req.url, 'http://localhost').pathname;
+  // Student links (SPEC 8.1), as public/_redirects does on Cloudflare Pages.
+  if (urlPath === '/w' || urlPath.startsWith('/w/')) urlPath = '/student.html';
   let file = resolvePath(urlPath);
   try {
     if (!file) throw new Error('forbidden');

@@ -15,6 +15,10 @@
     body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--c-bg); color: var(--c-text); font-family: var(--font); text-align: center; padding: 16px; box-sizing: border-box; }
     img { width: min(260px, 70vw); height: auto; }
     h1 { font: var(--text-h1); margin: 8px 0; }
+    .code-box { display: grid; gap: 8px; margin: 24px auto; max-width: 320px; text-align: left; }
+    .code-box label { font: var(--text-label); }
+    .code-box input { font: 600 22px/1.2 var(--font-display); letter-spacing: .12em; text-transform: uppercase; text-align: center; padding: 10px 14px; border: 1.5px solid var(--c-border); border-radius: var(--radius-pill); }
+    .code-box .msg { color: var(--danger-ink); font: var(--text-body-sm); margin: 0; }
   </style>
 </head>
 <body>
@@ -22,7 +26,24 @@
     <img src="/img/brand/mascot-default.svg" alt="The Worksheep mascot">
     <h1>Worksheep</h1>
     <p>Self-checking English worksheets you share with a link. Coming soon to Mr. Andrew's Hub.</p>
+    <!-- Students: the code from the board opens /w/<code> (SPEC 8.1). -->
+    <form class="code-box" id="code-form" novalidate>
+      <label for="code">Got a code from your teacher?</label>
+      <input id="code" name="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" placeholder="ABC234">
+      <p class="msg" id="code-msg" role="alert" hidden>A code has 6 letters and numbers.</p>
+      <button class="btn btn--solid" type="submit">Open the worksheet</button>
+    </form>
     <p><a class="btn" href="/teacher.html">Sign in as a teacher</a></p>
   </main>
+  <script type="module">
+    import { isCode, normaliseCode, editionPath } from '/engines/editions.js';
+    const form = document.getElementById('code-form');
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = normaliseCode(form.code.value);
+      if (!isCode(code)) { document.getElementById('code-msg').hidden = false; return; }
+      location.href = editionPath(code);
+    });
+  </script>
 </body>
 </html>

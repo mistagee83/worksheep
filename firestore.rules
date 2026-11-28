@@ -484,6 +484,25 @@ service cloud.firestore {
       allow write: if false;
     }
     match /wsReports/{id} { allow read, write: if false; }
+    // Editions and their attempts (SPEC 8): the owner reads them (results view); students get their sheet and
+    // save their answers only through wsOpenEdition / wsStartAttempt / wsSaveBlock.
+    match /wsEditions/{id} {
+      allow read: if teacher() && resource.data.owner == request.auth.uid;
+      allow write: if false;
+      match /attempts/{aid} {
+        allow read: if teacher() && get(/databases/$(db)/documents/wsEditions/$(id)).data.owner == request.auth.uid;
+        allow write: if false;
+      }
+      match /analysis/{n} {
+        allow read: if teacher() && get(/databases/$(db)/documents/wsEditions/$(id)).data.owner == request.auth.uid;
+        allow write: if false;
+      }
+    }
+    // A short code → its edition: anyone may read one code, nobody may list them (SPEC 10).
+    match /wsCodes/{code} {
+      allow get: if true;
+      allow list, write: if false;
+    }
     // ---- end Worksheep ------------------------------------------------------------------
   }
 }

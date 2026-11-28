@@ -161,3 +161,49 @@ input:focus-visible, textarea:focus-visible { outline: 3px solid var(--c-focus);
 .block-tools .btn { color: var(--c-text); }
 .report-form label { font: var(--text-label); }
 .danger-zone p { flex: 1; }
+
+/* ---- sharing and results (SPEC 8.1, 8.3) ---- */
+.badge--ok { background: var(--success-bg); color: var(--success-ink); }
+.badge--off { background: var(--sand); color: var(--c-muted); }
+.share-form { align-items: flex-end; }
+.share-form .field { flex: 1 1 220px; }
+.editions { display: grid; gap: var(--space-3); }
+.edition, .edition-head { display: flex; gap: var(--space-3); align-items: flex-start; }
+.edition { padding-top: var(--space-3); border-top: 1px solid var(--c-border); }
+.edition-body { display: grid; gap: 6px; min-width: 0; flex: 1; }
+.edition-name { font: var(--text-label); font-size: 16px; display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+.edition-link { overflow-wrap: anywhere; }
+.code { font: 600 20px/1.1 var(--font-display); letter-spacing: .08em; color: var(--deep-green); }
+.qr { padding: 0; border: 0; background: none; cursor: zoom-in; flex: none; }
+.qr svg { display: block; background: #FFFFFF; border: 1px solid var(--c-border); border-radius: var(--radius-sm); }
+.qr--small svg { width: 88px; height: 88px; }
+.qr-overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: var(--gutter); background: rgba(20, 38, 33, .82); cursor: zoom-out; }
+.qr-big { display: grid; gap: var(--space-3); justify-items: center; text-align: center; background: var(--white); border-radius: var(--radius); padding: var(--space-5); max-width: min(92vw, 640px); cursor: default; }
+.qr-big svg { width: min(80vw, 70vh, 520px); height: auto; aspect-ratio: 1; display: block; }
+.code--big { font-size: clamp(32px, 7vw, 56px); }
+.qr-link { font: var(--text-body); overflow-wrap: anywhere; }
+.table-wrap { position: relative; overflow-x: auto; border: 1px solid var(--c-border); border-radius: var(--radius); background: var(--c-surface); }
+table.results { border-collapse: collapse; width: 100%; font: var(--text-body-sm); }
+.results th, .results td { padding: 8px 10px; border-bottom: 1px solid var(--c-border); text-align: left; white-space: nowrap; }
+.results thead th { font: var(--text-label); background: var(--cream); }
+.results tbody th { font-weight: 600; max-width: 14em; overflow: hidden; text-overflow: ellipsis; }
+.results .num { text-align: right; font-variant-numeric: tabular-nums; }
+.results tr:last-child th, .results tr:last-child td { border-bottom: 0; }
+.missed { display: grid; gap: var(--space-2); }
+.missed-row { display: flex; gap: var(--space-3); align-items: flex-start; padding: 10px 12px; background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); }
+.missed-n { flex: none; min-width: 4.5em; }
+.missed-body { display: grid; gap: 2px; min-width: 0; }
+.missed-text { overflow-wrap: anywhere; }
+
+/* ---- the student page (SPEC 8.2) ---- */
+.student { max-width: 760px; }
+.student-card { justify-items: center; text-align: center; max-width: 460px; width: 100%; margin: 0 auto; }
+.student-card form { width: 100%; text-align: left; }
+.student-mascot { width: 120px; height: auto; }
+.code-input { text-transform: uppercase; letter-spacing: .12em; font: 600 22px/1.2 var(--font-display) !important; text-align: center; }
+.who--always { display: inline; max-width: 50vw; color: var(--cream); font: var(--text-label); }
+.save-line { margin-top: var(--space-3); }
+.student-done { padding: 0 var(--space-4); }
+.student-done .card { margin: 0 auto; max-width: 560px; }
+/* A wide results table scrolls inside its box; the page column never grows past the screen. */
+.page, .page .stack-sm { grid-template-columns: minmax(0, 1fr); }

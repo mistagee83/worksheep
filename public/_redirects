@@ -1,0 +1,2 @@
+# Cloudflare Pages: the student link /w/<code> (SPEC 8.1) is the student page; the code stays in the address.
+/w/*  /student.html  200

@@ -320,3 +320,54 @@ Indítás előtt: az F2 commitolva és pusholva (`2b589e4`, András kérésére)
 - András jóváhagyta az F4-et: konfigurátor, előnézet blokkcserével és jelentéssel, saját lapok listája, cím átírása és törlés, kombinálható gamifikáció és a vault-kapcsoló (témamag v2, `points` az elemeken).
 - Továbbvitt pontok: a témamag v2 és a `points` minősége valódi modellel még nem látott (`npm run generate:review` hozza elő); Google-belépés és hub-SSO csak élesben próbálható; a vault másolása a kiadásra az F5-ben, a diákoldali vault és a lightbulb az F7-ben.
 - Következő: F5 Megosztás és eredmények – csak András indítására.
+
+## 2026-11-28 – F5: megosztás és eredmények (jóváhagyásra vár)
+
+Indítás előtt: `git fetch` + `git status -sb` – a `main` naprakész, a munkakönyvtár tiszta volt.
+
+**Döntések Andrással (SPEC 8.1, 8.2, 8.3, 10., 14/7 frissítve)**
+
+- 14/7: a spec javaslata – több próbálkozás engedélyezett („Try again” a kész lap alatt, ugyanazzal a becenévvel), a tanár diákonként az első és a legjobb eredményt látja; azonos becenév másik eszközről „(2)”.
+- QR-kód: a Hubbaloo mintája (`qrcode-generator@1.4.4` a jsDelivrről, ugyanazzal az SRI-hash-sel, csak a tanári oldalon), és kattintásra nagyban látszik (kivetítéshez).
+- A főoldalon kódmező a táblára írt kódhoz.
+
+**Elkészült**
+
+- `engines/editions.js` (tiszta, tesztelt; a böngésző és a functions is ezt használja): 6 karakteres kód félreolvasható karakterek nélkül (`CODE_ALPHABET`, `randomCode`, `normaliseCode`, `isCode`), címke (≤ 60), becenév (≤ 20, jelölőkarakterek nélkül; `uniqueNick` a „(2)”-höz), `cleanAnswers` (csak a blokk elemazonosítói, ésszerű hosszú szöveg, error-huntnál egész számok), `students` (eszközönként első és legjobb kitöltés), `missedItems`, `itemText` / `itemKey`, `resultsCsv` (UTF-8 BOM, képletvédelem), `durationOf` / `fmtDuration`, `deleteAtFrom` (12 hónap), `vaultOf` (a témamag vault-része).
+- `functions/editions.js`:
+  - `wsCreateEdition` `{ worksheetId, label? }` → `{ editionId, code }`: csak a tulajdonosnak, ingyen. A kiadás a lap blokklistáját és a maximális pontot tárolja; bekapcsolt vaultnál a témamag vault-részének másolatát (ha a témamagnak ezen a szinten nincs érvényes változata, az `ensureSeed` egyszer elkészíti, kredit nélkül). Kód tranzakcióban a `wsCodes`-ban (ütközésnél új kód), `wsWorksheets.editions` +1. Kiadás után a lap blokkjai nem cserélhetők, a lap nem törölhető (az F4-es szabály most már él).
+  - `wsUpdateEdition` `{ editionId, label?, status? }`: címke, lezárás és újranyitás (a `wsCodes` állapota is követi).
+  - `wsDeleteAttempt` `{ editionId, deviceUid }`: egy sor törlése (az eszköz összes kitöltése), a becenév felszabadul.
+  - `wsOpenEdition` `{ code }`: bárki belépve (anonim diák vagy a saját linkjét kipróbáló tanár); a lap címe, szintje, kinézete (a lapról, élőben – a kinézet kiadás után is átállítható), a blokkok a kulccsal, a vault-másolat, az eszköz utolsó kitöltése. Lezárt kiadásnál blokkok nélkül, csak a saját eredménnyel.
+  - `wsStartAttempt` `{ editionId, nickname? }`: tranzakcióban; ha az eszköz utolsó kitöltése nincs kész, azt adja vissza (újratöltés); különben új kitöltés (`{uid}_{n}`), az első becenévvel. Lezárt kiadás `closed`, 200 kitöltés után `edition-full`.
+  - `wsSaveBlock` `{ editionId, attemptId, index, answers }`: percenként 30 mentés eszközönként (`wsLimits`), nyitott kiadás, csak a saját kitöltésbe; a pontot a tárolt kulcsból a közös `score()` számolja, a böngésző pontját nem kéri. Elmentett blokk nem írható felül (a második mentés a tárolt pontot adja). Elemenként a rossz válaszok azonosítói (`wrong[]`) is mentődnek (eredménynézet, F6). Az utolsó blokknál `finishedAt`; a kiadáson és a lapon `lastAttemptAt`.
+- `firestore.rules` (emulátor-másolat): a tulajdonos olvassa a kiadást, a kitöltéseket és az elemzést (F6); a diák semmit (minden a callable-ökön át); `wsCodes`: egy kód lekérhető, lista nem. A hubba az F8-ban.
+- Megjelenítő: minden típus kapott `restore(answers)`-t; a `renderSheet` új opciói: `saved` (újratöltés után a már ellenőrzött blokkok kitöltve és lezárva jönnek vissza, callback nélkül) és `onDone`.
+- Diákoldal (`public/student.html`, `js/student.js`, `/w/<kód>`; `public/_redirects` a Cloudflare Pagesnek, a dev-szerver ugyanígy): saját nevű Firebase-app anonim belépéssel (a tanári munkamenetet nem zavarja); kódmező, ha nincs vagy rossz a kód; becenév a figyelmeztetéssel („Use a nickname your teacher knows, not your full name.”); a lap a tanár kinézetével; blokkonként mentés sorban, hibánál automatikus újrapróbálás és „Save again” gomb, lezárt kiadásnál üzenet; a kész lap alatt „Your answers are saved.” és „Try again”. Mentetlen válasznál az oldal elhagyása előtt a böngésző rákérdez.
+- Tanári oldal: az előnézetben „Share with students” kártya (címke, „Make a link”, az első linknél figyelmeztetés, hogy utána nincs blokkcsere), a kiadások listája QR-kóddal, kóddal, linkkel, „Results”, „Copy link”, „QR code”; a QR kattintásra nagyban (Esc vagy kattintás zárja). Eredménynézet (`#/e/<id>`): címke átírása, lezárás és újranyitás, élő táblázat (becenév, az első kitöltés pontja, a legjobb és a próbálkozások száma, blokkonként, idő, állapot, sor törlése), „Most missed” (az első kitöltésekből, a helyes válasszal), „Download CSV”.
+- Főoldal: „Got a code from your teacher?” mező.
+
+**Ellenőrzés**
+
+- `npm test`: 74 teszt zöld (10 új az `engines/editions.js`-re: kódok, címke, becenevek és „(2)”, válaszok tisztítása és hogy a tisztított hibátlan válasz teljes pontot ad, első és legjobb kitöltés, idő, 12 hónap, legtöbbször elrontott elemek, minden típus elemszövege és kulcsa, CSV képletvédelemmel, vault-másolat).
+- Emulátorban mockkal, szkripttel (ideiglenes mappában, nem a repóban), 60 ellenőrzés, mind OK: más tanár és diák nem oszthat meg; hosszú címke elutasítva; a kód 6 karakter, a `wsCodes` a kiadásra mutat; vault-másolat grammarnál pontokkal, vocabnál szókártyákkal, kikapcsolt vaultnál nincs; `editions` 1, majd 2; kiadás után csere és törlés `has-editions`; rossz kód, ismeretlen kód, belépés nélküli hívás elutasítva; kisbetűs kód működik; üres becenév elutasítva; a nem kész kitöltés újraindításkor ugyanaz; azonos becenév „anna (2)”; más eszköz kitöltésébe nem lehet menteni; hamis `score` mező nem számít; a második mentés nem írja felül az elsőt; félig jó blokknál a szerver pontja = a böngésző pontja; a lap végén `finished`, helyes összpont, `deleteAt` 12 hónap múlva, a lapon `lastAttemptAt`; „Try again” → 2. próbálkozás ugyanazzal a becenévvel; a 31. mentés egy percen belül `rate-limit`; rules: a tulajdonos olvassa a kiadást és a kitöltést, más tanár és a diák nem, a diák nem írhat pontot, kód lekérhető, kódlista nem; lezárás után mentés és indítás `closed`, a megnyitás blokkok nélkül jön; újranyitás és címkeváltás; sortörlés (2 próbálkozás), a becenév felszabadul, a `finished` visszaáll; 200 kitöltés után `edition-full`; a tanár kipróbálhatja a saját linkjét.
+- Első futáskor a rules `get()`-je `$(database)`-t használt, a fájlban a változó `db` – a tulajdonos nem olvasta a kitöltést. Javítva, utána mind a 60 zöld.
+- Böngészőben (asztali és 375 px): tanárként lap készítése, link címkével, QR nagyban és Esc-re zárva; diákként a főoldali kódmezőbe kisbetűvel, szóközzel beírt kód → `/w/<kód>`; becenév; két blokk ellenőrzése, majd újratöltés: a két blokk kitöltve és lezárva jön vissza, a harmadik üres; a lap végén a mentés-üzenet és „Try again” → új, üres lap; az eredménynézet élőben mutatja a sort (első 2/21, legjobb 4, 2 próbálkozás, idő) és a legtöbbször elrontott elemeket; lezárás után a diák oldala a lezárt üzenetet és a saját pontját mutatja; újranyitás, sortörlés. Telefonméretben az eredménytáblázat a saját dobozában görög (egy abszolút pozíciós képernyőolvasó-címke miatt az egész oldal szélesebb volt – javítva: `.table-wrap { position: relative }`).
+- `npm run build:web` lefut (`dist/_redirects`, `dist/student.html`, `dist/engines/editions.js`); `sync:hub --check` tiszta. A `functions/.env.local` a futásra `WS_MOCK_MODEL=true`, utána vissza `false`; az emulátort leállítottam. A futás előtt a QotD emulátora foglalta a portokat; András engedélyt adott a leállítására, de addigra már leállt.
+- **Nem próbáltam:** valódi telefonon és valódi csoporttal (ez a STOP-kapu); a CSV-t csak a tesztekben (a fájl tartalma), letöltve és Excelben megnyitva nem; a „Copy link” vágólapját nem néztem; a Firestore TTL a `deleteAt`-en csak élesben kapcsolható be (F8); valódi modellel a vault-másolathoz szükséges témamagot.
+
+**Saját döntések (egy sorban visszafordíthatók; jóváhagyásra)**
+
+- Egy sor egy eszköz; a táblázat blokkonkénti pontja és ideje az első kitöltésé, a „Best” oszlop a legjobb összpont (a próbálkozások számával).
+- A legtöbbször elrontott elemek az első kitöltésekből számolódnak (a gyakorló újrapróbálkozás ne torzítsa), legfeljebb 10; az üres válasz rossznak számít.
+- Új próbálkozás csak kész kitöltés után indul; addig az újratöltés a meglévőt folytatja. A 200-as korlátba a próbálkozások is beleszámítanak.
+- Lezárt kiadásra a már elkezdett kitöltés sem ment (8.2: „a function ellenőrzi, hogy a kiadás nyitott”); a diák üzenetet kap.
+- A becenév legfeljebb 20 karakter; a „(2)” jelölés a 20 karakterbe fér bele.
+- A kiadás a lap címét és kinézetét élőben veszi (a kinézet kiadás után is átállítható, SPEC 7); a blokklistát a kiadáskor rögzíti.
+- A diák a lezárt kiadásnál a saját utolsó pontját látja.
+- A `wsCreateEdition` a vault-másolathoz szükség esetén témamagot generál (ingyen, egyszer; 5.4), ezért a Gemini-kulcsot is megkapja.
+- A tanár a saját linkjét is kipróbálhatja (a kitöltése megjelenik az eredmények között, törölhető).
+
+**Hub-teendők az F8-ra (a hubban, innen nem telepíthető):** a rules új blokkjai (`wsEditions` + `attempts` + `analysis`, `wsCodes`); Firestore TTL a `wsEditions/*/attempts` `deleteAt` mezőjén; `user-data.js` (`wsEditions` alkollekciókkal, `also: wsCodes/<code>`).
+
+**STOP:** András próbája egy valódi csoporttal (SPEC 13, F5-kapu). Ehhez vagy élesítés kell (functions-deploy és a hub rules-blokkja, András jóváhagyásával), vagy a dev-gépen futó emulátor a helyi hálózaton (a `firebase.js` a LAN-címeket már az emulátorra köti, a dev-szerver minden címen figyel, de a `firebase.json` az emulátorokat `127.0.0.1`-re köti – ehhez `0.0.0.0` kellene; nem próbáltam). Melyik legyen, András döntése.

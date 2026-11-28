@@ -36,6 +36,14 @@ export function render(block, ctx) {
   return {
     node: h('div.text-block', {}, h('div.running-text', {}, paragraphs), keys),
     answers: () => ({ ...chosen }),
+    restore(saved) {
+      for (const item of block.items) {
+        const o = saved[item.id];
+        if (!item.options.includes(o)) continue;
+        chosen[item.id] = o;
+        for (const c of pairs[item.id]) c.setAttribute('aria-pressed', String(c.textContent === o));
+      }
+    },
     progress: () => ({ done: Object.keys(chosen).length, total: block.items.length }),
     lock(result) {
       const wrong = [];

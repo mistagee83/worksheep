@@ -68,6 +68,10 @@ export function render(block, ctx) {
   return {
     node: h('div.text-block', {}, h('div.bank', { role: 'group', 'aria-label': 'Word bank' }, bank), h('div.running-text', {}, paragraphs), keys),
     answers: () => ({ ...filled }),
+    restore(saved) {
+      for (const item of block.items) if (typeof saved[item.id] === 'string' && block.bank.includes(saved[item.id])) filled[item.id] = saved[item.id];
+      refresh();
+    },
     progress: () => ({ done: Object.keys(filled).length, total: block.items.length }),
     lock(result) {
       setActive(null);

@@ -56,7 +56,7 @@ Ha a spec és ez a fájl ellentmond, a spec nyer, és ezt a fájlt kell javítan
 
 ## Parancsok (az F0-ban készülnek)
 
-- Dev-szerver: `npm run serve` (tanári oldal: `/teacher.html`)
+- Dev-szerver: `npm run serve` (tanári oldal: `/teacher.html`; diákoldal: `/w/<kód>`, a főoldalon kódmező)
 - Emulátor feltöltése kézi próbához (futó emulátorral): `npm run dev:seed` – árlista, témakatalógus, 100 kredit a teszttanárnak (a belépőoldal „Emulator: sign in as the test teacher” gombja)
 - Emulátorok: `npm run emulators` (auth, firestore, functions, storage; Firebase CLI kell). Modell az emulátorban: alapból mock; valódi hívás `WS_MOCK_MODEL=false` a `functions/.env.local`-ban.
 - Tesztek: `npm test`
@@ -76,7 +76,7 @@ Ha a spec és ez a fájl ellentmond, a spec nyer, és ezt a fájlt kell javítan
 - [x] F2 Generálás – `functions/` (`wsCreateWorksheet`, `llm.js`, kredit), `engines/generate.js`, promptok v2, `npm run generate:review` (lezárva 2026-11-28)
 - [x] F3 Készlet – `engines/topics.js`, `engines/pool.js`, `topics/catalog.json` (79 téma), `functions/topics.js` (`wsMatchTopic`, `wsSyncTopics`), témamag, készlet a `wsCreateWorksheet`-ben, `npm run pool:review` (lezárva 2026-11-28)
 - [x] F4 Konfigurátor – `public/teacher.html`, `js/teacher.js`, `js/ui.js`, `css/app.css`, `engines/worksheet.js`, `functions/worksheets.js` (`wsSwapBlock`, `wsReport`, `wsUpdateWorksheet`, `wsDeleteWorksheet`), `npm run dev:seed`; kombinálható gamifikáció, vault-kapcsoló, témamag v2 és `points` az elemeken (SPEC 7.2) (lezárva 2026-11-28)
-- [ ] F5 Megosztás és eredmények
+- [ ] F5 Megosztás és eredmények – kész, jóváhagyásra vár (STOP-kapu: próba egy valódi csoporttal): `engines/editions.js`, `functions/editions.js` (`wsCreateEdition`, `wsUpdateEdition`, `wsDeleteAttempt`, `wsOpenEdition`, `wsStartAttempt`, `wsSaveBlock`), `public/student.html`, `js/student.js`, `_redirects`, megosztás és eredménynézet a `teacher.js`-ben, folytatás újratöltés után (`renderSheet` `saved`), 14/7: első és legjobb próbálkozás
 - [ ] F6 Hibaelemzés és follow-up
 - [ ] F7 Gamifikáció és kinézetek
 - [ ] F8 Publikálás

@@ -1,7 +1,9 @@
 // The one sheet renderer (SPEC 7): draws a worksheet's blocks from their JSON with the chosen skin and
 // checks them in the browser with the shared score() (engines/blocks). No AI and no network here.
-// Usage: renderSheet(el, { title, level, kind, blocks }, { skin, seed, onBlockChecked })
-//   onBlockChecked(index, { answers, result }) – the student page (F5) saves the block with wsSaveBlock.
+// Usage: renderSheet(el, { title, level, kind, blocks }, { skin, seed, saved, onBlockChecked, onDone })
+//   onBlockChecked(index, { answers, result }) – the student page saves the block with wsSaveBlock (SPEC 8.2).
+//   saved: { [index]: answers } – blocks checked before a reload: shown filled in and checked, without a callback.
+//   onDone({ points, max }) – every block is checked.
 import { scoreBlock } from '/engines/blocks/index.js';
 import { h, icon } from './dom.js';
 import * as mcq from './types/mcq.js';
@@ -16,7 +18,7 @@ const RENDERERS = { mcq, 'word-form': typed, 'open-gap': typed, match, 'text-gap
 const pts = (n) => `${n} ${n === 1 ? 'point' : 'points'}`;
 
 /** One block: header, instruction, example, items, the Check button and the result. */
-function renderBlock(block, n, { seed, onChecked }) {
+function renderBlock(block, n, { seed, saved, onChecked }) {
   const type = RENDERERS[block.type];
   if (!type) throw new Error(`no renderer for "${block.type}"`);
   let warned = false;
@@ -35,6 +37,16 @@ function renderBlock(block, n, { seed, onChecked }) {
     ui.node,
     h('div.block-foot', {}, button, status));
 
+  const finish = (answers, restored) => {
+    const result = scoreBlock(block, answers);
+    ui.lock(result);
+    button.remove();
+    section.classList.add('is-checked');
+    const full = result.points === result.max;
+    status.replaceChildren(full ? icon('check') : '', `${full ? ' ' : ''}${result.points} / ${result.max} ${result.max === 1 ? 'point' : 'points'}`);
+    status.classList.add(result.points === result.max ? 'is-ok' : 'is-partial');
+    onChecked({ answers, result }, restored);
+  };
   button.addEventListener('click', () => {
     const { done, total } = ui.progress();
     if (done < total && !warned) {
@@ -44,30 +56,29 @@ function renderBlock(block, n, { seed, onChecked }) {
       warned = true;
       return;
     }
-    const answers = ui.answers();
-    const result = scoreBlock(block, answers);
-    ui.lock(result);
-    button.remove();
-    section.classList.add('is-checked');
-    const full = result.points === result.max;
-    status.replaceChildren(full ? icon('check') : '', `${full ? ' ' : ''}${result.points} / ${result.max} ${result.max === 1 ? 'point' : 'points'}`);
-    status.classList.add(result.points === result.max ? 'is-ok' : 'is-partial');
-    onChecked({ answers, result });
+    finish(ui.answers(), false);
   });
+  if (saved) {
+    ui.restore(saved);
+    finish(ui.answers(), true);
+  }
   return section;
 }
 
 /** The whole sheet. Returns { checked(): how many blocks are done, total() }. */
-export function renderSheet(el, sheet, { skin = 'hub', seed = 'preview', onBlockChecked = () => {}, mascot = '/img/brand/mascot-happy.svg' } = {}) {
+export function renderSheet(el, sheet, {
+  skin = 'hub', seed = 'preview', saved = {}, onBlockChecked = () => {}, onDone = () => {}, mascot = '/img/brand/mascot-happy.svg',
+} = {}) {
   const results = new Array(sheet.blocks.length).fill(null);
   const summary = h('section.summary', { hidden: true, 'aria-live': 'polite' });
   const maxTotal = sheet.blocks.reduce((s, b) => s + b.items.length, 0);
 
   const blocks = sheet.blocks.map((block, i) => renderBlock(block, i + 1, {
     seed: `${seed}:${i}`,
-    onChecked: (out) => {
+    saved: saved[i] ?? null,
+    onChecked: (out, restored) => {
       results[i] = out.result;
-      onBlockChecked(i, out);
+      if (!restored) onBlockChecked(i, out);
       if (results.every(Boolean)) {
         const total = results.reduce((s, r) => s + r.points, 0);
         summary.replaceChildren(
@@ -75,7 +86,8 @@ export function renderSheet(el, sheet, { skin = 'hub', seed = 'preview', onBlock
           h('div', {}, h('p.summary-label', {}, 'Your score'), h('p.summary-score', {}, `${total} / ${maxTotal}`),
             h('p.summary-note', {}, total === maxTotal ? 'Every answer is correct.' : `You got ${pts(total)} out of ${maxTotal}.`)));
         summary.hidden = false;
-        summary.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (!restored) summary.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        onDone({ points: total, max: maxTotal });
       }
     },
   }));

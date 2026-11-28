@@ -1,0 +1,269 @@
+// Sharing and results (SPEC 8): editions with a short code, the student's attempts (nickname, anonymous Auth,
+// one block saved at a time), and the teacher's tools on an edition (label, close and reopen, delete a row).
+// The score the teacher sees is always worked out here from the stored key (SPEC 8.2), never taken from the
+// browser. No AI runs while a student works (SPEC 2.2); the only model call is the topic seed for the vault
+// copy when a teacher shares a sheet whose topic has no seed at that level yet (free, once, SPEC 5.4).
+import { defineSecret } from 'firebase-functions/params';
+import { callable, fail, fs, teacher, limit, FieldValue } from './common.js';
+import { ModelUnavailableError, MODEL } from './llm.js';
+import { ensureSeed } from './topics.js';
+import { scoreBlock } from './engines/blocks/index.js';
+import { checkSeed } from './engines/topics.js';
+import {
+  isCode, normaliseCode, randomCode, checkLabel, normaliseNick, uniqueNick, cleanAnswers, deleteAtFrom, vaultOf,
+  ATTEMPTS_PER_EDITION, SAVES_PER_MINUTE,
+} from './engines/editions.js';
+
+const GEMINI_KEY = defineSecret('WS_GEMINI_API_KEY');
+const AI = { secrets: [GEMINI_KEY], timeoutSeconds: 120, memory: '512MiB' };
+
+const idOk = (id) => typeof id === 'string' && /^[A-Za-z0-9]{10,40}$/.test(id);
+const uidOk = (id) => typeof id === 'string' && /^[A-Za-z0-9]{10,128}$/.test(id);
+const editionRef = (id) => fs().doc(`wsEditions/${id}`);
+const attemptsOf = (id) => fs().collection(`wsEditions/${id}/attempts`);
+
+/** Anyone signed in: a student (anonymous) or a teacher trying their own link. */
+function someone(req) {
+  if (!req.auth) fail('unauthenticated', 'sign-in');
+  return { uid: req.auth.uid };
+}
+
+/** The caller's edition: { ref, data }. Refuses with 'no-edition' (also for another teacher's one). */
+async function ownEdition(id, uid) {
+  if (!idOk(id)) fail('invalid-argument', 'bad-request');
+  const snap = await editionRef(id).get();
+  if (!snap.exists || snap.get('owner') !== uid) fail('not-found', 'no-edition');
+  return { ref: snap.ref, data: snap.data() };
+}
+
+// A stored block version never changes (SPEC 1), so an instance keeps the ones it has read.
+const versions = new Map();
+async function blocksOf(edition) {
+  return Promise.all((edition.blocks ?? []).map(async (b) => {
+    if (b.block) return b.block; // a follow-up sheet keeps its own blocks (SPEC 8.5)
+    const k = `${b.key}/${b.version}`;
+    if (!versions.has(k)) {
+      const snap = await fs().doc(`wsBlockKeys/${b.key}/versions/${b.version}`).get();
+      if (!snap.exists) throw new Error(`missing version ${k}`);
+      versions.set(k, snap.get('block'));
+    }
+    return versions.get(k);
+  }));
+}
+
+/** The vault copy for an edition (SPEC 7.2): the topic seed's points or word cards at the sheet's level. */
+async function vaultCopy(sheet) {
+  if (sheet.vault !== true || !sheet.topicId) return null;
+  const snap = await fs().doc(`wsTopics/${sheet.topicId}`).get();
+  if (!snap.exists) return null;
+  const topic = { id: snap.id, ref: snap.ref, ...snap.data() };
+  let seed = topic.seeds?.[sheet.level];
+  if (!seed || !checkSeed(topic.kind, seed).ok) seed = await ensureSeed(topic, sheet.level);
+  return vaultOf(topic.kind, seed);
+}
+
+// ---- the teacher: share, label, close, delete a row (SPEC 8.1, 8.3) -----------------------------------------
+
+/**
+ * { worksheetId, label? } → { editionId, code }. Free (SPEC 9). The edition keeps the sheet's block list
+ * (a shared sheet's blocks never change, SPEC 3.2) and, with the vault on, a copy of the vault (SPEC 7.2).
+ */
+export const wsCreateEdition = callable(async (req) => {
+  const me = teacher(req);
+  const d = req.data ?? {};
+  if (!idOk(d.worksheetId)) fail('invalid-argument', 'bad-request');
+  const label = checkLabel(d.label);
+  if (!label.ok) fail('invalid-argument', 'bad-label');
+  const sheetRef = fs().doc(`wsWorksheets/${d.worksheetId}`);
+  const sheet = (await sheetRef.get()).data();
+  if (!sheet || sheet.owner !== me.uid) fail('not-found', 'no-worksheet');
+  if (!(sheet.blocks ?? []).length) fail('failed-precondition', 'no-worksheet');
+
+  let vault = null;
+  try {
+    vault = await vaultCopy(sheet);
+  } catch (e) {
+    if (e instanceof ModelUnavailableError) { console.error('model unavailable', MODEL, e.message); fail('unavailable', 'model-unavailable'); }
+    console.error('vault copy failed', d.worksheetId, e?.message);
+    fail('internal', 'vault-failed');
+  }
+  const blocks = await blocksOf(sheet);
+  const max = blocks.reduce((s, b) => s + b.items.length, 0);
+
+  const ref = fs().collection('wsEditions').doc();
+  const now = FieldValue.serverTimestamp();
+  // A free code: a few tries in a transaction (31^6 codes, so a clash is rare).
+  for (let i = 0; i < 8; i += 1) {
+    const code = randomCode();
+    const codeRef = fs().doc(`wsCodes/${code}`);
+    const ok = await fs().runTransaction(async (tx) => {
+      if ((await tx.get(codeRef)).exists) return false;
+      tx.set(codeRef, { editionId: ref.id, status: 'open', createdAt: now });
+      tx.set(ref, {
+        worksheetId: d.worksheetId, owner: me.uid, label: label.value, code, status: 'open',
+        blocks: sheet.blocks.map((b) => (b.block ? { block: b.block } : { key: b.key, version: b.version })),
+        max, vault, attempts: 0, finished: 0, nicks: {}, createdAt: now, updatedAt: now,
+      });
+      tx.update(sheetRef, { editions: FieldValue.increment(1), updatedAt: now });
+      return true;
+    });
+    if (ok) return { editionId: ref.id, code };
+  }
+  fail('internal', 'no-code');
+}, AI);
+
+/** { editionId, label?, status? } → { ok }. Closing stops new attempts and saves; it can be reopened. */
+export const wsUpdateEdition = callable(async (req) => {
+  const me = teacher(req);
+  const d = req.data ?? {};
+  const { ref, data } = await ownEdition(d.editionId, me.uid);
+  const patch = {};
+  if (d.label !== undefined) {
+    const l = checkLabel(d.label);
+    if (!l.ok) fail('invalid-argument', 'bad-label');
+    patch.label = l.value;
+  }
+  if (d.status !== undefined) {
+    if (!['open', 'closed'].includes(d.status)) fail('invalid-argument', 'bad-request');
+    patch.status = d.status;
+    patch[d.status === 'closed' ? 'closedAt' : 'reopenedAt'] = FieldValue.serverTimestamp();
+  }
+  if (!Object.keys(patch).length) fail('invalid-argument', 'bad-request');
+  const batch = fs().batch();
+  batch.update(ref, { ...patch, updatedAt: FieldValue.serverTimestamp() });
+  if (patch.status) batch.update(fs().doc(`wsCodes/${data.code}`), { status: patch.status });
+  await batch.commit();
+  return { ok: true };
+});
+
+/** { editionId, deviceUid } → { deleted }. Deletes one row of the results: every attempt of that device. */
+export const wsDeleteAttempt = callable(async (req) => {
+  const me = teacher(req);
+  const d = req.data ?? {};
+  const { ref } = await ownEdition(d.editionId, me.uid);
+  if (!uidOk(d.deviceUid)) fail('invalid-argument', 'bad-request');
+  const snap = await attemptsOf(ref.id).where('deviceUid', '==', d.deviceUid).get();
+  const finished = snap.docs.filter((x) => x.get('finishedAt')).length;
+  const batch = fs().batch();
+  for (const x of snap.docs) batch.delete(x.ref);
+  batch.update(ref, { [`nicks.${d.deviceUid}`]: FieldValue.delete(), finished: FieldValue.increment(-finished), updatedAt: FieldValue.serverTimestamp() });
+  await batch.commit();
+  return { deleted: snap.size };
+});
+
+// ---- the student: open, start, save (SPEC 8.2) --------------------------------------------------------------
+
+/** The attempt as the student page needs it (answers and scores of the saved blocks). */
+const attemptView = (snap) => {
+  if (!snap) return null;
+  const a = snap.data();
+  return {
+    id: snap.id, try: a.try, nickname: a.nickname, total: a.total ?? 0, max: a.max,
+    blocks: Object.fromEntries(Object.entries(a.blocks ?? {}).map(([i, b]) => [i, { answers: b.answers, score: b.score, max: b.max }])),
+    finished: Boolean(a.finishedAt),
+  };
+};
+async function latestAttempt(editionId, uid, tx = null) {
+  const q = attemptsOf(editionId).where('deviceUid', '==', uid);
+  const snap = tx ? await tx.get(q) : await q.get();
+  const docs = snap.docs.sort((x, y) => (y.get('try') ?? 1) - (x.get('try') ?? 1));
+  return { latest: docs[0] ?? null, count: docs.length };
+}
+
+/**
+ * { code } → { editionId, status, title, level, kind, skin, vault, blocks, attempt, tries } (closed: no blocks).
+ * The blocks come with their key: the browser checks them at once (SPEC 8.2, 14/9).
+ */
+export const wsOpenEdition = callable(async (req) => {
+  const me = someone(req);
+  const code = normaliseCode(req.data?.code);
+  if (!isCode(code)) fail('invalid-argument', 'bad-code');
+  const c = (await fs().doc(`wsCodes/${code}`).get()).data();
+  if (!c) fail('not-found', 'no-edition');
+  const eSnap = await editionRef(c.editionId).get();
+  if (!eSnap.exists) fail('not-found', 'no-edition');
+  const e = eSnap.data();
+  const sheet = (await fs().doc(`wsWorksheets/${e.worksheetId}`).get()).data();
+  if (!sheet) fail('not-found', 'no-edition');
+  const { latest, count } = await latestAttempt(eSnap.id, me.uid);
+  const head = { editionId: eSnap.id, code, status: e.status, title: sheet.title, level: sheet.level, kind: sheet.kind, skin: sheet.skin ?? 'hub', max: e.max };
+  if (e.status !== 'open') return { ...head, attempt: attemptView(latest), tries: count };
+  return { ...head, vault: e.vault ?? null, blocks: await blocksOf(e), attempt: attemptView(latest), tries: count };
+});
+
+/**
+ * { editionId, nickname? } → { attempt, tries }. The first attempt of a device needs a nickname (another
+ * device's same name gets "(2)", 14/7); a later one keeps it. While the latest attempt is unfinished it is
+ * returned as it is (a reload continues it, SPEC 8.2). At most 200 attempts per edition.
+ */
+export const wsStartAttempt = callable(async (req) => {
+  const me = someone(req);
+  const d = req.data ?? {};
+  if (!idOk(d.editionId)) fail('invalid-argument', 'bad-request');
+  const ref = editionRef(d.editionId);
+  return fs().runTransaction(async (tx) => {
+    const e = await tx.get(ref);
+    if (!e.exists) fail('not-found', 'no-edition');
+    if (e.get('status') !== 'open') fail('failed-precondition', 'closed');
+    const { latest, count } = await latestAttempt(ref.id, me.uid, tx);
+    if (latest && !latest.get('finishedAt')) return { attempt: attemptView(latest), tries: count };
+    if ((e.get('attempts') ?? 0) >= ATTEMPTS_PER_EDITION) fail('resource-exhausted', 'edition-full');
+    const nicks = e.get('nicks') ?? {};
+    let nickname = nicks[me.uid];
+    if (!nickname) {
+      const wanted = normaliseNick(d.nickname);
+      if (!wanted) fail('invalid-argument', 'bad-nickname');
+      nickname = uniqueNick(wanted, Object.entries(nicks).filter(([uid]) => uid !== me.uid).map(([, n]) => n));
+    }
+    const tr = (latest?.get('try') ?? 0) + 1;
+    const aRef = attemptsOf(ref.id).doc(`${me.uid}_${tr}`);
+    const now = new Date();
+    const data = { nickname, deviceUid: me.uid, try: tr, blocks: {}, total: 0, max: e.get('max'), startedAt: now, deleteAt: deleteAtFrom(now) };
+    tx.set(aRef, data);
+    tx.update(ref, { attempts: FieldValue.increment(1), [`nicks.${me.uid}`]: nickname, lastAttemptAt: now });
+    tx.update(fs().doc(`wsWorksheets/${e.get('worksheetId')}`), { lastAttemptAt: now });
+    return { attempt: { id: aRef.id, try: tr, nickname, total: 0, max: data.max, blocks: {}, finished: false }, tries: count + 1 };
+  });
+});
+
+/**
+ * { editionId, attemptId, index, answers } → { score, max, total, finished }. The function scores the block
+ * from the stored key; the browser's own score is never sent. A saved block stays as it was (a second save
+ * returns the stored score). 30 saves a minute per device; the edition must be open.
+ */
+export const wsSaveBlock = callable(async (req) => {
+  const me = someone(req);
+  const d = req.data ?? {};
+  if (!idOk(d.editionId) || typeof d.attemptId !== 'string' || !d.attemptId.startsWith(`${me.uid}_`)) fail('invalid-argument', 'bad-request');
+  await limit(`save_${me.uid}`, SAVES_PER_MINUTE, 60e3);
+  const ref = editionRef(d.editionId);
+  const e = (await ref.get()).data();
+  if (!e) fail('not-found', 'no-edition');
+  if (e.status !== 'open') fail('failed-precondition', 'closed');
+  const index = d.index;
+  if (!Number.isInteger(index) || index < 0 || index >= (e.blocks ?? []).length) fail('invalid-argument', 'bad-request');
+  const blocks = await blocksOf(e);
+  const block = blocks[index];
+  const answers = cleanAnswers(block, d.answers);
+  const result = scoreBlock(block, answers);
+  const wrong = result.items.filter((x) => !x.correct).map((x) => x.id);
+
+  const aRef = attemptsOf(ref.id).doc(d.attemptId);
+  return fs().runTransaction(async (tx) => {
+    const [eNow, a] = [await tx.get(ref), await tx.get(aRef)];
+    if (eNow.get('status') !== 'open') fail('failed-precondition', 'closed');
+    if (!a.exists || a.get('deviceUid') !== me.uid) fail('not-found', 'no-attempt');
+    const saved = a.get('blocks') ?? {};
+    if (saved[index]) return { score: saved[index].score, max: saved[index].max, total: a.get('total') ?? 0, finished: Boolean(a.get('finishedAt')) };
+    const total = Object.values(saved).reduce((s, b) => s + (b.score ?? 0), 0) + result.points;
+    const finished = Object.keys(saved).length + 1 === blocks.length;
+    const now = new Date();
+    tx.update(aRef, {
+      [`blocks.${index}`]: { score: result.points, max: result.max, answers, wrong, savedAt: now },
+      total, ...(finished ? { finishedAt: now } : {}),
+    });
+    tx.update(ref, { lastAttemptAt: now, ...(finished ? { finished: FieldValue.increment(1) } : {}) });
+    tx.update(fs().doc(`wsWorksheets/${eNow.get('worksheetId')}`), { lastAttemptAt: now });
+    return { score: result.points, max: result.max, total, finished };
+  });
+});
