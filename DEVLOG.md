@@ -101,3 +101,7 @@
 - `npm test`: 31 teszt zöld (új: hibás rész keresése, többszavas pontozás – „would → had” rossz, „would have → had” jó, 3 szónál hosszabb kijelölés nem jó –, írásjel megtartása, a kijelölés koppintási szabályai). A régi `{ index, text }` válaszalak már nem ad pontot.
 - Böngészőben telefonméretben: a 4-es mondatban „would” + „have” kijelölve → „would have →” címke, „had” jó; a 7-es mondatban „be cancelled → been cancelled” is jó; az elrontott két mondattal 5/7, ahogy várható. Konzolhiba nincs.
 - Nem próbáltam valódi telefonon.
+
+## 2026-11-28 – F1 lezárva
+
+András telefonon kipróbálta a mintalapokat (a többszavas hibakereséssel együtt), az F1 lezárva. Következik az F2 (generálás), jóváhagyásra vár.
