@@ -28,6 +28,8 @@ import {
   LABEL_MAX, HOMEWORK_DAYS, ROOM_HOURS, isOpen, editionPath, students, missedItems, resultsCsv, durationOf, fmtDuration,
 } from '/engines/editions.js';
 import { ANALYSIS_MIN, typesOf, checkFollowUp } from '/engines/analysis.js';
+import { vaultOf } from '/engines/editions.js';
+import { toWebp, uploadReward, IMAGE_ERRORS } from './reward-image.js';
 
 const $app = document.getElementById('app');
 const fb = firebase();
@@ -58,6 +60,7 @@ const newCfg = () => ({
 });
 const S = {
   view: 'sheets', busy: '', error: '', flash: '', fieldErrors: [],
+  rewardImg: {}, // the chosen reward picture per look form ("cfg", "look"): { blob, url } | { busy } | { error }
   credits: null, prices: {}, avatar: null,
   approved: [], ownTopics: [], sheets: [], sheetsLoaded: false,
   cfg: newCfg(),
@@ -150,7 +153,7 @@ function go(hash) {
   if (location.hash === hash) applyRoute(parseRoute(hash)); else location.hash = hash;
 }
 function applyRoute(r) {
-  S.error = ''; S.flash = ''; S.fieldErrors = [];
+  S.error = S.nextError ?? ''; S.nextError = null; S.flash = ''; S.fieldErrors = [];
   S.qr = null;
   if (r.view === 'sheet') { closeEdition(); openSheet(r.sid); } else if (r.view === 'results') { closeSheet(); openEdition(r.eid); } else { closeSheet(); closeEdition(); S.view = r.view; }
   setHash(); render();
@@ -420,21 +423,44 @@ function lookFields(look, p, kind) {
       <div class="field field--narrow"><label for="${p}-goal">Goal: correct answers in a row</label>
         <input id="${p}-goal" type="number" inputmode="numeric" min="${STREAK_GOAL.min}" max="${STREAK_GOAL.max}" data-k="${p}-goal" value="${esc(val(`${p}-goal`, g.streakGoal ?? STREAK_GOAL.default))}"></div>
       <p class="label">Reward</p>
-      ${seg(`${p}-reward`, [['text', 'A message'], ['link', 'A link']], r.kind)}
-      <div class="field"><label for="${p}-rtext">${r.kind === 'link' ? 'Text next to the link (optional)' : 'Message the student sees'}</label>
-        <input id="${p}-rtext" type="text" maxlength="${REWARD_TEXT_MAX}" data-k="${p}-rtext" value="${esc(val(`${p}-rtext`, r.text ?? ''))}" placeholder="${r.kind === 'link' ? 'A song for you' : 'Well done. No homework on Friday.'}"></div>
+      ${seg(`${p}-reward`, [['text', 'A message'], ['link', 'A link'], ['image', 'An image']], r.kind)}
+      ${r.kind === 'image' ? imageField(p, r) : ''}
+      <div class="field"><label for="${p}-rtext">${r.kind === 'link' ? 'Text next to the link (optional)' : r.kind === 'image' ? 'Text under the image (optional)' : 'Message the student sees'}</label>
+        <input id="${p}-rtext" type="text" maxlength="${REWARD_TEXT_MAX}" data-k="${p}-rtext" value="${esc(val(`${p}-rtext`, r.text ?? ''))}" placeholder="${r.kind === 'link' ? 'A song for you' : r.kind === 'image' ? 'Well done' : 'Well done. No homework on Friday.'}"></div>
       ${r.kind === 'link' ? `<div class="field"><label for="${p}-rurl">Link (https)</label>
         <input id="${p}-rurl" type="url" inputmode="url" maxlength="${REWARD_URL_MAX}" data-k="${p}-rurl" value="${esc(val(`${p}-rurl`, r.url ?? ''))}" placeholder="https://"></div>` : ''}
-      <p class="muted small">Image rewards are on the way.</p>
     </div>` : '';
   const vault = VAULT[kind] ?? VAULT.grammar;
   return `<p class="label">Look</p>${seg(`${p}-skin`, SKINS.map((s) => [s.id, s.label]), look.skin)}
-    <p class="muted small">More looks are on the way.</p>
     <fieldset class="opts"><legend class="label">Game</legend><p class="muted small">Choose any of them, or none for a plain sheet with a score.</p>
       <ul class="plain stack-sm">${GAME_OPTIONS.map((o) => box(o.id, o.label, o.note, g[o.id])).join('')}</ul>${streak}</fieldset>
     <fieldset class="opts"><legend class="label">Help</legend>
       <ul class="plain stack-sm">${box('vault', vault.label, vault.note, look.vault)}</ul></fieldset>`;
 }
+/** The image reward (SPEC 7.1): the chosen picture (made WebP here) or the one already on the sheet. */
+function imageField(p, r) {
+  const pick = S.rewardImg[p];
+  const src = pick?.url ?? r.image ?? null;
+  return `<div class="field reward-file"><label for="${p}-rfile">Picture (JPG, PNG or WebP; it is made at most 2 MB)</label>
+      <input id="${p}-rfile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-rewardfile="${p}" ${off()}>
+      ${pick?.error ? `<p class="msg msg--error" role="alert">${esc(pick.error)}</p>` : ''}
+      ${pick?.busy ? '<p class="muted small" role="status">Preparing the picture…</p>' : ''}
+      ${src ? `<p class="reward-thumb"><img src="${esc(src)}" alt="The reward picture"><span class="muted small">${pick?.blob ? `New picture, ${Math.max(1, Math.round(pick.blob.size / 1024))} KB. It is saved with the worksheet.` : 'The picture on this worksheet.'}</span></p>` : ''}
+    </div>`;
+}
+/** Uploads a chosen reward picture for a sheet, then saves the look so the function stores its link. */
+async function saveRewardImage(p, worksheetId, look) {
+  const pick = S.rewardImg[p];
+  if (look.game?.reward?.kind !== 'image' || !pick?.blob) return false;
+  await uploadReward(fb.storage, user.uid, worksheetId, pick.blob);
+  await fb.call('wsUpdateWorksheet', { worksheetId, look });
+  if (pick.url) URL.revokeObjectURL(pick.url);
+  delete S.rewardImg[p];
+  return true;
+}
+/** An image reward needs a picture: a new one or the one already on the sheet. */
+const imageMissing = (p, look, w) => look.game?.reward?.kind === 'image' && !S.rewardImg[p]?.blob && !w?.game?.reward?.image;
+
 /** The look as the functions take it, from the state and the drafts. */
 function lookFrom(look, p) {
   const g = look.game;
@@ -453,6 +479,7 @@ const LOOK_ERRORS = {
   'game.reward.text': 'Write the message for the student (at most 200 characters).',
   'game.reward.url': 'The link must start with https://.',
 };
+const NO_IMAGE = 'Choose a picture for the reward.';
 const lookErrors = (errors) => [...new Set(errors.map((e) => LOOK_ERRORS[e.split(':')[0]] ?? 'Check the look settings.'))];
 
 function newView() {
@@ -532,10 +559,12 @@ function mountSheet() {
   if (!host || !w) return;
   const blocks = (w.blocks ?? []).map(blockOf);
   if (blocks.some((b) => !b)) return;
-  const sig = `${w.id}|${w.skin}|${w.title}|${(w.blocks ?? []).map((b, i) => b.version ?? `own${i}`).join(',')}`;
+  // The preview plays like the student's sheet: the game and the vault (from the topic seed, as an edition copies it).
+  const vault = w.vault === true ? vaultOf(w.kind, topicById(w.topicId)?.seeds?.[w.level]) : null;
+  const sig = `${w.id}|${w.skin}|${w.title}|${(w.blocks ?? []).map((b, i) => b.version ?? `own${i}`).join(',')}|${JSON.stringify(w.game ?? {})}|${Boolean(vault)}`;
   if (!sheetView || sheetView.sig !== sig) {
     const node = document.createElement('div');
-    renderSheet(node, { title: w.title, level: w.level, kind: w.kind, blocks }, { skin: w.skin, seed: `preview:${w.id}` });
+    renderSheet(node, { title: w.title, level: w.level, kind: w.kind, blocks }, { skin: w.skin, seed: `preview:${w.id}`, game: w.game, vault });
     node.querySelectorAll('section.block').forEach((sec, i) => {
       const tools = document.createElement('div');
       tools.className = 'block-tools';
@@ -841,7 +870,12 @@ async function checkOwnTopic() {
 async function make(look) {
   const c = S.cfg;
   const r = await fb.call('wsCreateWorksheet', { level: c.level, kind: c.kind, topicId: c.topic, blocks: c.blocks, look: look.value }, { timeout: GEN_TIMEOUT });
-  S.cfg = newCfg(); clear('cfg-'); clear('topic');
+  // The image reward goes up once the sheet exists (its path has the worksheet id, SPEC 7.1).
+  let imageFailed = false;
+  try { await saveRewardImage('cfg', r.worksheetId, look.value); } catch (e) { imageFailed = true; console.warn('reward image', e.code, e.reason ?? e.message); }
+  S.cfg = newCfg(); clear('cfg-'); clear('topic'); delete S.rewardImg.cfg;
+  // Shown on the preview (the route change clears S.error).
+  if (imageFailed) S.nextError = 'The worksheet is ready, but the reward picture did not upload. Choose Change and add it again.';
   go(sheetHash(r.worksheetId));
 }
 
@@ -891,6 +925,7 @@ $app.addEventListener('click', (e) => {
   if ('make' in d) {
     const look = checkLook(lookFrom(c.look, 'cfg'));
     if (!look.ok) { S.fieldErrors = lookErrors(look.errors); return render(); }
+    if (imageMissing('cfg', look.value)) { S.fieldErrors = [NO_IMAGE]; return render(); }
     return act('make', () => make(look));
   }
 
@@ -903,11 +938,15 @@ $app.addEventListener('click', (e) => {
     S.editLook = { skin: w.skin, vault: w.vault === true, game: { ...blank.game, ...w.game } };
     clear('look-'); return render();
   }
-  if ('cancellook' in d) { S.editLook = null; S.fieldErrors = []; return render(); }
+  if ('cancellook' in d) { S.editLook = null; S.fieldErrors = []; delete S.rewardImg.look; return render(); }
   if ('savelook' in d && w) {
     const look = checkLook(lookFrom(S.editLook, 'look'));
     if (!look.ok) { S.fieldErrors = lookErrors(look.errors); return render(); }
-    return act('look', async () => { await fb.call('wsUpdateWorksheet', { worksheetId: w.id, look: look.value }); S.editLook = null; clear('look-'); S.flash = 'Look saved.'; });
+    if (imageMissing('look', look.value, w)) { S.fieldErrors = [NO_IMAGE]; return render(); }
+    return act('look', async () => {
+      if (!(await saveRewardImage('look', w.id, look.value))) await fb.call('wsUpdateWorksheet', { worksheetId: w.id, look: look.value });
+      S.editLook = null; clear('look-'); S.flash = 'Look saved.';
+    });
   }
   if (d.swap && w) {
     const i = Number(d.swap);
@@ -998,6 +1037,19 @@ $app.addEventListener('click', (e) => {
 });
 
 $app.addEventListener('change', (e) => {
+  // The reward picture: made WebP here at once, uploaded when the worksheet is made or the look is saved.
+  const rf = e.target.dataset?.rewardfile;
+  if (rf && e.target.files?.[0] && !S.busy) {
+    const file = e.target.files[0];
+    const old = S.rewardImg[rf];
+    if (old?.url) URL.revokeObjectURL(old.url);
+    S.rewardImg[rf] = { busy: true };
+    render();
+    toWebp(file).then((blob) => { S.rewardImg[rf] = { blob, url: URL.createObjectURL(blob) }; })
+      .catch((err) => { S.rewardImg[rf] = { error: IMAGE_ERRORS[err.reason] ?? IMAGE_ERRORS['bad-image'] }; })
+      .finally(() => { S.fieldErrors = []; render(); });
+    return;
+  }
   // A game option or the vault (checkboxes): the streak shows its goal and reward fields when switched on.
   const fp = e.target.dataset?.fupat;
   if (fp !== undefined && S.fu && !S.busy) { S.fu.patterns[Number(fp)] = e.target.checked; render(); return; }

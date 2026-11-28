@@ -34,7 +34,7 @@ A Worksheep a Mr. Andrew's Hub feladatlap-appja: a tanár szintet, típust, tém
 | Follow-up feladatlap | Az elemzett hibákra szabott, egyedi tartalom, 1 kredit |
 | Gamifikáció | Választható, bármilyen kombinációban: streak jutalommal, szintlépés, trófeagyűjtés (vagy egyik sem) |
 | Vault | Választható: Grammar vagy Vocab vault – a téma magyarázatai egy megnyitható aloldalon, minden feladatelem mellett lightbulb a hozzá tartozó részhez (7.2) |
-| Kinézet | 5 kinézet: az alap a hub arculata, mellette 4 másik, a tanár a konfigurátorban választ (11.2) |
+| Kinézet | 6 kinézet: az alap a hub arculata, mellette 5 másik (eldőlt 2026-11-28, F7), a tanár a konfigurátorban választ (11.2) |
 | Stack | A hub stackje: vanilla JS, Firebase `mrashub`, Cloud Functions (codebase `worksheep`), Gemini `gemini-3.8-flash`, hub-kreditek |
 
 ### Fogalmak
@@ -63,7 +63,7 @@ A tanár hét lépésben jut el a megosztható linkig; a kredit a 6. lépésnél
 2. **Típus:** grammar vagy vocab.
 3. **Téma:** gépelésre szűkülő lista a szinthez és típushoz tartozó témákkal. Saját beírásnál a rendszer először meglévő témát ajánl („Did you mean: Present perfect simple?”) – lásd 5.3.
 4. **Feladattípusok:** a tanár blokkokat tesz a feladatlapra, és sorrendbe rakja őket. Keret: 3–6 blokk feladatlaponként.
-5. **Megjelenés:** kinézet (5 közül), a gamifikáció jelölőnégyzetekkel (streak, szintlépés, trófeák; bármelyik együtt), streaknél a cél hossza és a jutalom, valamint a vault be- vagy kikapcsolása (7.2).
+5. **Megjelenés:** kinézet (6 közül), a gamifikáció jelölőnégyzetekkel (streak, szintlépés, trófeák; bármelyik együtt), streaknél a cél hossza és a jutalom, valamint a vault be- vagy kikapcsolása (7.2).
 6. **Generálás:** `wsCreateWorksheet` callable – kreditlevonás, blokkonként készlet vagy generálás, mentés, majd előnézet. Az előnézetben a tanár egy-egy blokkot lecserélhet („Swap this block”, `wsSwapBlock`); laponként az első 2 csere ingyenes, utána cserénként 1 kredit (3.2, 9.).
 7. **Megosztás:** a tanár szobát nyit (órára, 24 óra) vagy házit ad (napokra), és megkapja a kódot, a linket és a QR-kódot (8.1).
 
@@ -217,7 +217,13 @@ A három lehetőség jelölőnégyzet: bármelyik bekapcsolható a többi mellé
 
 A visszajelzésekben a birka kabala szerepel (szintlépés, trófea, streak), a kinézethez igazodó színben.
 
-A streak-jutalom a tanár feladatlapjához tartozik. Képes jutalom: kliensoldali WebP-konverzió (a hub admin mintája), legfeljebb 2 MB, Storage `ws/rewards/{uid}/{worksheetId}.webp`; a storage-szabály a hub `storage.rules`-ában. A link új lapon nyílik (`rel="noopener"`), csak `https://`.
+Részletek (eldőlt 2026-11-28, F7):
+
+- **Streak:** a lap blokkonként ellenőriz, ezért a számláló az ellenőrzéskor, elemsorrendben lép; rossz vagy üres válasz nullázza, a blokkok között megy tovább (ellenőrzési sorrendben). A cél elérésekor felugrik a jutalom, utána a lap sávjából bármikor újranyitható. Újratöltés után a mentett blokkokból számolódik újra; új próbálkozás nulláról indul.
+- **Szintlépés:** minden helyes válasz 10 XP; 5 szint: Lamb, Woolly, Fluffy, Flock leader, Golden fleece, a lap legnagyobb XP-jének 0, 15, 35, 60 és 85%-ánál, így a hibátlan lap eléri az utolsót.
+- **Trófeák (8):** First correct answer; Flawless task (blokkonként egy); Finished sheet; Perfect sheet; 5 in a row; 10 in a row; Comeback (helyes válasz egy rossz után); Curious mind (a lightbulb vagy a vault megnyitása; csak bekapcsolt vaultnál).
+
+A streak-jutalom a tanár feladatlapjához tartozik. Képes jutalom: kliensoldali WebP-konverzió (a hub admin mintája), legfeljebb 2 MB, Storage `ws/rewards/{uid}/{worksheetId}.webp`; a storage-szabály a hub `storage.rules`-ában (írni csak a lap tulajdonosa tud, WebP-t, legfeljebb 2 MB-ot; olvasni csak ő). Új lapnál a kép a lap létrejötte után töltődik fel; a `wsUpdateWorksheet` ellenőrzi a fájlt, és a tokenes letöltési linket a lapra írja (`reward.image`), a diák ezt kapja a `wsOpenEdition`-ben. Ha a tanár másik jutalomra vált vagy törli a lapot, a fájl törlődik (F7). A link új lapon nyílik (`rel="noopener"`), csak `https://`.
 
 ### 7.2 Grammar és Vocab vault (eldőlt 2026-11-28)
 
@@ -227,6 +233,7 @@ A tanár bekapcsolhatja a lapon (ingyenes, mint a többi megjelenési beállít�
 - **Kötés:** minden feladatelem `points` mezője (4.2) megmondja, mely bejegyzés(eke)t teszteli; a lightbulb az elem mellett ezt nyitja meg. A vault-aloldal a teljes témamagot mutatja.
 - **Ütemezés:** a séma, a témamag és a konfigurátor-kapcsoló az F4-ben készült el (így minden azóta generált blokk kötött); a diákoldali vault-aloldal és a lightbulb az F7-ben.
 - **A diák hozzáférése (eldőlt 2026-11-28):** a kiadás (F5) bekapcsolt vaultnál a lap mellé másolja a témamag vault-részét (`wsEditions/{id}.vault`: grammarnál a pontok, vocabnál a szókártyák; a lap témája és szintje szerint). A diák a kiadással együtt kapja meg, kitöltés közben nincs külön hívás, és a `wsTopics` zárt marad előtte. Mivel a témamag nem változik, a másolat sem évül el; ha a tanár a kiadás után kapcsolja be a vaultot, a következő kiadásba kerül bele.
+- **Megjelenés (eldőlt 2026-11-28, F7):** a lap sávjában „Grammar vault” / „Vocab vault” gomb → teljes képernyős aloldal (Back gombbal és a telefon vissza-gombjával vissza, a beírt válaszok megmaradnak). Az elem melletti lightbulb kis ablakban csak a hozzá tartozó 1–2 bejegyzést mutatja, alján „Open the vault”.
 ## 8. Megosztás és eredmények
 
 A diák a linkre kattint, becenevet ír, kitölti a lapot; a tanár a saját felületén látja az eredményt.
@@ -319,7 +326,7 @@ Firestore a közös `mrashub` projektben, `ws`-előtaggal (a Hubbaloo/Potluck mi
 | `wsBlockKeys/{key}` | Blokk-kulcsok | level, kind, topicId, type, activeCount | function ír; tanár olvassa |
 | `wsBlockKeys/{key}/versions/{v}` | Blokkverziók | block, status (active, retired, flagged, banned), reports, createdAt, model, promptVersion | function ír; tanár és a kiadás diákja olvassa |
 | `wsSeen/{uid}` | Mit kapott már a tanár | keys{<key>: [verzióazonosítók]} | function ír; nem olvassa kliens |
-| `wsWorksheets/{id}` | A tanár feladatlapjai | owner, title, level, kind, topicId, topic, blocks[] (key + version + from, vagy follow-upnál maga a blokk), skin, game{streak, levels, trophies (mind logikai), streakGoal, reward{kind: text|link, text, url} – a cél és a jutalom csak bekapcsolt streaknél}, vault (logikai, 7.2), origin (pool, follow-up), source (follow-upnál: worksheetId, editionId, analysisId, patterns[] – a gyakoroltatott minták neve), swaps (elvégzett blokkcserék száma, 3.2), editions (kiadások száma, F5 tartja karban), lastAttemptAt (F5), createdAt, updatedAt | function hozza létre; a tulajdonos olvassa; címet, kinézetet, játékot `wsUpdateWorksheet`, törlést `wsDeleteWorksheet` |
+| `wsWorksheets/{id}` | A tanár feladatlapjai | owner, title, level, kind, topicId, topic, blocks[] (key + version + from, vagy follow-upnál maga a blokk), skin, game{streak, levels, trophies (mind logikai), streakGoal, reward{kind: text|link|image, text, url (linknél), image (képnél: a function által tárolt letöltési link)} – a cél és a jutalom csak bekapcsolt streaknél}, vault (logikai, 7.2), origin (pool, follow-up), source (follow-upnál: worksheetId, editionId, analysisId, patterns[] – a gyakoroltatott minták neve), swaps (elvégzett blokkcserék száma, 3.2), editions (kiadások száma, F5 tartja karban), lastAttemptAt (F5), createdAt, updatedAt | function hozza létre; a tulajdonos olvassa; címet, kinézetet, játékot `wsUpdateWorksheet`, törlést `wsDeleteWorksheet` |
 | `wsEditions/{id}` | Kiadások (szoba vagy házi) | worksheetId, owner, label, code, mode (room, homework), days (házinál), openedAt, closesAt, closedAt, status (open, closed; nyitott csak `closesAt` előtt), blocks[] (a lap blokklistája a kiadáskor), max, vault (a témamag vault-részének másolata, ha a lapon be van kapcsolva, 7.2), analyses, lastAnalysisAt (F6), attempts (indított kitöltések, a 200-as korláthoz), finished, nicks{<deviceUid>: becenév}, lastAttemptAt, createdAt | function ír (`wsCreateEdition`, `wsUpdateEdition`, `wsDeleteAttempt`); tulajdonos olvassa; diák a `wsOpenEdition`-ön át |
 | `wsEditions/{id}/attempts/{deviceUid}_{n}` | Kitöltések | nickname, deviceUid, try (n), blocks{<i>: score, max, answers, wrong[], savedAt}, total, max, startedAt, finishedAt, deleteAt | function ír; tulajdonos olvassa |
 | `wsEditions/{id}/analysis/{a}` | Hibaelemzés (kiadásonként több is) | patterns[] (name, tip, points[], students, nicknames[], devices[], examples[]{block, item, text, answer, key, students}, items[]{block, item}), tries, finished, groups, createdAt, createdBy, model, promptVersion, usage, creditLedgerId | function ír (`wsAnalyze`; sortörlésnél `wsDeleteAttempt` kiveszi a becenevet); tulajdonos olvassa |
@@ -339,19 +346,22 @@ A készletből épülő feladatlap nem másolja a blokkok tartalmát, csak hivat
 
 A tanári felület (belépés, konfigurátor, saját lapok, eredmények, admin) **a hub arculatát** kapja: a hub `shared/tokens.css` és `base.css` másolata (`npm run sync:hub`), Fredoka / Caveat Brush / Shantell Sans, cream háttér, board-green fejléc, sárga fő gomb, pirula gombok, árnyék és színátmenet nélkül, Tabler Icons outline. A hub logójele helyén a Worksheep kabala-logó áll; a fejlécben „Worksheep” felirat, mellette kis „by Mr. Andrew's Hub” utalás.
 
-### 11.2 Kinézetek a feladatlapon (5)
+### 11.2 Kinézetek a feladatlapon (6)
 
 A kinézet a diák által látott lapot és a tanári előnézetet szabja. Technika: témacsomag = CSS-változókészlet egy `[data-skin="<id>"]` szelektoron (`public/css/skins/<id>.css`) + háttér + ikon- és kabalaszín; az elrendezés, a betűméret-skála és a vezérlők minden kinézetben azonosak, így a megjelenítő kinézetfüggetlen. Mindegyik kinézetnek telefonon, WCAG AA kontraszttal kell működnie.
 
 | Azonosító | Kinézet | Állapot |
 | --- | --- | --- |
 | `hub` | Hub – a hub arculata (alapértelmezett) | rögzítve |
-| `?` | 1. alternatíva | jelölt, F7-ben választva |
-| `?` | 2. alternatíva | jelölt, F7-ben választva |
-| `?` | 3. alternatíva | jelölt, F7-ben választva |
-| `?` | 4. alternatíva | jelölt, F7-ben választva |
+| `notebook` | Notebook – kockás füzetlap, kék tinta, sárga kiemelés | választva (F7) |
+| `comic` | Comic – vastag kontúr, raszterpontok, kemény árnyék | választva (F7) |
+| `meadow` | Meadow – ég, felhők, domb, pasztell (fiatalabbaknak) | választva (F7) |
+| `night` | Night – sötét, nagy kontrasztú (esti házihoz) | választva (F7) |
+| `arcade` | Arcade – pixeles, neon, retró (kamaszoknak) | választva (F7) |
 
 Jelöltek a választáshoz (az F7-ben látható változatokból dönt a tulajdonos): *Notebook* (kockás füzetlap, kék tinta, ceruzás kiemelés), *Comic* (vastag kontúr, raszterpontok, buborékok – a gamifikációhoz illik), *Meadow* (birkás rét, felhők, lágy pasztell – A1–A2-re, fiatalabbaknak), *Night* (sötét, nagy kontrasztú – esti házihoz), *Arcade* (pixeles, retró – kamaszoknak). A hub-szabályok (nincs árnyék, nincs színátmenet) csak a `hub` kinézetre kötelezők.
+
+F7: mind az 5 jelölt elkészült (`public/css/skins/<id>.css`: `notebook`, `comic`, `meadow`, `night`, `arcade`), megnézhetők a `/dev/skins.html`-en egy mintalapon, bekapcsolt játékkal és vaulttal; a kontrasztot a `tests/skins.test.mjs` méri (AA). A tulajdonos mind az 5 jelöltet megtartotta (eldőlt 2026-11-28), így 6 kinézet van.
 
 ### 11.3 Kabala és logó
 
@@ -381,7 +391,7 @@ Kilenc fázis, mindegyik végén STOP-kapu a tulajdonos jóváhagyásával. A so
 | F4 Konfigurátor | Tanári belépőoldal (hub-minta, SSO), a hétlépéses folyamat, előnézet, hibajelentés gomb, saját feladatlapok listája | Végigmész a folyamaton tanárként |
 | F5 Megosztás és eredmények | Kiadás és rövid kód, kitöltés becenévvel (anonim Auth, `wsSaveBlock`), eredménynézet, CSV-export, TTL | Próba egy valódi csoporttal |
 | F6 Hibaelemzés és follow-up | `wsAnalyze`, `wsFollowUp` | Egy valódi kiadás elemzését és follow-upját átnézed |
-| F7 Gamifikáció és kinézetek | Streak jutalommal (képfeltöltés), szintlépés, trófeák (kombinálhatók), a vault-aloldal és a lightbulb (7.2), a 4 alternatív kinézet | Kiválasztod a kinézeteket látható variációkból |
+| F7 Gamifikáció és kinézetek | Streak jutalommal (képfeltöltés), szintlépés, trófeák (kombinálhatók), a vault-aloldal és a lightbulb (7.2), az alternatív kinézetek (végül 5) | Kiválasztod a kinézeteket látható variációkból |
 | F8 Publikálás | Admin felület; a hubban: rules-blokk, storage-szabály, TTL, `sso.js` `APP_ORIGINS`/`APP_NAMES`/`APP_PATHS`, `user-data.js`, `settings/credits` árlistasorok + `hub/js/pricing.js` címkék, hub-termék (`type: app`), Privacy-kiegészítés (diákbecenevek, Gemini, 12 hónap); aldomain (Cloudflare Pages + Auth Authorized domains); landing oldal (Pixel, OG-tagek); végigteszt mobilon és asztalon, nem-admin és diákfiókkal | Jóváhagyod az élesítést |
 
 Az F2 végére derül ki, hogy a minták elég jó minőséget adnak-e; ha nem, itt még olcsó változtatni a mintákon és a prompton.
@@ -404,7 +414,7 @@ Mindegyikhez javaslat tartozik; az első kettő költséget érint, a többi rá
 | 8 | Meddig maradnak meg az eredmények? | 12 hónapig, utána TTL törli |
 | 9 | Hol történik a válaszok ellenőrzése? | Azonnali visszajelzés a böngészőben, a tanárnál látott pont a functionben újraszámolva (8.2). A megoldókulcs a böngészőben kiolvasható marad; dolgozatmódhoz (kulcs csak a szerveren, visszajelzés a végén) külön döntés kell |
 | 10 | Név és aldomain | Eldőlt: Worksheep; aldomain javaslat `worksheep.mrandrewshub.com` |
-| 11 | Mit ad a Hub pass a Worksheepben (nem-AI fizetős funkció)? | Javaslat: a CSV-export és a 4 alternatív kinézet Hub pass-szal; a generálás, elemzés, follow-up mindenkinek kreditből |
-| 12 | Melyik 4 alternatív kinézet legyen? | Az F7-ben, látható változatokból (jelöltek: 11.2) |
+| 11 | Mit ad a Hub pass a Worksheepben (nem-AI fizetős funkció)? | Javaslat: a CSV-export és az 5 alternatív kinézet Hub pass-szal; a generálás, elemzés, follow-up mindenkinek kreditből |
+| 12 | Melyik 4 alternatív kinézet legyen? | Eldőlt (2026-11-28): mind az 5 jelölt (11.2) |
 | 13 | Kabala: SVG-ben itt, vagy ChatGPT-képgenerálással? | Eldőlt: ChatGPT-kép, SVG-be átrajzolva (11.3) |
 | 14 | Landing oldal szövege | Az F8-ban, a Potluck landing szerkezetével |

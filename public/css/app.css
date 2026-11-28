@@ -217,3 +217,7 @@ table.results { border-collapse: collapse; width: 100%; font: var(--text-body-sm
 .page, .page .stack-sm { grid-template-columns: minmax(0, 1fr); }
 .edition--closed .edition-name { color: var(--c-muted); }
 .homework-row { align-items: flex-end; }
+
+/* streak reward picture (SPEC 7.1) */
+.reward-thumb { display: flex; gap: var(--space-3); align-items: center; margin: var(--space-2) 0 0; }
+.reward-thumb img { width: 96px; height: 96px; object-fit: cover; border-radius: var(--radius); border: 1.5px solid var(--sand); }

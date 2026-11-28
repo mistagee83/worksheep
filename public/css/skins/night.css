@@ -1,0 +1,44 @@
+/* Skin "night" (candidate, SPEC 11.2): dark and high-contrast, for evening homework.
+   Only variables, the background and the mascot colours; the layout is sheet.css. */
+
+[data-skin="night"], body:has(main.student .sheet-host[data-skin="night"]) {
+  --sk-bg: #0E1524;
+  --sk-bg-image: radial-gradient(1px 1px at 20% 30%, #FFFFFF55, transparent), radial-gradient(1px 1px at 70% 60%, #FFFFFF44, transparent), radial-gradient(1.5px 1.5px at 45% 80%, #FFFFFF33, transparent);
+  --sk-bg-size: 220px 220px;
+  --sk-surface: #192238;
+  --sk-text: #EEF2FA;
+  --sk-muted: #AAB5CD;
+  --sk-border: #2F3C5A;
+  --sk-head-bg: #0A0F1D;
+  --sk-head-ink: #F4F6FB;
+  --sk-head-muted: #A3B4DA;
+  --sk-number-bg: #FFD166;
+  --sk-number-ink: #1A1300;
+  --sk-primary: #FFD166;
+  --sk-primary-ink: #1A1300;
+  --sk-choice-bg: #222C45;
+  --sk-choice-border: #4A5A80;
+  --sk-selected-bg: #8DB0FF;
+  --sk-selected-ink: #0A0F1D;
+  --sk-gap-bg: #111A2D;
+  --sk-gap-line: #8DB0FF;
+  --sk-active: #FFD166;
+  --sk-active-ink: #1A1300;
+  --sk-accent: #FFD166;
+  --sk-accent-ink: #1A1300;
+  --sk-example-bg: #24304E;
+  --sk-example-ink: #D3E2FF;
+  --sk-ok: #4ADE80;
+  --sk-ok-bg: #123620;
+  --sk-ok-ink: #A9F5C5;
+  --sk-bad: #F87171;
+  --sk-bad-bg: #3D1519;
+  --sk-bad-ink: #FECDCD;
+  --sk-focus: #FFD166;
+  --sk-font-display: var(--font-display, 'Fredoka', sans-serif);
+  --sk-font-body: var(--font-body, 'Shantell Sans', sans-serif);
+  --sk-radius: 14px;
+  --sk-radius-pill: 999px;
+  --sk-shadow: none;
+  --sheep-ink: #0A0F1D;
+}

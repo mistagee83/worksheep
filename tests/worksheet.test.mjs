@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  checkLook, checkTitle, swapCost, freeSwapsLeft, isHttpsUrl, FREE_SWAPS, STREAK_GOAL, SKIN_IDS, GAME_IDS, lookLabels,
+  checkLook, checkTitle, swapCost, freeSwapsLeft, isHttpsUrl, FREE_SWAPS, STREAK_GOAL, SKIN_IDS, GAME_IDS, lookLabels, rewardPath,
 } from '../engines/worksheet.js';
 
 const OFF = { streak: false, levels: false, trophies: false };
@@ -9,7 +9,7 @@ const streak = (extra = {}) => ({ game: { streak: true, reward: { kind: 'text', 
 
 test('look: defaults to the Hub skin, no game option and no vault', () => {
   assert.deepEqual(checkLook({}), { ok: true, errors: [], value: { skin: 'hub', game: OFF, vault: false } });
-  assert.deepEqual(SKIN_IDS, ['hub']);
+  assert.deepEqual(SKIN_IDS, ['hub', 'notebook', 'comic', 'meadow', 'night', 'arcade']);
   assert.deepEqual(GAME_IDS, ['streak', 'levels', 'trophies']);
 });
 
@@ -17,7 +17,8 @@ test('look: the game options and the vault combine; anything else is an error', 
   const all = checkLook({ game: { levels: true, trophies: true, streak: true, reward: { kind: 'text', text: 'Well done' } }, vault: true });
   assert.equal(all.ok, true);
   assert.deepEqual(all.value, { skin: 'hub', vault: true, game: { streak: true, levels: true, trophies: true, streakGoal: STREAK_GOAL.default, reward: { kind: 'text', text: 'Well done' } } });
-  assert.equal(checkLook({ skin: 'notebook' }).ok, false);
+  assert.equal(checkLook({ skin: 'notebook' }).ok, true);
+  assert.equal(checkLook({ skin: 'paper' }).ok, false);
   assert.equal(checkLook({ game: { levels: 'yes' } }).ok, false);
   assert.equal(checkLook({ vault: 1 }).ok, false);
   const r = checkLook({ game: { levels: true, quiz: true, streakGoal: 7, reward: { kind: 'text', text: 'x' } } });
@@ -38,7 +39,11 @@ test('look: streak needs a goal in range and a text or https link reward', () =>
   assert.equal(checkLook(streak({ reward: { kind: 'text', text: '   ' } })).ok, false);
   assert.equal(checkLook(streak({ reward: { kind: 'text', text: 'x'.repeat(201) } })).ok, false);
   assert.equal(checkLook({ game: { streak: true } }).ok, false);
-  assert.equal(checkLook(streak({ reward: { kind: 'image' } })).ok, false);
+  // An image reward: the caption is optional, and a link sent by the browser is never kept (the function adds it).
+  assert.deepEqual(checkLook(streak({ reward: { kind: 'image', image: 'https://evil.example/x.webp' } })).value.game.reward, { kind: 'image', text: '' });
+  assert.equal(checkLook(streak({ reward: { kind: 'image', text: 'x'.repeat(201) } })).ok, false);
+  assert.equal(rewardPath('u1', 'w1'), 'ws/rewards/u1/w1.webp');
+  assert.equal(checkLook(streak({ reward: { kind: 'gif' } })).ok, false);
   assert.equal(checkLook(streak({ reward: { kind: 'link', url: 'https://example.com/song' } })).ok, true);
   assert.equal(checkLook(streak({ reward: { kind: 'link', url: 'http://example.com' } })).ok, false);
 });

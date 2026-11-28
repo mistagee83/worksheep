@@ -1,0 +1,46 @@
+/* Skin "arcade" (candidate, SPEC 11.2): pixels, neon on deep purple, square corners.
+   Only variables, the background and the mascot colours; the layout is sheet.css. */
+@import url('https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@600&family=Space+Grotesk:wght@400;600&display=swap');
+
+[data-skin="arcade"], body:has(main.student .sheet-host[data-skin="arcade"]) {
+  --sk-bg: #140A2E;
+  --sk-bg-image: linear-gradient(rgb(255 255 255 / .05) 2px, transparent 2px), linear-gradient(90deg, rgb(255 255 255 / .05) 2px, transparent 2px);
+  --sk-bg-size: 16px 16px;
+  --sk-surface: #1F1147;
+  --sk-text: #F5F3FF;
+  --sk-muted: #C9BCFD;
+  --sk-border: #5634B0;
+  --sk-border-width: 2px;
+  --sk-head-bg: #FF2E88;
+  --sk-head-ink: #140A2E;
+  --sk-head-muted: #2A0B3D;
+  --sk-number-bg: #00E5FF;
+  --sk-number-ink: #140A2E;
+  --sk-primary: #39FF14;
+  --sk-primary-ink: #0A1A00;
+  --sk-choice-bg: #2A1860;
+  --sk-choice-border: #7A58EA;
+  --sk-selected-bg: #00E5FF;
+  --sk-selected-ink: #140A2E;
+  --sk-gap-bg: #170C38;
+  --sk-gap-line: #00E5FF;
+  --sk-active: #FFE600;
+  --sk-active-ink: #140A2E;
+  --sk-accent: #FFE600;
+  --sk-accent-ink: #140A2E;
+  --sk-example-bg: #2C1C60;
+  --sk-example-ink: #ECDDFF;
+  --sk-ok: #39FF14;
+  --sk-ok-bg: #0F3A1A;
+  --sk-ok-ink: #BDFFAE;
+  --sk-bad: #FF4D6D;
+  --sk-bad-bg: #3E0D1E;
+  --sk-bad-ink: #FFC6D1;
+  --sk-focus: #FFE600;
+  --sk-font-display: 'Pixelify Sans', 'Courier New', monospace;
+  --sk-font-body: 'Space Grotesk', system-ui, sans-serif;
+  --sk-radius: 0px;
+  --sk-radius-pill: 0px;
+  --sk-shadow: 4px 4px 0 #000000;
+  --sheep-ink: #140A2E;
+}

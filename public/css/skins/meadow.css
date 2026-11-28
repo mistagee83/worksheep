@@ -1,0 +1,53 @@
+/* Skin "meadow" (candidate, SPEC 11.2): sky, clouds and a green hill, soft pastels, for younger learners.
+   Only variables, the background and the mascot colours; the layout is sheet.css. */
+@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap');
+
+[data-skin="meadow"], body:has(main.student .sheet-host[data-skin="meadow"]) {
+  --sk-bg: #DDF0FA;
+  --sk-bg-image:
+    radial-gradient(60px 26px at 12% 9%, #FFFFFF 98%, transparent),
+    radial-gradient(44px 20px at 18% 7%, #FFFFFF 98%, transparent),
+    radial-gradient(70px 28px at 82% 15%, #FFFFFF 98%, transparent),
+    radial-gradient(48px 22px at 76% 13%, #FFFFFF 98%, transparent),
+    radial-gradient(140% 380px at 50% 100%, #BFE3A8 60%, transparent 60.5%),
+    linear-gradient(#DDF0FA, #EEF8E6);
+  --sk-bg-size: auto;
+  --sk-bg-attach: fixed;
+  --sk-surface: #FFFFFF;
+  --sk-text: #22412C;
+  --sk-muted: #4E6556;
+  --sk-border: #CDE3C4;
+  --sk-head-bg: #A3D990;
+  --sk-head-ink: #1B3822;
+  --sk-head-muted: #2D5434;
+  --sk-number-bg: #F9C9D5;
+  --sk-number-ink: #3A1E2C;
+  --sk-primary: #F6A9BD;
+  --sk-primary-ink: #3A1E2C;
+  --sk-choice-bg: #FFFFFF;
+  --sk-choice-border: #A9CF9B;
+  --sk-selected-bg: #3B7A47;
+  --sk-selected-ink: #FFFFFF;
+  --sk-gap-bg: #F3FAEF;
+  --sk-gap-line: #3B7A47;
+  --sk-active: #FFE7A3;
+  --sk-active-ink: #22412C;
+  --sk-accent: #F6A9BD;
+  --sk-accent-ink: #3A1E2C;
+  --sk-example-bg: #E8F4FC;
+  --sk-example-ink: #1D4565;
+  --sk-ok: #2E8B57;
+  --sk-ok-bg: #DFF3E5;
+  --sk-ok-ink: #1C6340;
+  --sk-bad: #D2555A;
+  --sk-bad-bg: #FBE2E3;
+  --sk-bad-ink: #8C2A2E;
+  --sk-focus: #3B7A47;
+  --sk-font-display: 'Fredoka', system-ui, sans-serif;
+  --sk-font-body: 'Nunito', system-ui, sans-serif;
+  --sk-radius: 20px;
+  --sk-radius-pill: 999px;
+  --sk-shadow: 0 2px 0 #CDE3C4;
+  --sheep-ink: #22412C;
+  --sheep-cheek: #F59AB0;
+}

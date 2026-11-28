@@ -1,0 +1,46 @@
+/* Skin "notebook" (candidate, SPEC 11.2): a squared exercise-book page, blue ink, pencil highlight.
+   Only variables, the background and the mascot colours; the layout is sheet.css. */
+@import url('https://fonts.googleapis.com/css2?family=Kalam:wght@700&family=Nunito:wght@400;600;700&display=swap');
+
+[data-skin="notebook"], body:has(main.student .sheet-host[data-skin="notebook"]) {
+  --sk-bg: #F3F1E7;
+  --sk-bg-image: linear-gradient(#D7E2F0 1px, transparent 1px), linear-gradient(90deg, #D7E2F0 1px, transparent 1px);
+  --sk-bg-size: 22px 22px;
+  --sk-surface: #FFFEF9;
+  --sk-text: #1D3A6E;
+  --sk-muted: #4B5A78;
+  --sk-border: #C3D2E6;
+  --sk-head-bg: #1D3A6E;
+  --sk-head-ink: #FFFFFF;
+  --sk-head-muted: #D3E0F5;
+  --sk-number-bg: #F7E37C;
+  --sk-number-ink: #1D3A6E;
+  --sk-primary: #F7E37C;
+  --sk-primary-ink: #1D3A6E;
+  --sk-choice-bg: #FFFFFF;
+  --sk-choice-border: #93A9CC;
+  --sk-selected-bg: #2A5AA6;
+  --sk-selected-ink: #FFFFFF;
+  --sk-gap-bg: #FFFCE6;
+  --sk-gap-line: #2A5AA6;
+  --sk-active: #F7E37C;
+  --sk-active-ink: #1D3A6E;
+  --sk-accent: #F7E37C;
+  --sk-accent-ink: #1D3A6E;
+  --sk-example-bg: #E7EEF9;
+  --sk-example-ink: #1D3A6E;
+  --sk-ok: #1E7A46;
+  --sk-ok-bg: #E2F3E8;
+  --sk-ok-ink: #135130;
+  --sk-bad: #C0392B;
+  --sk-bad-bg: #FBE6E3;
+  --sk-bad-ink: #8A2116;
+  --sk-focus: #2A5AA6;
+  --sk-font-display: 'Kalam', 'Comic Sans MS', cursive;
+  --sk-font-body: 'Nunito', system-ui, sans-serif;
+  --sk-radius: 6px;
+  --sk-radius-pill: 999px;
+  --sk-shadow: 0 1px 0 #C3D2E6;
+  --sheep-ink: #1D3A6E;
+  --sheep-wool: #FFFFFF;
+}

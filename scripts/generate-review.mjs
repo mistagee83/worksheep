@@ -2,7 +2,7 @@
 // block with its key, plus token use and cost per block (SPEC 13, F2 STOP gate: 20 generated blocks).
 // The emulators must run (npm run emulators). Mock by default; a real model call needs
 // WS_MOCK_MODEL=false in functions/.env.local and WS_GEMINI_API_KEY in functions/.secret.local.
-// Usage: npm run generate:review [-- --out docs/generated-review.md]
+// Usage: npm run generate:review [-- --out docs/generated-review.md] [-- --only 1,3]
 // Talks to the emulators over REST only (no dependency); never touches the real project.
 import { writeFileSync } from 'node:fs';
 import { blockLines } from './lib/block-md.mjs';
@@ -23,13 +23,15 @@ const PLAN = [
 
 const arg = (name, dflt) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : dflt; };
 const outFile = arg('out', 'docs/generated-review.md');
+// --only 1,3: just these sheets of the plan (1-based), for a cheaper second look at one part.
+const only = arg('only', '') ? arg('only', '').split(',').map(Number) : null;
 
 async function main() {
   // A fresh teacher with credits, the price row and the catalogue (the Hub's settings arrive in F8).
   await setUpHub();
   const user = await newTeacher('review');
   const sheets = [];
-  for (const req of PLAN) {
+  for (const req of PLAN.filter((_, i) => !only || only.includes(i + 1))) {
     process.stdout.write(`${req.level} ${req.kind} ${req.topicId} (${req.blocks.length} blocks)… `);
     const r = await callFn('wsCreateWorksheet', user, req);
     const { seconds } = r;
@@ -40,8 +42,10 @@ async function main() {
     }
     const { worksheetId, blocks } = r.result;
     const versions = await Promise.all(blocks.map((b) => getDoc(`wsBlockKeys/${b.key}/versions/${b.version}`)));
+    // The topic seed of this level: the vault the lightbulbs open (SPEC 7.2).
+    const seed = (await getDoc(`wsTopics/${req.topicId}`)).seeds?.[req.level] ?? null;
     console.log(`ok (${seconds.toFixed(0)} s)`);
-    sheets.push({ req, worksheetId, seconds, versions });
+    sheets.push({ req, worksheetId, seconds, versions, seed });
   }
   const credits = (await getDoc(`users/${user.uid}`)).credits;
 
@@ -73,7 +77,14 @@ async function main() {
   sheets.forEach((s, n) => {
     out.push(`## ${n + 1}. ${s.req.topicId} (${s.req.level} ${s.req.kind}) – ${s.seconds.toFixed(0)} s`, '');
     if (s.error) { out.push(`**Sikertelen:** \`${JSON.stringify(s.error).slice(0, 300)}\``, ''); return; }
-    s.versions.forEach((v, i) => out.push(...blockLines(v.block, `### ${n + 1}.${i + 1}`)));
+    const entries = s.seed ? (s.req.kind === "vocab" ? (s.seed.words ?? []).map((w) => w.word) : (s.seed.points ?? []).map((p) => p.title)) : null;
+    if (s.seed) {
+      out.push(`**Vault (témamag, ${s.req.level}):**`, "");
+      if (s.req.kind === "vocab") (s.seed.words ?? []).forEach((w, k) => out.push(`${k + 1}. **${w.word}** – ${w.meaning} *${w.example}*`));
+      else { if (s.seed.scope) out.push(`Hatókör: ${s.seed.scope}`, ""); (s.seed.points ?? []).forEach((p, k) => out.push(`${k + 1}. **${p.title}** – ${p.rule} *${(p.examples ?? []).join(" / ")}*`)); }
+      out.push("");
+    }
+    s.versions.forEach((v, i) => out.push(...blockLines(v.block, `### ${n + 1}.${i + 1}`, entries)));
   });
   writeFileSync(new URL(`../${outFile}`, import.meta.url), out.join('\n'));
   console.log(`${outFile}: ${all.length} blocks, ${sheets.filter((s) => s.error).length} failed sheets`);

@@ -179,7 +179,7 @@ const attemptView = (snap) => {
   const a = snap.data();
   return {
     id: snap.id, try: a.try, nickname: a.nickname, total: a.total ?? 0, max: a.max,
-    blocks: Object.fromEntries(Object.entries(a.blocks ?? {}).map(([i, b]) => [i, { answers: b.answers, score: b.score, max: b.max }])),
+    blocks: Object.fromEntries(Object.entries(a.blocks ?? {}).map(([i, b]) => [i, { answers: b.answers, score: b.score, max: b.max, savedAt: b.savedAt?.toMillis?.() ?? null }])),
     finished: Boolean(a.finishedAt),
   };
 };
@@ -194,6 +194,14 @@ async function latestAttempt(editionId, uid, tx = null) {
  * { code } → { editionId, status, title, level, kind, skin, vault, blocks, attempt, tries } (closed: no blocks).
  * The blocks come with their key: the browser checks them at once (SPEC 8.2, 14/9).
  */
+/** The sheet's game settings for the student (SPEC 7.1), live from the sheet: the switches, the goal, the reward. */
+export function gameView(g) {
+  if (!g || typeof g !== 'object') return { streak: false, levels: false, trophies: false };
+  const out = { streak: g.streak === true, levels: g.levels === true, trophies: g.trophies === true };
+  if (out.streak) { out.streakGoal = g.streakGoal; out.reward = g.reward ?? null; }
+  return out;
+}
+
 export const wsOpenEdition = callable(async (req) => {
   const me = someone(req);
   const code = normaliseCode(req.data?.code);
@@ -206,9 +214,10 @@ export const wsOpenEdition = callable(async (req) => {
   const sheet = (await fs().doc(`wsWorksheets/${e.worksheetId}`).get()).data();
   if (!sheet) fail('not-found', 'no-edition');
   const { latest, count } = await latestAttempt(eSnap.id, me.uid);
-  const head = { editionId: eSnap.id, code, status: isOpen(e) ? 'open' : 'closed', mode: e.mode ?? 'room', closesAt: e.closesAt?.toDate?.().toISOString() ?? null, title: sheet.title, level: sheet.level, kind: sheet.kind, skin: sheet.skin ?? 'hub', max: e.max };
+  const head = { editionId: eSnap.id, code, status: isOpen(e) ? 'open' : 'closed', mode: e.mode ?? 'room', closesAt: e.closesAt?.toDate?.().toISOString() ?? null, title: sheet.title, level: sheet.level, kind: sheet.kind, skin: sheet.skin ?? 'hub', game: gameView(sheet.game), max: e.max };
   if (!isOpen(e)) return { ...head, attempt: attemptView(latest), tries: count };
-  return { ...head, vault: e.vault ?? null, blocks: await blocksOf(e), attempt: attemptView(latest), tries: count };
+  // The vault copy shows while the sheet's vault is on (the look can change after sharing, SPEC 7).
+  return { ...head, vault: sheet.vault === true ? e.vault ?? null : null, blocks: await blocksOf(e), attempt: attemptView(latest), tries: count };
 });
 
 /**

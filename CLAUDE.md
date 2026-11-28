@@ -51,7 +51,7 @@ Ha a spec és ez a fájl ellentmond, a spec nyer, és ezt a fájlt kell javítan
 ## Arculat
 
 - Tanári felület: a hub design systemje (hub `CLAUDE.md` „Design system”), a hub `shared/tokens.css` / `base.css` másolatával (`npm run sync:hub`, a másolatot ne szerkeszd). A hub logójele helyett a Worksheep kabala.
-- Feladatlap-kinézetek: `hub` (alap) + 4 alternatíva, `public/css/skins/<id>.css`, csak CSS-változók, háttér és ikonszín (SPEC 11.2); az elrendezés minden kinézetben azonos.
+- Feladatlap-kinézetek: `hub` (alap) + 5 alternatíva (notebook, comic, meadow, night, arcade), `public/css/skins/<id>.css`, csak CSS-változók, háttér és ikonszín (SPEC 11.2); az elrendezés minden kinézetben azonos.
 - A hub hangja minden UI-szövegben: tanár beszél tanárhoz, rövid konkrét mondatok, mondatkezdő nagybetű, a gomb igével kezd, nincs felkiáltójel, nincs emoji.
 
 ## Parancsok (az F0-ban készülnek)
@@ -78,5 +78,5 @@ Ha a spec és ez a fájl ellentmond, a spec nyer, és ezt a fájlt kell javítan
 - [x] F4 Konfigurátor – `public/teacher.html`, `js/teacher.js`, `js/ui.js`, `css/app.css`, `engines/worksheet.js`, `functions/worksheets.js` (`wsSwapBlock`, `wsReport`, `wsUpdateWorksheet`, `wsDeleteWorksheet`), `npm run dev:seed`; kombinálható gamifikáció, vault-kapcsoló, témamag v2 és `points` az elemeken (SPEC 7.2) (lezárva 2026-11-28)
 - [x] F5 Megosztás és eredmények – szoba (24 óra) és házi (1–30 nap), újranyitás nélkül, 5 karakteres kód; `engines/editions.js`, `functions/editions.js` (`wsCreateEdition`, `wsUpdateEdition`, `wsDeleteAttempt`, `wsOpenEdition`, `wsStartAttempt`, `wsSaveBlock`), `public/student.html`, `js/student.js`, `_redirects`, megosztás és eredménynézet a `teacher.js`-ben, folytatás újratöltés után (`renderSheet` `saved`), 14/7: első és legjobb próbálkozás; élesben tesztelésre (functions, hub rules, árlista, Cloudflare Pages `worksheep.mrandrewshub.com`; a `main`-push mostantól élesít) (lezárva 2026-11-28)
 - [ ] F6 Hibaelemzés és follow-up – `engines/analysis.js`, `functions/analysis.js` (`wsAnalyze`, `wsFollowUp`), promptok `system-analysis`, `analysis`, `follow-up` v1, elemzés és follow-up az eredménynézetben; emulátorban mockkal kész, jóváhagyásra vár (valódi modellel még nem futott; élesítéshez két új árlistasor kell)
-- [ ] F7 Gamifikáció és kinézetek
+- [ ] F7 Gamifikáció és kinézetek – `engines/game.js`, `public/js/sheet/play.js`, `vault.js`, `mascot.js`, `js/reward-image.js`, képes jutalom (`withRewardImage`; storage-szabály még csak az emulátormásolatban), 5 alternatív kinézet `public/css/skins/` (mind megtartva), bemutató `/dev/skins.html`; emulátorban mockkal kész, jóváhagyásra vár (nyitott: a lightbulb-hivatkozások minősége valódi modellel; hátra: a hub `storage.rules`-a és a functions-deploy)
 - [ ] F8 Publikálás

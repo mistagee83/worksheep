@@ -1,7 +1,7 @@
 /* Skin "hub" (default, SPEC 11.2): the Hub design system. A skin sets only these variables (plus the
    page background and the mascot colours); sheet.css does the layout and is the same for every skin.
    Needs the Hub tokens (css/hub/tokens.css). Hub rules: no shadows, no gradients, pill controls. */
-[data-skin="hub"] {
+[data-skin="hub"], body:has(main.student .sheet-host[data-skin="hub"]) {
   --sk-bg: var(--cream);
   --sk-surface: var(--white);
   --sk-text: var(--deep-green);
@@ -21,6 +21,9 @@
   --sk-gap-bg: var(--cream);
   --sk-gap-line: var(--board-green);
   --sk-active: var(--yellow);
+  --sk-active-ink: var(--deep-green);
+  --sk-accent: var(--yellow);
+  --sk-accent-ink: var(--deep-green);
   --sk-example-bg: var(--blue-gray);
   --sk-example-ink: var(--blue-ink);
   --sk-ok: var(--success);

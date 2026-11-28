@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Worksheep looks</title>
+  <link rel="icon" href="/img/brand/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Fredoka:wght@500;600&family=Shantell+Sans:wght@400;600&display=swap">
+  <link rel="stylesheet" href="/css/hub/tokens.css">
+  <link rel="stylesheet" href="/css/sheet.css">
+  <link rel="stylesheet" href="/css/skins/hub.css">
+  <link rel="stylesheet" href="/css/skins/notebook.css">
+  <link rel="stylesheet" href="/css/skins/comic.css">
+  <link rel="stylesheet" href="/css/skins/meadow.css">
+  <link rel="stylesheet" href="/css/skins/night.css">
+  <link rel="stylesheet" href="/css/skins/arcade.css">
+  <style>
+    /* The F7 look chooser (SPEC 11.2, 14/12): the 5 candidates and the Hub look on a demo sheet with the
+       streak, levels, trophies and the vault on. The owner picks 4 of the 5 candidates. */
+    body { margin: 0; background: var(--cream); font: 400 15px/1.4 var(--font-body); color: var(--deep-green); }
+    .dev-bar { position: sticky; top: 0; z-index: 40; display: grid; gap: 6px; padding: 8px 12px; background: var(--white); border-bottom: 1px solid var(--sand); }
+    .dev-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .dev-row b { margin-right: 4px; }
+    .dev-bar button { font: inherit; font-weight: 600; min-height: 40px; padding: 4px 14px; border-radius: 999px; border: 1.5px solid var(--sand); background: var(--white); color: var(--deep-green); cursor: pointer; }
+    .dev-bar button[aria-pressed="true"] { background: var(--board-green); border-color: var(--board-green); color: var(--white); }
+    .dev-note { margin: 0; color: var(--muted); font-size: 13px; }
+    #host { padding: 0 0 24px; min-height: 100vh; }
+  </style>
+</head>
+<body>
+  <div class="dev-bar">
+    <div class="dev-row" id="skins"><b>Look</b></div>
+    <div class="dev-row" id="kinds"><b>Sheet</b></div>
+    <p class="dev-note">Candidates for the 4 alternative looks: Notebook, Comic, Meadow, Night, Arcade (Hub is the default). Check a few tasks to see the streak, level and trophies; the lightbulbs open the vault.</p>
+  </div>
+  <main class="student"><div id="host" class="sheet-host"></div></main>
+  <script type="module">
+    import { renderSheet } from '/js/sheet/index.js';
+    import { DEMOS } from '/dev/demo-sheets.js';
+
+    const SKINS = [['hub', 'Hub'], ['notebook', 'Notebook'], ['comic', 'Comic'], ['meadow', 'Meadow'], ['night', 'Night'], ['arcade', 'Arcade']];
+    const KINDS = [['grammar', 'Grammar'], ['vocab', 'Vocabulary']];
+    const params = new URLSearchParams(location.search);
+    let skin = SKINS.some(([id]) => id === params.get('skin')) ? params.get('skin') : 'notebook';
+    let kind = params.get('kind') === 'vocab' ? 'vocab' : 'grammar';
+    const game = { streak: true, levels: true, trophies: true, streakGoal: 5, reward: { kind: 'text', text: 'Well done. No homework on Friday.' } };
+
+    const bar = (el, list, cur, set) => {
+      for (const [id, label] of list) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = label; b.dataset.id = id;
+        b.setAttribute('aria-pressed', String(id === cur));
+        b.addEventListener('click', () => { set(id); for (const x of el.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.dataset.id === id)); show(); });
+        el.append(b);
+      }
+    };
+    bar(document.getElementById('skins'), SKINS, skin, (v) => { skin = v; });
+    bar(document.getElementById('kinds'), KINDS, kind, (v) => { kind = v; });
+
+    function show() {
+      const host = document.getElementById('host');
+      host.dataset.skin = skin;
+      const d = DEMOS[kind];
+      renderSheet(host, d.sheet, { skin, seed: 'demo', game, vault: d.vault });
+      history.replaceState(null, '', `?skin=${skin}&kind=${kind}`);
+    }
+    show();
+  </script>
+</body>
+</html>

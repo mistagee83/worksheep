@@ -68,6 +68,7 @@ export const ERRORS = {
   'match-failed': 'The topic check did not work. Try again, or choose a topic from the list.',
   insufficient: 'Not enough credits. Get credits on your Hub account.',
   'no-price': 'This step is not available yet.',
+  'bad-image': 'The reward picture is not right (a WebP of at most 2 MB). Choose it again.',
   'model-unavailable': 'The AI is not available right now. Your credit was not used. Try again later.',
   'generation-failed': 'The worksheet could not be made this time. Your credit was given back. Try again.',
   'too-few': 'The analysis needs at least 3 finished tries.',

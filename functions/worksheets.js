@@ -9,7 +9,9 @@ import { withCredits, generateBlock, earlierSentences, activeQuery, ms, promptVe
 import { decide, retirees } from './engines/pool.js';
 import { subtopicFor, seedLines, seedEntries } from './engines/topics.js';
 import { TEXT_FORMS, textFormLine } from './engines/generate.js';
-import { checkLook, checkTitle, swapCost } from './engines/worksheet.js';
+import { checkLook, checkTitle, swapCost, rewardPath, REWARD_IMAGE_MAX, REWARD_IMAGE_TYPE } from './engines/worksheet.js';
+import { getStorage } from 'firebase-admin/storage';
+import { randomUUID } from 'node:crypto';
 import { TYPE_IDS } from './engines/blocks/index.js';
 import { LEVELS, KINDS } from './engines/blocks/common.js';
 
@@ -45,6 +47,45 @@ export function keyParts(key) {
 
 // ---- title and look ----------------------------------------------------------------------------------------
 
+/** The image reward file of a sheet (SPEC 7.1), uploaded by the owner's browser (storage rules). */
+const rewardFile = (uid, worksheetId) => getStorage().bucket().file(rewardPath(uid, worksheetId));
+
+/**
+ * The tokened download link of a file (the link the Firebase console gives; the Writing Review pattern). Built
+ * from the file's download token, made once if it has none; the emulator's host in the emulator.
+ */
+async function downloadUrl(file, meta) {
+  let token = String(meta.metadata?.firebaseStorageDownloadTokens ?? '').split(',')[0];
+  if (!token) {
+    token = randomUUID();
+    await file.setMetadata({ metadata: { firebaseStorageDownloadTokens: token } });
+  }
+  const emu = process.env.FIREBASE_STORAGE_EMULATOR_HOST;
+  const host = emu ? `http://${emu.replace(/^https?:\/\//, '')}` : 'https://firebasestorage.googleapis.com';
+  return `${host}/v0/b/${file.bucket.name}/o/${encodeURIComponent(file.name)}?alt=media&token=${token}`;
+}
+
+/**
+ * The game settings with the image reward checked (SPEC 7.1): with an image reward the file must be a WebP of
+ * at most 2 MB at the sheet's path; its download link goes on the reward (reward.image; null while there is no
+ * file yet). Without an image reward an old file is deleted. A wrong file is deleted and refused ('bad-image').
+ */
+export async function withRewardImage(uid, worksheetId, game) {
+  const file = rewardFile(uid, worksheetId);
+  if (game?.reward?.kind !== 'image') {
+    await file.delete({ ignoreNotFound: true }).catch((e) => console.warn('reward delete', e?.message));
+    return game;
+  }
+  const [exists] = await file.exists();
+  if (!exists) return { ...game, reward: { ...game.reward, image: null } };
+  const [meta] = await file.getMetadata();
+  if (Number(meta.size) > REWARD_IMAGE_MAX || meta.contentType !== REWARD_IMAGE_TYPE) {
+    await file.delete({ ignoreNotFound: true }).catch(() => {});
+    fail('invalid-argument', 'bad-image');
+  }
+  return { ...game, reward: { ...game.reward, image: await downloadUrl(file, meta) } };
+}
+
 /** { worksheetId, title?, look? } → { ok }. Free (SPEC 9); allowed after sharing too (SPEC 7). */
 export const wsUpdateWorksheet = callable(async (req) => {
   const me = teacher(req);
@@ -60,7 +101,7 @@ export const wsUpdateWorksheet = callable(async (req) => {
     const l = checkLook(d.look);
     if (!l.ok) fail('invalid-argument', 'bad-request', { errors: l.errors });
     patch.skin = l.value.skin;
-    patch.game = l.value.game;
+    patch.game = await withRewardImage(me.uid, ref.id, l.value.game);
     patch.vault = l.value.vault;
   }
   if (!Object.keys(patch).length) fail('invalid-argument', 'bad-request');
@@ -74,6 +115,7 @@ export const wsDeleteWorksheet = callable(async (req) => {
   const { ref } = await ownSheet(req.data?.worksheetId, me.uid);
   if (await hasEditions(ref.id)) fail('failed-precondition', 'has-editions');
   await ref.delete();
+  await rewardFile(me.uid, ref.id).delete({ ignoreNotFound: true }).catch((e) => console.warn('reward delete', e?.message));
   return { ok: true };
 });
 

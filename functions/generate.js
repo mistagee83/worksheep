@@ -106,6 +106,9 @@ export async function generateBlock(req, taken, mockN = 1) {
 export const activeQuery = (key) => fs().collection(`wsBlockKeys/${key}/versions`).where('status', '==', 'active');
 export const ms = (t) => (t?.toMillis ? t.toMillis() : t instanceof Date ? t.getTime() : 0);
 
+/** A new sheet has no image file yet: the browser uploads it after this call, then saves the look again. */
+const noImageYet = (game) => (game?.reward?.kind === 'image' ? { ...game, reward: { ...game.reward, image: null } } : game);
+
 export const wsCreateWorksheet = callable(async (req) => {
   const me = teacher(req);
   const r = checkRequest(req.data);
@@ -198,7 +201,7 @@ export const wsCreateWorksheet = callable(async (req) => {
       tx.set(sheetRef, {
         owner: me.uid, title: topic.name, level: v.level, kind: v.kind, topicId: v.topicId, topic: topic.name,
         blocks: slots.map((s) => ({ key: s.key, version: s.plan.action === 'serve' ? out.get(s.i).id : s.ref.id, from: s.plan.action === 'serve' ? 'pool' : 'new' })),
-        skin: look.value.skin, game: look.value.game, vault: look.value.vault, origin: 'pool', swaps: 0, editions: 0,
+        skin: look.value.skin, game: noImageYet(look.value.game), vault: look.value.vault, origin: 'pool', swaps: 0, editions: 0,
         creditLedgerId: spend.ledgerId, createdAt: now, updatedAt: now,
       });
       return out;

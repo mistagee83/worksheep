@@ -1,0 +1,47 @@
+/* Skin "comic" (candidate, SPEC 11.2): thick outlines, halftone dots, hard offset shadows.
+   Only variables, the background and the mascot colours; the layout is sheet.css. */
+@import url('https://fonts.googleapis.com/css2?family=Bangers&family=Comic+Neue:wght@400;700&display=swap');
+
+[data-skin="comic"], body:has(main.student .sheet-host[data-skin="comic"]) {
+  --sk-bg: #FFE14D;
+  --sk-bg-image: radial-gradient(rgb(0 0 0 / .16) 1.6px, transparent 1.8px);
+  --sk-bg-size: 12px 12px;
+  --sk-surface: #FFFFFF;
+  --sk-text: #111111;
+  --sk-muted: #3F3F3F;
+  --sk-border: #111111;
+  --sk-border-width: 3px;
+  --sk-head-bg: #C8102E;
+  --sk-head-ink: #FFFFFF;
+  --sk-head-muted: #FFF2AE;
+  --sk-number-bg: #111111;
+  --sk-number-ink: #FFE14D;
+  --sk-primary: #FFE14D;
+  --sk-primary-ink: #111111;
+  --sk-choice-bg: #FFFFFF;
+  --sk-choice-border: #111111;
+  --sk-selected-bg: #1844C8;
+  --sk-selected-ink: #FFFFFF;
+  --sk-gap-bg: #FFF8D4;
+  --sk-gap-line: #111111;
+  --sk-active: #FFE14D;
+  --sk-active-ink: #111111;
+  --sk-accent: #C8102E;
+  --sk-accent-ink: #FFFFFF;
+  --sk-example-bg: #DCEAFF;
+  --sk-example-ink: #0B2A6B;
+  --sk-ok: #0E7A3A;
+  --sk-ok-bg: #DAF4E2;
+  --sk-ok-ink: #0A5228;
+  --sk-bad: #C8102E;
+  --sk-bad-bg: #FFE0E5;
+  --sk-bad-ink: #8A0B20;
+  --sk-focus: #1844C8;
+  --sk-font-display: 'Bangers', Impact, sans-serif;
+  --sk-display-spacing: .04em;
+  --sk-font-body: 'Comic Neue', 'Comic Sans MS', sans-serif;
+  --sk-radius: 12px;
+  --sk-radius-pill: 999px;
+  --sk-shadow: 4px 4px 0 #111111;
+  --sheep-ink: #111111;
+}

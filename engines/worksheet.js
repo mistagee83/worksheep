@@ -2,8 +2,15 @@
 // the look (skin, game options, vault), and the price of a block swap. The configurator (browser) and the functions
 // (wsCreateWorksheet, wsUpdateWorksheet, wsSwapBlock) check with the same code.
 
-/** Sheet skins (SPEC 11.2). The 4 alternatives come in F7; until then only the Hub look exists. */
-export const SKINS = Object.freeze([{ id: 'hub', label: 'Hub' }]);
+/** Sheet skins (SPEC 11.2): the Hub look (default) and the 5 alternatives the owner chose in F7. */
+export const SKINS = Object.freeze([
+  { id: 'hub', label: 'Hub' },
+  { id: 'notebook', label: 'Notebook' },
+  { id: 'comic', label: 'Comic' },
+  { id: 'meadow', label: 'Meadow' },
+  { id: 'night', label: 'Night' },
+  { id: 'arcade', label: 'Arcade' },
+]);
 export const SKIN_IDS = Object.freeze(SKINS.map((s) => s.id));
 
 /** Game options (SPEC 7.1): any mix of them on one worksheet (14/6). */
@@ -22,8 +29,13 @@ export const VAULT = Object.freeze({
 
 /** Streak goal: correct answers in a row. */
 export const STREAK_GOAL = Object.freeze({ min: 3, max: 20, default: 5 });
-/** Reward kinds a teacher sets here. An image reward needs the upload (F7). */
-export const REWARD_KINDS = Object.freeze(['text', 'link']);
+/** Reward kinds (SPEC 7.1). An image is uploaded by the teacher's browser (WebP, at most 2 MB) to
+    rewardPath(); the function checks the file and adds its download link (reward.image), never the browser. */
+export const REWARD_KINDS = Object.freeze(['text', 'link', 'image']);
+export const REWARD_IMAGE_MAX = 2 * 1024 * 1024;
+export const REWARD_IMAGE_TYPE = 'image/webp';
+/** The Storage path of a worksheet's image reward (SPEC 7.1). */
+export const rewardPath = (uid, worksheetId) => `ws/rewards/${uid}/${worksheetId}.webp`;
 export const REWARD_TEXT_MAX = 200;
 export const REWARD_URL_MAX = 500;
 export const TITLE_MAX = 80;
@@ -85,6 +97,9 @@ export function checkLook(input) {
     if (r.kind === 'text') {
       if (!text) errors.push('game.reward.text: empty');
       game.reward = { kind: 'text', text };
+    } else if (r.kind === 'image') {
+      // The caption is optional; the link to the file is added by the function (attachRewardImage).
+      game.reward = { kind: 'image', text };
     } else if (r.kind === 'link') {
       const url = typeof r.url === 'string' ? r.url.trim() : '';
       if (!isHttpsUrl(url)) errors.push('game.reward.url: not an https link');

@@ -7,6 +7,7 @@ import { firebase } from './firebase.js';
 import { esc, plural } from './ui.js';
 import { renderSheet } from './sheet/index.js';
 import { isCode, normaliseCode, editionPath, NICK_MAX } from '/engines/editions.js';
+import { checkOrder } from '/engines/game.js';
 
 const $app = document.getElementById('app');
 // Its own Firebase app: the anonymous student never touches a teacher's session in the same browser.
@@ -90,6 +91,12 @@ function saveLine() {
 }
 
 // ---- the sheet ---------------------------------------------------------------------------------------------
+// Whether this attempt opened a lightbulb or the vault (the "Curious mind" trophy, SPEC 7.1): a per-device
+// convenience in localStorage; the score never depends on it.
+const HELP_KEY = (id) => `ws-help:${id}`;
+const helpUsed = (id) => { try { return localStorage.getItem(HELP_KEY(id)) === '1'; } catch { return false; } };
+const rememberHelp = (id) => { try { localStorage.setItem(HELP_KEY(id), '1'); } catch { /* private mode */ } };
+
 let sheetNode = null; // the rendered sheet, kept while the attempt lasts (answers in progress stay)
 let doneBox = null;
 
@@ -103,7 +110,8 @@ function mountSheet() {
     const a = S.attempt;
     const saved = Object.fromEntries(Object.entries(a.blocks ?? {}).map(([i, b]) => [i, b.answers ?? {}]));
     renderSheet(sheetNode, { title: S.ed.title, level: S.ed.level, kind: S.ed.kind, blocks: S.ed.blocks }, {
-      skin: S.ed.skin, seed: `${S.ed.editionId}:${a.id}`, saved,
+      skin: S.ed.skin, seed: `${S.ed.editionId}:${a.id}`, saved, order: checkOrder(a.blocks),
+      game: S.ed.game, vault: S.ed.vault, help: helpUsed(`${S.ed.editionId}:${a.id}`), onHelp: () => rememberHelp(`${S.ed.editionId}:${a.id}`),
       onBlockChecked: (index, { answers }) => { queue.push({ index, answers }); flush(); },
       onDone: () => { paintDone(); },
     });
@@ -134,7 +142,7 @@ async function flush() {
     S.save = { state: 'saving', note: '' }; paintSave();
     try {
       const r = await fb.call('wsSaveBlock', { editionId: S.ed.editionId, attemptId: S.attempt.id, index: job.index, answers: job.answers });
-      S.attempt.blocks = { ...S.attempt.blocks, [job.index]: { answers: job.answers, score: r.score, max: r.max } };
+      S.attempt.blocks = { ...S.attempt.blocks, [job.index]: { answers: job.answers, score: r.score, max: r.max, savedAt: Date.now() } };
       S.attempt.total = r.total;
       S.attempt.finished = r.finished;
       queue.shift();

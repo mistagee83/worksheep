@@ -76,5 +76,24 @@ service firebase.storage {
       allow update, delete: if false;
     }
     // ---- end Writing Review ----
+
+    // ---- Worksheep (SPEC 7.1: a streak reward image; a hub-repo change, the copy here is for the emulator) ----
+    // The owner's browser uploads a WebP (at most 2 MB) for one of their own worksheets. The student never
+    // reads it from here: wsOpenEdition gives the tokened download link that wsUpdateWorksheet stored.
+    match /ws/rewards/{uid}/{file} {
+      function wsOwnSheet() {
+        return file.matches('[A-Za-z0-9]{10,40}[.]webp')
+          && firestore.get(/databases/(default)/documents/wsWorksheets/$(file.split('[.]')[0])).data.owner == uid;
+      }
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && request.resource.contentType == 'image/webp'
+        && request.resource.size <= 2 * 1024 * 1024
+        && wsOwnSheet();
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+    // ---- end Worksheep ----
   }
 }
