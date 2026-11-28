@@ -371,3 +371,19 @@ Indítás előtt: `git fetch` + `git status -sb` – a `main` naprakész, a munk
 **Hub-teendők az F8-ra (a hubban, innen nem telepíthető):** a rules új blokkjai (`wsEditions` + `attempts` + `analysis`, `wsCodes`); Firestore TTL a `wsEditions/*/attempts` `deleteAt` mezőjén; `user-data.js` (`wsEditions` alkollekciókkal, `also: wsCodes/<code>`).
 
 **STOP:** András próbája egy valódi csoporttal (SPEC 13, F5-kapu). Ehhez vagy élesítés kell (functions-deploy és a hub rules-blokkja, András jóváhagyásával), vagy a dev-gépen futó emulátor a helyi hálózaton (a `firebase.js` a LAN-címeket már az emulátorra köti, a dev-szerver minden címen figyel, de a `firebase.json` az emulátorokat `127.0.0.1`-re köti – ehhez `0.0.0.0` kellene; nem próbáltam). Melyik legyen, András döntése.
+
+## 2026-11-28 – Élesítés tesztelésre (András kérésére, az F8 egy része előrehozva)
+
+András hétvégén csak magával tud próbálni, és telefonon is meg akarja nézni, ezért kérte az élesítést (a hub még nincs hirdetve). Jóváhagyta a hub-oldali lépéseket és a konzolos beállításokat is.
+
+- Worksheep `main`: `4dfe848` (F5), `e0aa308` (`_redirects`: a cél `/student`, mert a Pages a `/student.html`-t `/student`-re irányítja, és a `/w/<kód>` elveszne), `4e6e462` (témaválasztó, lent).
+- Hub: a Worksheep rules-blokkja a hub `firestore.rules`-ában (hub `c82fdf5`, pusholva), `firebase deploy --only firestore:rules` a hubról. A hub fájlja a blokkon kívül azonos volt az itteni másolattal.
+- Hub admin → Credits: `worksheep/worksheet: 1`, `worksheep/regenerate: 1` („Credit settings saved”).
+- `firebase deploy --only functions:worksheep`: mind a 13 callable létrejött (europe-west1); a `WS_GEMINI_API_KEY` secret 1. verziója megvolt, a CLI hozzáférést adott a compute service accountnak.
+- Firebase Auth → Authorized domains: `worksheep.mrandrewshub.com`.
+- Cloudflare Pages: `worksheep` projekt a `mistagee83/worksheep` `main` ágából, build `node scripts/build-web.mjs`, kimenet `dist`; egyéni domain `worksheep.mrandrewshub.com` (a CNAME-et a Cloudflare vette fel), plusz `worksheep.pages.dev`. Az első push után a projekt egy ideig „disconnected from your Git account” volt, és az `e0aa308` nem épült meg; a GitHub-appnak volt hozzáférése a repóhoz, a következő push (`4e6e462`) már automatikusan épült.
+- `wsSyncTopics` élesben az admin-belépéssel: 79 téma `approved`.
+- Ellenőrizve `curl`-lel és böngészőben: `https://worksheep.mrandrewshub.com/` 200, `/w/ABC234` 200 (a kód az URL-ben marad), a tanári oldal belépve betölt, a témaválasztó a szint összes témáját mutatja. Lapot élesben nem készítettem (valódi kredit és Gemini-hívás) – ez András próbája.
+- Kimaradt (F8): a hub `sso.js` (`APP_ORIGINS`/`APP_NAMES`/`APP_PATHS`) – addig belépés közvetlenül a Worksheep oldalán; `user-data.js`; Firestore TTL a `deleteAt`-en; `hub/js/pricing.js` címkék; hub-termék; landing; admin felület.
+
+**Témaválasztó (András visszajelzése):** a gépelésre szűkülő 12 elemes lista helyett a szint és fajta összes témája kattintható listában látszik, ábécérendben, fölötte szűrőmező („Find a topic”) és a darabszám („34 topics for B1 grammar. Click one, or type to narrow the list.”); gépelésre a lista szűkül, a saját téma lehetősége változatlan.
