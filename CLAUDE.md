@@ -59,6 +59,7 @@ Ha a spec és ez a fájl ellentmond, a spec nyer, és ezt a fájlt kell javítan
 - Dev-szerver: `npm run serve`
 - Emulátorok: `npm run emulators` (auth, firestore, functions, storage; Firebase CLI kell). Modell az emulátorban: alapból mock; valódi hívás `WS_MOCK_MODEL=false` a `functions/.env.local`-ban.
 - Tesztek: `npm test`
+- 20 generált blokk átnézésre (futó emulátorral): `npm run generate:review` → `docs/generated-review.md`
 - Hub-modulok másolása: `npm run sync:hub` (`--check` csak jelez)
 - Engines a functionsbe: `npm run sync:engines` (functions-deploy előtt automatikus)
 - Statikus build: `npm run build:web` → `dist/`
@@ -69,7 +70,7 @@ Ha a spec és ez a fájl ellentmond, a spec nyer, és ezt a fájlt kell javítan
 
 - [x] F0 Előkészítés – spec a stackre, repóváz, blokkséma (`engines/blocks/`), 14 mintablokk (`samples/`), kabala és logó (lezárva 2026-11-27)
 - [x] F1 Megjelenítő – `public/js/sheet/`, `css/sheet.css`, `css/skins/hub.css`, előnézet `/dev/sheet.html`, telefonon kipróbálva (lezárva 2026-11-28)
-- [ ] F2 Generálás
+- [x] F2 Generálás – `functions/` (`wsCreateWorksheet`, `llm.js`, kredit), `engines/generate.js`, promptok v2, `npm run generate:review` (lezárva 2026-11-28)
 - [ ] F3 Készlet
 - [ ] F4 Konfigurátor
 - [ ] F5 Megosztás és eredmények

@@ -1,0 +1,2 @@
+version: 2
+This is a vocabulary block: every item tests a word or phrase from the topic's field, at this level. Use a different target word in every item. The sentence must give enough context to make only one word correct. Never offer a near-synonym or a word that also collocates (book / order tickets, trip / journey, big / large): a wrong option must be wrong in meaning, form or collocation, and clearly so.

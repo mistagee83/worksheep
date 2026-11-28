@@ -13,6 +13,7 @@
     "sync:hub": "node scripts/sync-hub.mjs",
     "sync:engines": "node scripts/sync-engines.mjs",
     "samples:review": "node scripts/samples-review.mjs",
-    "emulators": "npm run sync:engines && firebase emulators:start --only auth,firestore,functions,storage"
+    "emulators": "npm run sync:engines && firebase emulators:start --only auth,firestore,functions,storage",
+    "generate:review": "node scripts/generate-review.mjs"
   }
 }

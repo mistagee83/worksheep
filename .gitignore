@@ -39,3 +39,4 @@ dist/
 
 # Generated copies (scripts/sync-engines.mjs): engines/ and the Hub modules for the functions
 functions/engines/
+functions/samples/

@@ -105,3 +105,72 @@
 ## 2026-11-28 – F1 lezárva
 
 András telefonon kipróbálta a mintalapokat (a többszavas hibakereséssel együtt), az F1 lezárva. Következik az F2 (generálás), jóváhagyásra vár.
+
+## 2026-11-28 – F2: generálás (a valódi modellfutás és a 20 blokk átnézése még hátravan)
+
+**Elkészült**
+
+- `engines/generate.js` (tiszta, tesztelt): kérésellenőrzés (`checkRequest`: szint, fajta, téma 2–80 karakter, 3–6 blokktípus), `blockKeyOf`, `topicIdOf`; a modellnek adott séma (`modelSchema`: a `type`/`level`/`kind`/`topicId` mezőt a function tölti, a modell nem; `toModelSchema`: a Potluck alakja, a korlátok szövegként a leírásba kerülnek, a `check()` utólag kényszeríti); mintaválasztás (`pickSamples`: azonos típus, előbb azonos fajta, utána a közelebbi szint, legfeljebb 2); `sentencesOf` (a kulcs korábbi mondatai, az ismétlésszűréshez); `checkGenerated` (séma + `check()` + nincs ismétlés a korábbi verziókkal); `mockBlock` (a legközelebbi minta „Mock n:” jelöléssel, átmegy a `check()`-en, és a következő mock nem ismétli); `usageOf` / `sumUsage` / `costOf`.
+- `functions/`: `llm.js` (a Potluck hívásformája: Interactions API, `gemini-3.8-flash` egy konstansban, `ModelUnavailableError`, mock az emulátorban, `WS_GEMINI_API_KEY`), `credits.js` (a Potluck `credits.js`-e változatlan törzzsel: levonás tranzakcióban, visszaírás idempotensen), `common.js`, `samples.js`, `generate.js` → `wsCreateWorksheet`.
+- `wsCreateWorksheet`: tanár (nem anonim) → 1 kredit levonása (`worksheep/worksheet`) → blokkonként generálás (különböző kulcsok párhuzamosan, azonos kulcs egymás után) → ellenőrzés, hibánál egy javító próbálkozás a hibalistával → egyetlen batch-ben mentés: `wsBlockKeys/{key}` (+ `activeCount`), `wsBlockKeys/{key}/versions/{v}` (`block`, `status: active`, `reports`, `createdAt`, `model`, `promptVersion`, valamint `usage`, `attempts`, `createdBy`), `wsWorksheets/{id}` (hivatkozás a verziókra, `skin: hub`, `game: none`, `origin: pool`). Bármely hibánál visszaírás, a lap nem jön létre. Naplósor blokkonként: `ws-model` (típus, próbálkozás, ok, hibák, modell, promptverzió, tokenek).
+- Promptok (`functions/prompts/`, mind `version: 1`): `system.md`, `block.md`, `kind-grammar.md`, `kind-vocab.md` és típusonként egy fájl. A SPEC 6.3 szabályai + a minták szerinti elemszámok.
+- `npm run generate:review`: az emulátoron át (REST, függőség nélkül) egy friss tanárt hoz létre 100 kredittel, beírja az árlistasort, és 4 lapot kér 5–5 blokkal (minden típus grammarból és vocabból, A2–C1, a mintáktól eltérő témák: Past simple, Travel and holidays, The passive, The environment), majd `docs/generated-review.md`-be írja a 20 blokkot kulccsal, és blokkonként a tokeneket és a költséget (mostani és 2027-es ár).
+- `scripts/lib/block-md.mjs`: a blokk Markdown-alakja, közös a `samples:review`-val (a `docs/samples-review.md` tartalma nem változott).
+- `sync:engines` a `samples/`-t is átmásolja `functions/samples/`-be (gitignore). `functions/`-ben `npm install` a már deklarált függőségekkel (`package-lock.json` új).
+
+**Ellenőrzés**
+
+- `npm test`: 41 teszt zöld (10 új: kérés, kulcs, modellséma, mintaválasztás mind a 70 típus × fajta × szint kombinációra, mondatkinyerés, utóellenőrzés és ismétlés, `stamp`, mock mind a 14 típus × fajtára, promptfájlok és kitöltés, tokenek és költség).
+- Emulátorban mockkal: a `generate:review` 4 lapot, 20 blokkot hozott létre, mind átment a `check()`-en, a kredit 100 → 96. Külön szkripttel: kredit nélkül `insufficient`; rossz kérésnél `bad-request` a hibalistával; két azonos típusú blokk egy lapon és ugyanaz a kérés másodszor is sikerül (az ismétlésszűrés nem akad el); anonim fiók `teacher-only`, belépés nélkül `sign-in`. `WS_MOCK_MODEL=broken`-nel: mindkét próbálkozás elbukik, a hívás `generation-failed`, a naplóban levonás −1 és visszaírás +1, a kredit nem változott.
+- `npm run build:web` lefut.
+- **Nem próbáltam: valódi modellhívást.** Nincs `functions/.secret.local` (`WS_GEMINI_API_KEY`), így a `gemini-3.8-flash` elérhetőségét, a minőséget és a tényleges tokenköltséget még nem láttam. Ez kell a STOP-kapuhoz (20 blokk átnézése). Nem telepítettem semmit.
+
+**Saját döntések (egy sorban visszafordíthatók; jóváhagyásra)**
+
+- A modellnek a `SCHEMA` átalakított változata megy (a Potluck `toModelSchema` mintája: a `maxLength`/`minItems`/`maxItems` szövegként a leírásban), nem szó szerint ugyanaz az objektum, ahogy a SPEC 4.2 írja; az ellenőrzés a teljes sémával fut. Ha a valódi futás szerint a korlátok közvetlenül is mehetnek, egy sor visszaállítani.
+- Mintaforrás az F8-as admin felületig a `samples/` (a functionsbe másolva), nem a `wsSamples`.
+- Téma: szabad szöveg, a `topicId` a névből képzett slug, amíg a katalógus (F3) nincs meg; témamag nincs (F3).
+- A generált blokk már most bekerül a `wsBlockKeys/.../versions`-be; a 10-es plafon és a készletből adás az F3.
+- Egy lapon ugyanaz a típus többször is szerepelhet.
+- Gondolkodási szint: `medium` (a minőség miatt; a költségmérés mutatja meg, megéri-e).
+- Az árlistasort (`worksheep/worksheet: 1`) az emulátorba a `generate:review` írja; élesben az F8-ban kerül a `settings/credits`-be.
+
+## 2026-11-28 – F2: valódi modellfutás, 20 blokk átnézésre
+
+- András beírta a kulcsot a `functions/.secret.local`-ba (`GEMINI_API_KEY` néven; a változót `WS_GEMINI_API_KEY`-re neveztem át, az értékhez nem nyúltam), `WS_MOCK_MODEL=false`.
+- `npm run generate:review` → `docs/generated-review.md`: a `gemini-3.8-flash` elérhető. 4 lap, 20 blokk, mind **elsőre** átment a sémán, a `check()`-en és az ismétlésszűrésen (javító kör nem kellett). A kredit 100 → 96.
+- **Idő:** lapanként 64–105 s (5 blokk párhuzamosan; a leglassabb blokk dönt).
+- **Tokenek (blokkonként átlag):** 1631 bemenet, 484 kimenet, 4104 gondolkodás (737–9488 között szór; a `match` és az `mcq` kevés, az `error-hunt`, a `text-gap`, a `chips` és az `open-gap` sok). Költség blokkonként átlag $0.018 most, $0.037 2027-től; egy 5 friss blokkos lap kb. $0.09 / $0.18. Bizonytalan: nem ellenőriztem, hogy az API `total_output_tokens` értéke tartalmazza-e már a gondolkodást; ha igen, a költség a fentinél kicsit kisebb (felső becslés).
+- **Saját átolvasás (András átnézése előtt), gyenge pontok:**
+  - 2.5 chips (B1 vocab): „{1} [order / book] our flight tickets” – az „order” is védhető, ilyen nem lehetne.
+  - 1.3 open-gap (A2 grammar): mind a 8 válasz did / were / was / ago, kevés változatosság.
+  - 2.3 text-gap: az utasítás „by writing one word” (a diák koppint), és nem mondja ki a fölösleges szavakat; a mintákban ez benne van.
+  - 4.4 és 4.5 (C1 vocab) ugyanarról szól (vizes élőhelyek), sok közös szóval – a spec szerint a közös szólista szándékos (témamag, F3), de a két szöveg is hasonló.
+  - word-form: az elfogadott válaszok közt „'s being repaired”, „'ve been sent” – a mondatban előtte álló „it” / „should” miatt sosem egyezik, ártalmatlan.
+  - Jók: az mcq-k rossz opciói valós hibák, a B2 passive és a C1 vocab szintje rendben, az error-hunt többszavas hibái (have built → have been built, was occurred → occurred) helyesek.
+- Az emulátort a futás után leállítottam. Prompt nem változott (mind `version: 1`).
+- **STOP:** András átnézi a 20 blokkot (SPEC 13, F2-kapu). Utána: promptjavítás (a fenti pontok), és döntés a gondolkodási szintről (a `low` gyorsabb és olcsóbb, de a minőségét nem mértem) és az újragenerálás áráról (14/1).
+
+## 2026-11-28 – F2: promptjavítás (2. kör, András kérésére)
+
+**Változott**
+
+- Promptok `version: 2` (a `kind-grammar.md` maradt 1): `system.md` – a rossz opciókat még egyszer ellenőrizze; az elfogadott válasz önállóan töltse ki a hiányt (nincs „'ve”, „'s” a hiányon kívüli szóhoz); az utasítás a típusnál megadott szövegű. `kind-vocab.md` – rossz opció soha nem közeli szinonima vagy szintén illő kollokáció (book / order tickets). `open-gap.md` – legalább 5 különböző válaszszó, egyik sem kétszernél többször. `text-gap.md` – a diák koppint, nem ír; az utasítás kimondja a fölösleges szavak valódi számát. Minden típusfájl megadja az utasítás szövegét.
+- `engines/generate.js` `textFormLine()`: a lap szöveges blokkjai (text-gap, chips) különböző szövegformát kapnak (történet, e-mail, blogbejegyzés, cikk, leírás, beszámoló), kérésenként véletlen kezdőponttal; `block.md` `{{textForm}}`. Új teszt; `npm test` 42 zöld.
+- Az 1. kör eredménye összehasonlításnak: `docs/generated-review-v1.md`; a 2. kör: `docs/generated-review.md`.
+
+**A 2. kör (ugyanaz a 4 lap, valódi modell)**
+
+- 20/20 blokk elsőre átment; lapanként 70–112 s; blokkonként átlag 1778 bemenet, 498 kimenet, 4244 gondolkodás token, $0.019 most, $0.038 2027-től (a hosszabb prompt miatt alig drágább).
+- Javult: a text-gap utasítások mind „Complete the text with the words in the box. Use each word once. There are two extra words.”, és a szám mindhárom blokkban egyezik a szóbankkal; a chips rossz opciói egyértelműen rosszak (book / order típusú pár nincs); a contracted alakok a hiányon kívüli szóval eltűntek; a B1 vocab két szövege már különböző helyzet és forma.
+- Maradt:
+  - C1 vocab: a 4.4 (cikk) és a 4.5 (leírás) formája más, de mindkettő a tőzeglápokról szól – a téma szűkítése a vocab-szólistával (témamag, F3) vagy a lap többi blokkjának ismeretével oldható meg, a szövegforma ehhez kevés.
+  - A2 open-gap: a válaszok változatosabbak (was, didn't, were, did, wasn't, weren't), de a past simple A2-n szinte csak be/do segédigéből áll – ez a téma természete. A „didn't | did not” egy szóként kért hiánynál két szót is elfogad.
+  - 2.5 chips {8} „as a souvenir / memory of the trip” – a „memory” határeset.
+- Az emulátort leállítottam. STOP: András átnézi a 2. kört.
+
+## 2026-11-28 – F2 lezárva
+
+- András a 2. kör 20 blokkját (`docs/generated-review.md`, promptok v2) megfelelőnek találta, az F2 kész.
+- Továbbvitt pontok: a lap szöveges blokkjainak témaátfedése (C1 vocab) a témamaggal az F3-ban; az újragenerálás ára (SPEC 14/1) a mért költségből (blokkonként kb. $0.019, 2027-től $0.038; 5 friss blokkos lap kb. $0.10 / $0.19) – András döntése; a gondolkodási szint (`medium`) marad, amíg más döntés nincs.
+- Következő: F3 Készlet – csak András indítására.

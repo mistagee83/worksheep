@@ -1,12 +1,15 @@
-// Copies engines/ (block modules, pool logic, Hub copies) into functions/engines/,
-// so the Cloud Functions use exactly the code the browser uses. Runs before every functions deploy
-// (firebase.json predeploy). functions/engines/ is gitignored: never edit it.
+// Copies engines/ (block modules, generation logic, Hub copies) into functions/engines/, so the Cloud
+// Functions use exactly the code the browser uses, and samples/ into functions/samples/ (the RAG source
+// until the admin page moves them to wsSamples, SPEC 6.1). Runs before every functions deploy
+// (firebase.json predeploy) and before the emulators. Both copies are gitignored: never edit them.
 import { cpSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const target = join(root, 'functions', 'engines');
-rmSync(target, { recursive: true, force: true });
-cpSync(join(root, 'engines'), target, { recursive: true });
-console.log('functions/engines/ refreshed from engines/');
+for (const dir of ['engines', 'samples']) {
+  const target = join(root, 'functions', dir);
+  rmSync(target, { recursive: true, force: true });
+  cpSync(join(root, dir), target, { recursive: true });
+}
+console.log('functions/engines/ and functions/samples/ refreshed');
