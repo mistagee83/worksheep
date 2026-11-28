@@ -349,7 +349,9 @@ function topicStep() {
       <button class="btn btn--ghost btn--small" type="button" data-cleartopic ${off()}>Change</button></div>
       ${own ? '<p class="muted small">Your own topic. Only you can use it until an admin adds it to the shared list.</p>' : ''}`;
   }
-  const suggestions = suggestTopics(topics(), text, filter, text ? 8 : 12);
+  // Every topic of this level and kind is on show, A to Z; typing only narrows the list (András, 2026-11-28).
+  const all = topicsFor(topics(), filter).sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
+  const suggestions = text.trim() ? suggestTopics(all, text, filter, all.length) : all;
   const exact = text.trim() ? findTopic(topics(), text, filter) : null;
   const m = c.match;
   let matchBox = '';
@@ -362,10 +364,14 @@ function topicStep() {
   }
   const own = text.trim().length >= 2 && !exact
     ? `<button class="btn btn--ghost btn--small" type="button" data-owntopic ${off()}>${S.busy === 'match' ? 'Checking the topic…' : `Use “${esc(text.trim())}” as my topic`}</button>` : '';
-  return `<div class="field"><label for="cfg-topic">Topic</label>
-    <input id="cfg-topic" type="text" data-k="topic" value="${esc(text)}" maxlength="80" autocomplete="off" placeholder="For example ${c.kind === 'grammar' ? 'present perfect' : 'travel'}"></div>
+  const count = text.trim()
+    ? `${plural(suggestions.length, 'topic')} of ${all.length} match “${text.trim()}”.`
+    : `${plural(all.length, 'topic')} for ${c.level} ${KIND_LABEL[c.kind].toLowerCase()}. Click one, or type to narrow the list.`;
+  return `<div class="field"><label for="cfg-topic">Find a topic</label>
+    <input id="cfg-topic" type="search" data-k="topic" value="${esc(text)}" maxlength="80" autocomplete="off" placeholder="For example ${c.kind === 'grammar' ? 'present perfect' : 'travel'}"></div>
+    <p class="muted small">${esc(count)}</p>
     ${suggestions.length ? `<ul class="plain suggest">${suggestions.map((x) => `<li><button type="button" class="suggest-item" data-picktopic="${esc(x.id)}" ${off()}>${esc(x.name)}${x.status === 'private' ? ' <span class="muted small">(your topic)</span>' : ''}</button></li>`).join('')}</ul>`
-    : text.trim() ? '<p class="muted small">No topic in the list matches this.</p>' : ''}
+    : text.trim() ? '<p class="muted small">No topic in the list matches this. You can use it as your own topic.</p>' : ''}
     ${own}${matchBox}`;
 }
 
