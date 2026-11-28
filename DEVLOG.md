@@ -535,3 +535,8 @@ Indítás előtt: `git fetch` + `git status -sb` – a `main` naprakész, a munk
 - **Költség:** az 1. futás blokkonként átlag $0.033 (2027-től $0.066), az F2-es $0.019 helyett: a gondolkodás 4,2 ezerről 7,7 ezer tokenre nőtt (a témamag és a kötelező `points` miatt). A 2. futás $0.028 blokkonként. A két futás összesen kb. $0.80 volt.
 - Nem változott a megjelenítő: a lightbulb mindkét hivatkozást mutatja. Ha András szerint a második hivatkozás még így is zavaró, egy sorban átállítható, hogy csak az elsőt mutassa.
 - Az emulátort leállítottam, a `functions/.env.local` végig `false` maradt (valódi modell). `npm test`: 93 zöld.
+
+## 2026-11-28 – F7 élesítve (András jóváhagyásával), a képes jutalom nélkül
+
+- `firebase deploy --only functions:worksheep`: mind a 15 callable frissítve (europe-west1), utána push a `main`-re (a Cloudflare Pages élesíti a felületet).
+- **Még nem él:** a hub `storage.rules`-ának Worksheep-blokkja nincs telepítve, ezért élesben a képes jutalom feltöltése elutasítódik (a tanár hibaüzenetet kap, a lap elkészül). Ehhez a hub repójában kell a blokk és `firebase deploy --only storage` a hubról – András külön döntése.
