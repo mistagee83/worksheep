@@ -1,2 +1,3 @@
 # Cloudflare Pages: the student link /w/<code> (SPEC 8.1) is the student page; the code stays in the address.
-/w/*  /student.html  200
+# The target has no .html: Pages would redirect /student.html to /student and drop the code.
+/w/*  /student  200
