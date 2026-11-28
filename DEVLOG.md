@@ -565,3 +565,10 @@ Indítás előtt: `git fetch` + `git status -sb` – a `main` naprakész, a munk
 - Javítás (András képernyőképe, tanári előnézet vault nélkül): a „Trophies” gomb kilógott a sávból. A sáv most rács: a streak és a szint egymás mellett, a gombok alatta két oszlopban; páratlan utolsó elem a teljes sort kapja; 560 px alatt a streak és a szint külön sorban. Böngészőben ellenőrizve 375, 560 és 721 px szélesen, vaulttal és nélküle: semmi nem lóg ki.
 
 **Saját döntések (egy sorban visszafordíthatók; jóváhagyásra):** a „Check” gomb a módosításig tiltva marad egy rossz próba után (ne lehessen ugyanazt kétszer beküldeni); a felfedés után is marad a kereszt; a félbehagyott blokk újratöltéskor elölről indul (a próbák nem mentődnek a szerverre).
+
+## 2026-11-28 – F7 lezárva
+
+- András élesben kipróbálta (streak elemenkénti ellenőrzéssel, kinézetek, képes jutalom, lightbulb és vault), rendben találta; az F7 lezárva.
+- Élesben: functions (`worksheep` codebase), a felület (`main`), a hub `storage.rules` Worksheep-blokkja.
+- Továbbvitt pontok: az error-hunt elemenkénti ellenőrzése csak kódszinten próbált (a bemutatón nincs ilyen blokk); a blokkonkénti generálás költsége a témamag és a `points` óta kb. $0.03 (2027-től $0.06); F8: a hub `user-data.js`-ébe a `ws/rewards/<uid>/` mappa.
+- Következő: F8 Publikálás – csak András indítására.
