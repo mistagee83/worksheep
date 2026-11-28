@@ -1,5 +1,7 @@
-// Sharing and results (SPEC 8): editions with a short code, the student's attempts (nickname, anonymous Auth,
-// one block saved at a time), and the teacher's tools on an edition (label, close and reopen, delete a row).
+// Sharing and results (SPEC 8): rooms (open 24 hours) and homework (open for the days the teacher sets), each
+// with a short code; the student's attempts (nickname, anonymous Auth, one block saved at a time); and the
+// teacher's tools (label, close, delete a row). A closed or expired edition never opens again: the teacher
+// opens a new one with a new code. Expiry needs no scheduler: every read checks closesAt (isOpen).
 // The score the teacher sees is always worked out here from the stored key (SPEC 8.2), never taken from the
 // browser. No AI runs while a student works (SPEC 2.2); the only model call is the topic seed for the vault
 // copy when a teacher shares a sheet whose topic has no seed at that level yet (free, once, SPEC 5.4).
@@ -10,7 +12,7 @@ import { ensureSeed } from './topics.js';
 import { scoreBlock } from './engines/blocks/index.js';
 import { checkSeed } from './engines/topics.js';
 import {
-  isCode, normaliseCode, randomCode, checkLabel, normaliseNick, uniqueNick, cleanAnswers, deleteAtFrom, vaultOf,
+  isCode, normaliseCode, randomCode, checkLabel, checkShare, closesAtFor, isOpen, normaliseNick, uniqueNick, cleanAnswers, deleteAtFrom, vaultOf,
   ATTEMPTS_PER_EDITION, SAVES_PER_MINUTE,
 } from './engines/editions.js';
 
@@ -65,7 +67,7 @@ async function vaultCopy(sheet) {
 // ---- the teacher: share, label, close, delete a row (SPEC 8.1, 8.3) -----------------------------------------
 
 /**
- * { worksheetId, label? } → { editionId, code }. Free (SPEC 9). The edition keeps the sheet's block list
+ * { worksheetId, label?, mode: 'room' | 'homework', days? } → { editionId, code, closesAt }. Free (SPEC 9). The edition keeps the sheet's block list
  * (a shared sheet's blocks never change, SPEC 3.2) and, with the vault on, a copy of the vault (SPEC 7.2).
  */
 export const wsCreateEdition = callable(async (req) => {
@@ -74,6 +76,8 @@ export const wsCreateEdition = callable(async (req) => {
   if (!idOk(d.worksheetId)) fail('invalid-argument', 'bad-request');
   const label = checkLabel(d.label);
   if (!label.ok) fail('invalid-argument', 'bad-label');
+  const share = checkShare({ mode: d.mode, days: d.days });
+  if (!share.ok) fail('invalid-argument', 'bad-request', { errors: share.errors });
   const sheetRef = fs().doc(`wsWorksheets/${d.worksheetId}`);
   const sheet = (await sheetRef.get()).data();
   if (!sheet || sheet.owner !== me.uid) fail('not-found', 'no-worksheet');
@@ -92,27 +96,34 @@ export const wsCreateEdition = callable(async (req) => {
 
   const ref = fs().collection('wsEditions').doc();
   const now = FieldValue.serverTimestamp();
-  // A free code: a few tries in a transaction (31^6 codes, so a clash is rare).
-  for (let i = 0; i < 8; i += 1) {
+  // A free code: a few tries in a transaction. A code whose edition is closed or expired is free again.
+  for (let i = 0; i < 12; i += 1) {
     const code = randomCode();
     const codeRef = fs().doc(`wsCodes/${code}`);
     const ok = await fs().runTransaction(async (tx) => {
-      if ((await tx.get(codeRef)).exists) return false;
-      tx.set(codeRef, { editionId: ref.id, status: 'open', createdAt: now });
+      const held = await tx.get(codeRef);
+      if (held.exists) {
+        const other = await tx.get(editionRef(held.get('editionId')));
+        if (other.exists && isOpen(other.data())) return false;
+      }
+      const opened = new Date();
+      const closesAt = closesAtFor(share.value, opened);
+      tx.set(codeRef, { editionId: ref.id, status: 'open', closesAt, createdAt: now });
       tx.set(ref, {
         worksheetId: d.worksheetId, owner: me.uid, label: label.value, code, status: 'open',
+        mode: share.value.mode, days: share.value.days, openedAt: opened, closesAt,
         blocks: sheet.blocks.map((b) => (b.block ? { block: b.block } : { key: b.key, version: b.version })),
         max, vault, attempts: 0, finished: 0, nicks: {}, createdAt: now, updatedAt: now,
       });
       tx.update(sheetRef, { editions: FieldValue.increment(1), updatedAt: now });
-      return true;
+      return { code, closesAt };
     });
-    if (ok) return { editionId: ref.id, code };
+    if (ok) return { editionId: ref.id, code: ok.code, closesAt: ok.closesAt.toISOString() };
   }
   fail('internal', 'no-code');
 }, AI);
 
-/** { editionId, label?, status? } → { ok }. Closing stops new attempts and saves; it can be reopened. */
+/** { editionId, label?, status: 'closed'? } → { ok }. Closing stops new attempts and saves for good. */
 export const wsUpdateEdition = callable(async (req) => {
   const me = teacher(req);
   const d = req.data ?? {};
@@ -124,15 +135,18 @@ export const wsUpdateEdition = callable(async (req) => {
     patch.label = l.value;
   }
   if (d.status !== undefined) {
-    if (!['open', 'closed'].includes(d.status)) fail('invalid-argument', 'bad-request');
-    patch.status = d.status;
-    patch[d.status === 'closed' ? 'closedAt' : 'reopenedAt'] = FieldValue.serverTimestamp();
+    if (d.status !== 'closed') fail('invalid-argument', 'bad-request'); // no reopening: a new room has a new code
+    if (data.status === 'open') { patch.status = 'closed'; patch.closedAt = FieldValue.serverTimestamp(); }
   }
-  if (!Object.keys(patch).length) fail('invalid-argument', 'bad-request');
-  const batch = fs().batch();
-  batch.update(ref, { ...patch, updatedAt: FieldValue.serverTimestamp() });
-  if (patch.status) batch.update(fs().doc(`wsCodes/${data.code}`), { status: patch.status });
-  await batch.commit();
+  if (d.label === undefined && d.status === undefined) fail('invalid-argument', 'bad-request');
+  if (!Object.keys(patch).length) return { ok: true };
+  await fs().runTransaction(async (tx) => {
+    const codeRef = fs().doc(`wsCodes/${data.code}`);
+    const c = patch.status ? await tx.get(codeRef) : null;
+    tx.update(ref, { ...patch, updatedAt: FieldValue.serverTimestamp() });
+    // The code is free for a new edition; until one takes it, the old link still says "closed".
+    if (c?.exists && c.get('editionId') === ref.id) tx.update(codeRef, { status: 'closed' });
+  });
   return { ok: true };
 });
 
@@ -186,8 +200,8 @@ export const wsOpenEdition = callable(async (req) => {
   const sheet = (await fs().doc(`wsWorksheets/${e.worksheetId}`).get()).data();
   if (!sheet) fail('not-found', 'no-edition');
   const { latest, count } = await latestAttempt(eSnap.id, me.uid);
-  const head = { editionId: eSnap.id, code, status: e.status, title: sheet.title, level: sheet.level, kind: sheet.kind, skin: sheet.skin ?? 'hub', max: e.max };
-  if (e.status !== 'open') return { ...head, attempt: attemptView(latest), tries: count };
+  const head = { editionId: eSnap.id, code, status: isOpen(e) ? 'open' : 'closed', mode: e.mode ?? 'room', closesAt: e.closesAt?.toDate?.().toISOString() ?? null, title: sheet.title, level: sheet.level, kind: sheet.kind, skin: sheet.skin ?? 'hub', max: e.max };
+  if (!isOpen(e)) return { ...head, attempt: attemptView(latest), tries: count };
   return { ...head, vault: e.vault ?? null, blocks: await blocksOf(e), attempt: attemptView(latest), tries: count };
 });
 
@@ -204,7 +218,7 @@ export const wsStartAttempt = callable(async (req) => {
   return fs().runTransaction(async (tx) => {
     const e = await tx.get(ref);
     if (!e.exists) fail('not-found', 'no-edition');
-    if (e.get('status') !== 'open') fail('failed-precondition', 'closed');
+    if (!isOpen(e.data())) fail('failed-precondition', 'closed');
     const { latest, count } = await latestAttempt(ref.id, me.uid, tx);
     if (latest && !latest.get('finishedAt')) return { attempt: attemptView(latest), tries: count };
     if ((e.get('attempts') ?? 0) >= ATTEMPTS_PER_EDITION) fail('resource-exhausted', 'edition-full');
@@ -239,7 +253,7 @@ export const wsSaveBlock = callable(async (req) => {
   const ref = editionRef(d.editionId);
   const e = (await ref.get()).data();
   if (!e) fail('not-found', 'no-edition');
-  if (e.status !== 'open') fail('failed-precondition', 'closed');
+  if (!isOpen(e)) fail('failed-precondition', 'closed');
   const index = d.index;
   if (!Number.isInteger(index) || index < 0 || index >= (e.blocks ?? []).length) fail('invalid-argument', 'bad-request');
   const blocks = await blocksOf(e);
@@ -251,7 +265,7 @@ export const wsSaveBlock = callable(async (req) => {
   const aRef = attemptsOf(ref.id).doc(d.attemptId);
   return fs().runTransaction(async (tx) => {
     const [eNow, a] = [await tx.get(ref), await tx.get(aRef)];
-    if (eNow.get('status') !== 'open') fail('failed-precondition', 'closed');
+    if (!isOpen(eNow.data())) fail('failed-precondition', 'closed');
     if (!a.exists || a.get('deviceUid') !== me.uid) fail('not-found', 'no-attempt');
     const saved = a.get('blocks') ?? {};
     if (saved[index]) return { score: saved[index].score, max: saved[index].max, total: a.get('total') ?? 0, finished: Boolean(a.get('finishedAt')) };

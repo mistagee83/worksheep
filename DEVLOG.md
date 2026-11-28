@@ -387,3 +387,25 @@ András hétvégén csak magával tud próbálni, és telefonon is meg akarja n�
 - Kimaradt (F8): a hub `sso.js` (`APP_ORIGINS`/`APP_NAMES`/`APP_PATHS`) – addig belépés közvetlenül a Worksheep oldalán; `user-data.js`; Firestore TTL a `deleteAt`-en; `hub/js/pricing.js` címkék; hub-termék; landing; admin felület.
 
 **Témaválasztó (András visszajelzése):** a gépelésre szűkülő 12 elemes lista helyett a szint és fajta összes témája kattintható listában látszik, ábécérendben, fölötte szűrőmező („Find a topic”) és a darabszám („34 topics for B1 grammar. Click one, or type to narrow the list.”); gépelésre a lista szűkül, a saját téma lehetősége változatlan.
+
+## 2026-11-28 – Megosztás: szoba és házi (András döntése, SPEC 3. és 8.1, 10.)
+
+**Miért:** a link eddig a kézi lezárásig élt, és újra is nyitható volt. András a hub többi appjának szobás logikáját kérte.
+
+**Döntések (András):** szoba 24 óráig, vagy amíg a tanár be nem zárja; bezárt szoba nem nyílik újra, helyette új szoba új kóddal; házi külön „Homework” gombbal, a tanár adja meg a napok számát.
+
+**Saját döntések (egy sorban visszafordíthatók; jóváhagyásra):** a házi 1–30 napig, alapból 7; a kód 5 karakter (Hubbaloo), csak a nyitott kiadások között egyedi; szoba nyitásakor a QR rögtön nagyban jelenik meg; címke nélkül a név „Room <kód>” / „Homework <kód>”; a bezárt kód dokumentuma megmarad („closed”), amíg egy új kiadás meg nem kapja, így a régi linken a diák a lezárt üzenetet és a saját pontját látja.
+
+**Elkészült**
+
+- `engines/editions.js`: `CODE_LENGTH` 5; `MODES`, `ROOM_HOURS` (24), `HOMEWORK_DAYS` (1–30, 7), `checkShare`, `closesAtFor`, `isOpen` (nyitott = `status: open` és `closesAt` előtt; `closesAt` nélkül zárt).
+- `functions/editions.js`: `wsCreateEdition` `{ mode, days }`-t vesz, `openedAt`, `closesAt`, `mode`, `days` a kiadáson; a kódfoglalás átveszi a zárt vagy lejárt kiadás kódját. `wsUpdateEdition` csak bezár (újranyitás `bad-request`), a kód `closed` lesz. `wsOpenEdition`, `wsStartAttempt`, `wsSaveBlock` az `isOpen`-t nézi, így a lejárat ütemezett function nélkül működik.
+- Tanári oldal: „Share with students” → „Open a room” és „Homework” (napok mezővel, „Give as homework”); a lista „Open now” és „Closed” részre bomlik, típus- és állapotjelvénnyel, „Open until …” / „Closed …” sorral; zárt kiadásnál nincs QR és kód. Eredménynézet: „Close the room / homework”, újranyitás nincs; zárt kiadásnál a lapra mutató tanács. Percenként újrarajzol, hogy a lejárat látszódjon.
+- Diákoldal és főoldal: 5 karakteres kód; a lezárt üzenet új kódot kér a tanártól.
+
+**Ellenőrzés**
+
+- `npm test`: 76 zöld (új: szoba és házi, napkorlát, záróidő, `isOpen` minden időalakkal; 5 karakteres kód).
+- Emulátorban mockkal (a korábbi F5-szkript bővítve), mind OK: a szoba 24 órával a nyitás után zár; a házi 3 nap után; 31 nap és ismeretlen mód `bad-request`; újranyitás `bad-request`, címke bezárás után is átírható; lejárt házinál (a `closesAt` visszaállítva) az indítás `closed`, a megnyitás „closed”; a korábbi F5-ellenőrzések is zöldek maradtak.
+- Böngészőben: szoba nyitása → a QR nagyban; házi 3 napra; a lista két nyitott tétellel, záróidővel; a szoba bezárása az eredménynézetből → „The room is closed.”, a lapon a „Closed” részbe kerül.
+- **Nem próbáltam:** a kód átvételét egy zárt kiadástól (a kód véletlen, emulátorban nem kényszeríthető; a tranzakció logikája rövid, de nem futott); telefonon.

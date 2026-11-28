@@ -207,3 +207,5 @@ table.results { border-collapse: collapse; width: 100%; font: var(--text-body-sm
 .student-done .card { margin: 0 auto; max-width: 560px; }
 /* A wide results table scrolls inside its box; the page column never grows past the screen. */
 .page, .page .stack-sm { grid-template-columns: minmax(0, 1fr); }
+.edition--closed .edition-name { color: var(--c-muted); }
+.homework-row { align-items: flex-end; }

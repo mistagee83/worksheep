@@ -1,12 +1,15 @@
-// Editions and attempts (SPEC 8): short codes, nicknames, the answers a student may send, the teacher's
+// Editions – rooms and homework – and attempts (SPEC 8): short codes, how long an edition is open, nicknames, the answers a student may send, the teacher's
 // results (first and best attempt per student, 14/7), the most-missed items and the CSV export. Pure and
 // dependency-free: the functions, the student page and the teacher page all use it.
 
 // ---- codes (SPEC 8.1) --------------------------------------------------------------------------------------
 
-/** Edition codes: 6 characters without the ones that look alike (no 0/O, 1/I/L), as Hubbaloo's room codes. */
+/**
+ * Codes: 5 characters without the ones that look alike (no 0/O, 1/I/L), as Hubbaloo's room codes. A code is
+ * unique among the open editions only: a closed or expired one gives its code back (SPEC 8.1).
+ */
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-export const CODE_LENGTH = 6;
+export const CODE_LENGTH = 5;
 export const isCode = (s) => typeof s === 'string' && s.length === CODE_LENGTH && [...s].every((c) => CODE_ALPHABET.includes(c));
 /** What a student typed or a link carried: upper case, no spaces or dashes; O → 0 is not guessed. */
 export const normaliseCode = (s) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LENGTH);
@@ -15,6 +18,33 @@ export const randomCode = (rand = Math.random) =>
   Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[Math.floor(rand() * CODE_ALPHABET.length)]).join('');
 /** The student link of a code. */
 export const editionPath = (code) => `/w/${code}`;
+
+// ---- rooms and homework (SPEC 8.1) -------------------------------------------------------------------------
+
+/** A room is open for 24 hours (or until the teacher closes it); homework for the days the teacher sets. */
+export const MODES = Object.freeze(['room', 'homework']);
+export const ROOM_HOURS = 24;
+export const HOMEWORK_DAYS = Object.freeze({ min: 1, max: 30, default: 7 });
+
+/** { mode, days? } → { ok, value: { mode, days } } (days only for homework, a whole number in range). */
+export function checkShare(input) {
+  const v = input && typeof input === 'object' ? input : {};
+  const mode = v.mode ?? 'room';
+  if (!MODES.includes(mode)) return { ok: false, errors: ['mode'] };
+  if (mode === 'room') return { ok: true, value: { mode, days: null } };
+  const days = v.days ?? HOMEWORK_DAYS.default;
+  if (!Number.isInteger(days) || days < HOMEWORK_DAYS.min || days > HOMEWORK_DAYS.max) return { ok: false, errors: ['days'] };
+  return { ok: true, value: { mode, days } };
+}
+
+/** When an edition opened at `from` closes by itself. */
+export function closesAtFor({ mode, days }, from = new Date()) {
+  const hours = mode === 'homework' ? days * 24 : ROOM_HOURS;
+  return new Date(from.getTime() + hours * 3600e3);
+}
+
+/** Open: not closed by the teacher and not past its closing time. An edition without one counts as closed. */
+export const isOpen = (e, now = Date.now()) => e?.status === 'open' && ms(e.closesAt) > now;
 
 // ---- limits (SPEC 8.2, 10) ---------------------------------------------------------------------------------
 
@@ -89,7 +119,8 @@ export function cleanAnswers(block, answers) {
 
 // ---- results (SPEC 8.3, 14/7) ------------------------------------------------------------------------------
 
-const ms = (v) => (v?.toMillis ? v.toMillis() : typeof v === 'number' ? v : v instanceof Date ? v.getTime() : v?._seconds ? v._seconds * 1000 : 0);
+/** A time as ms: Firestore Timestamp, Date, number, REST string or { _seconds }. */
+function ms(v) { return v?.toMillis ? v.toMillis() : typeof v === 'number' ? v : v instanceof Date ? v.getTime() : v?._seconds ? v._seconds * 1000 : typeof v === 'string' ? Date.parse(v) || 0 : 0; }
 
 /** Time spent on an attempt in ms (finished ones only), or null. */
 export const durationOf = (a) => (a?.finishedAt && a?.startedAt ? Math.max(0, ms(a.finishedAt) - ms(a.startedAt)) : null);

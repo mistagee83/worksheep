@@ -65,7 +65,7 @@ A tanár hét lépésben jut el a megosztható linkig; a kredit a 6. lépésnél
 4. **Feladattípusok:** a tanár blokkokat tesz a feladatlapra, és sorrendbe rakja őket. Keret: 3–6 blokk feladatlaponként.
 5. **Megjelenés:** kinézet (5 közül), a gamifikáció jelölőnégyzetekkel (streak, szintlépés, trófeák; bármelyik együtt), streaknél a cél hossza és a jutalom, valamint a vault be- vagy kikapcsolása (7.2).
 6. **Generálás:** `wsCreateWorksheet` callable – kreditlevonás, blokkonként készlet vagy generálás, mentés, majd előnézet. Az előnézetben a tanár egy-egy blokkot lecserélhet („Swap this block”, `wsSwapBlock`); laponként az első 2 csere ingyenes, utána cserénként 1 kredit (3.2, 9.).
-7. **Megosztás:** a tanár kiadást hoz létre, és megkapja a linket (és QR-kódot).
+7. **Megosztás:** a tanár szobát nyit (órára, 24 óra) vagy házit ad (napokra), és megkapja a kódot, a linket és a QR-kódot (8.1).
 
 Felirat generálás alatt: „Making your worksheet…” – semleges, így a készletből kiszolgált lapnál sem állít valótlant. Minden UI-szöveg angol, a hub hangján (tanár beszél tanárhoz, mondatkezdő nagybetű, nincs felkiáltójel és emoji).
 
@@ -233,9 +233,13 @@ A diák a linkre kattint, becenevet ír, kitölti a lapot; a tanár a saját fel
 
 ### 8.1 Kiadás
 
-- Egy feladatlapból több kiadás készíthető, mindegyik saját linkkel (`worksheep.mrandrewshub.com/w/<kód>`, 6 karakteres kód, `wsCodes`) és szabadon beírható címkével. A kiadás az egyetlen egység, amelyhez eredmények tartoznak.
+- A kiadás kétféle, a hub többi appjának szobás mintájára (eldőlt 2026-11-28):
+  - **Szoba** („Open a room”): órára; 24 óráig nyitva, vagy amíg a tanár be nem zárja.
+  - **Házi feladat** („Homework”): a tanár megadja, hány napig elérhető (1–30, alapból 7); addig nyitva, vagy amíg be nem zárja.
+- Egy feladatlapból több szoba és házi is nyitható, mindegyik saját kóddal (`worksheep.mrandrewshub.com/w/<kód>`, 5 karakter, `wsCodes`) és szabadon beírható címkével. A kiadás az egyetlen egység, amelyhez eredmények tartoznak; ezek a bezárás után is megmaradnak.
 - Új kiadás ingyenes.
-- A tanár bármikor lezárhatja; utána a link nem fogad új kitöltést és mentést. Újra megnyitható; a címke átírható (eldőlt 2026-11-28).
+- A bezárt vagy lejárt kiadás nem nyílik újra (a diák a „lezárva” üzenetet és a saját pontját látja); újra használni új szobával vagy új házival lehet, új kóddal. A kód csak a nyitott kiadások között egyedi: bezárás vagy lejárat után új kiadás megkaphatja. A lejárathoz nincs ütemezett function: minden diákhívás a `closesAt`-et nézi. A címke bezárás után is átírható.
+- Szoba nyitásakor a QR-kód rögtön nagyban jelenik meg (kivetítéshez).
 - QR-kód a linkhez: a Hubbaloo mintája (`qrcode-generator@1.4.4` a jsDelivrről, SRI-vel, csak a tanári oldal tölti be); kattintásra nagyban, a kóddal és a linkkel, kivetítéshez (eldőlt 2026-11-28).
 - A főoldalon kódmező: a diák a táblára írt kódot is beírhatja, ugyanoda visz (`/w/<kód>`; Cloudflare Pages: `public/_redirects`) (eldőlt 2026-11-28).
 
@@ -301,10 +305,10 @@ Firestore a közös `mrashub` projektben, `ws`-előtaggal (a Hubbaloo/Potluck mi
 | `wsBlockKeys/{key}/versions/{v}` | Blokkverziók | block, status (active, retired, flagged, banned), reports, createdAt, model, promptVersion | function ír; tanár és a kiadás diákja olvassa |
 | `wsSeen/{uid}` | Mit kapott már a tanár | keys{<key>: [verzióazonosítók]} | function ír; nem olvassa kliens |
 | `wsWorksheets/{id}` | A tanár feladatlapjai | owner, title, level, kind, topicId, topic, blocks[] (key + version + from, vagy follow-upnál maga a blokk), skin, game{streak, levels, trophies (mind logikai), streakGoal, reward{kind: text|link, text, url} – a cél és a jutalom csak bekapcsolt streaknél}, vault (logikai, 7.2), origin (pool, follow-up), swaps (elvégzett blokkcserék száma, 3.2), editions (kiadások száma, F5 tartja karban), lastAttemptAt (F5), createdAt, updatedAt | function hozza létre; a tulajdonos olvassa; címet, kinézetet, játékot `wsUpdateWorksheet`, törlést `wsDeleteWorksheet` |
-| `wsEditions/{id}` | Kiadások | worksheetId, owner, label, code, status (open, closed), blocks[] (a lap blokklistája a kiadáskor), max, vault (a témamag vault-részének másolata, ha a lapon be van kapcsolva, 7.2), attempts (indított kitöltések, a 200-as korláthoz), finished, nicks{<deviceUid>: becenév}, lastAttemptAt, createdAt | function ír (`wsCreateEdition`, `wsUpdateEdition`, `wsDeleteAttempt`); tulajdonos olvassa; diák a `wsOpenEdition`-ön át |
+| `wsEditions/{id}` | Kiadások (szoba vagy házi) | worksheetId, owner, label, code, mode (room, homework), days (házinál), openedAt, closesAt, closedAt, status (open, closed; nyitott csak `closesAt` előtt), blocks[] (a lap blokklistája a kiadáskor), max, vault (a témamag vault-részének másolata, ha a lapon be van kapcsolva, 7.2), attempts (indított kitöltések, a 200-as korláthoz), finished, nicks{<deviceUid>: becenév}, lastAttemptAt, createdAt | function ír (`wsCreateEdition`, `wsUpdateEdition`, `wsDeleteAttempt`); tulajdonos olvassa; diák a `wsOpenEdition`-ön át |
 | `wsEditions/{id}/attempts/{deviceUid}_{n}` | Kitöltések | nickname, deviceUid, try (n), blocks{<i>: score, max, answers, wrong[], savedAt}, total, max, startedAt, finishedAt, deleteAt | function ír; tulajdonos olvassa |
 | `wsEditions/{id}/analysis/{n}` | Hibaelemzés | patterns[] (name, students, nicknames[], examples[], tip), attemptsCount, createdAt | function ír; tulajdonos olvassa |
-| `wsCodes/{code}` | Rövid kód → kiadás | editionId, status | function ír; bárki olvashat egy kódot |
+| `wsCodes/{code}` | Rövid kód → kiadás (a legutóbbi, amelyik megkapta) | editionId, status, closesAt | function ír; bárki olvashat egy kódot |
 | `wsReports/{key}__{version}__{uid}` | Hibajelentések (tanáronként és verziónként egy) | blockKey, version, reporter, note, status | function ír (`wsReport`); admin olvassa (F8) |
 | `wsLimits/{id}` | Sebességkorlátok | count, deleteAt | csak function, TTL |
 

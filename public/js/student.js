@@ -26,9 +26,9 @@ const S = {
 const queue = []; // blocks waiting to be saved, in order: { index, answers }
 
 const ERR = {
-  'bad-code': 'This code is not right. A code has 6 letters and numbers.',
+  'bad-code': 'This code is not right. A code has 5 letters and numbers.',
   'no-edition': 'There is no worksheet with this code. Check the code with your teacher.',
-  closed: 'Your teacher has closed this worksheet. It does not take answers now.',
+  closed: 'This worksheet is closed. It does not take answers any more. Ask your teacher for a new code.',
   'edition-full': 'This worksheet is full. Ask your teacher for a new link.',
   'bad-nickname': `Type a nickname (1-${NICK_MAX} characters).`,
   'rate-limit': 'That was very fast. Wait a moment, we will save your answers then.',
@@ -51,7 +51,7 @@ function codeView(note = '') {
     ${note ? `<p class="msg msg--error" role="alert">${esc(note)}</p>` : ''}
     <form class="stack-sm" data-codeform novalidate>
       <div class="field"><label for="code">The code from your teacher</label>
-        <input id="code" name="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" class="code-input" value="${esc(S.code)}" placeholder="ABC234"></div>
+        <input id="code" name="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="7" class="code-input" value="${esc(S.code)}" placeholder="ABC23"></div>
       <button class="btn" type="submit">Open the worksheet</button>
     </form></div>`);
 }
@@ -61,7 +61,7 @@ function closedView() {
   const mine = a && Object.keys(a.blocks ?? {}).length ? `<p>Your score: <strong>${a.total} / ${a.max}</strong>${a.finished ? '' : ' (not finished)'}.</p>` : '';
   return page(`<div class="card stack-sm student-card">${mascot()}
     <h1>${esc(S.ed?.title ?? 'Worksheet')}</h1>
-    <p>Your teacher has closed this worksheet. It does not take answers now.</p>${mine}</div>`);
+    <p>This worksheet is closed. It does not take answers any more. If you need to do it again, ask your teacher for a new code.</p>${mine}</div>`);
 }
 
 function nickView() {

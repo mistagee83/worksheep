@@ -25,7 +25,7 @@ import {
   SKINS, GAME_OPTIONS, VAULT, STREAK_GOAL, REWARD_TEXT_MAX, REWARD_URL_MAX, TITLE_MAX, checkLook, checkTitle, swapCost, freeSwapsLeft, lookLabels,
 } from '/engines/worksheet.js';
 import {
-  LABEL_MAX, editionPath, students, missedItems, resultsCsv, durationOf, fmtDuration,
+  LABEL_MAX, HOMEWORK_DAYS, ROOM_HOURS, isOpen, editionPath, students, missedItems, resultsCsv, durationOf, fmtDuration,
 } from '/engines/editions.js';
 
 const $app = document.getElementById('app');
@@ -64,6 +64,7 @@ const S = {
   editions: [], // the open sheet's editions
   eid: null, edition: null, attempts: [], attemptsLoaded: false, editLabel: false, // the results view
   qr: null, // the code whose QR code is shown large
+  homework: false, // the homework fields are open in the share box
 };
 const subs = { account: [], sheet: null, editions: null, edition: [] };
 const versions = new Map(); // "key/version" -> block (a stored version never changes)
@@ -178,7 +179,7 @@ const topicById = (id) => topics().find((x) => x.id === id) ?? S.ownTopics.find(
 const current = () => S.sheets.find((x) => x.id === S.sid) ?? null;
 
 function closeSheet() {
-  subs.sheet?.(); subs.sheet = null;
+  subs.sheet?.(); subs.sheet = null; S.homework = false;
   subs.editions?.(); subs.editions = null; S.editions = [];
   S.sid = null; S.editTitle = false; S.editLook = null; S.report = null; sheetView = null;
 }
@@ -556,37 +557,59 @@ function qrSvg(code) {
   q.make();
   return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
 }
-const editionName = (e) => e.label || `Link ${e.code}`;
-const statusBadge = (e) => (e.status === 'open' ? '<span class="badge badge--ok">Open</span>' : '<span class="badge badge--off">Closed</span>');
+// A room is open for 24 hours, homework for the days the teacher sets; neither opens again (SPEC 8.1).
+const isHomework = (e) => e.mode === 'homework';
+const editionName = (e) => e.label || `${isHomework(e) ? 'Homework' : 'Room'} ${e.code}`;
+const fmtWhen = (v) => (millis(v) ? new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(millis(v))) : '');
+const modeBadge = (e) => `<span class="badge">${isHomework(e) ? 'Homework' : 'Room'}</span>`;
+const statusBadge = (e) => (isOpen(e) ? '<span class="badge badge--ok">Open</span>' : '<span class="badge badge--off">Closed</span>');
+const statusLine = (e) => (isOpen(e) ? `Open until ${fmtWhen(e.closesAt)}` : `Closed ${fmtWhen(e.closedAt ?? e.closesAt)}`);
+const answersLine = (e) => {
+  const started = Object.keys(e.nicks ?? {}).length;
+  return started ? `${plural(started, 'student')}, ${e.finished ?? 0} finished` : 'No answers yet';
+};
 
 function editionRow(e) {
-  const q = qrSvg(e.code);
-  const finished = e.finished ?? 0;
-  const started = Object.keys(e.nicks ?? {}).length;
-  return `<li class="edition">
+  const open = isOpen(e);
+  const q = open ? qrSvg(e.code) : '';
+  return `<li class="edition${open ? '' : ' edition--closed'}">
     ${q ? `<button class="qr qr--small" type="button" data-qr="${esc(e.code)}" aria-label="Show the QR code large">${q}</button>` : ''}
     <div class="edition-body">
-      <p class="edition-name">${esc(editionName(e))} ${statusBadge(e)}</p>
-      <p class="edition-link"><span class="code">${esc(e.code)}</span> <span class="muted small">${esc(prettyLink(e.code))}</span></p>
-      <p class="muted small">${started ? `${plural(started, 'student')}, ${finished} finished` : 'No answers yet'} · Made ${esc(fmtDate(e.createdAt))}</p>
+      <p class="edition-name">${esc(editionName(e))} ${modeBadge(e)} ${statusBadge(e)}</p>
+      ${open ? `<p class="edition-link"><span class="code">${esc(e.code)}</span> <span class="muted small">${esc(prettyLink(e.code))}</span></p>` : ''}
+      <p class="muted small">${esc(statusLine(e))} · ${esc(answersLine(e))}</p>
       <div class="row tight">
         <a class="btn btn--solid btn--small" href="${editionHash(e.id)}">Results</a>
-        <button class="btn btn--ghost btn--small" type="button" data-copy="${esc(e.code)}">${ICON.copy} Copy link</button>
-        <button class="btn btn--ghost btn--small" type="button" data-qr="${esc(e.code)}">${ICON.qr} QR code</button>
+        ${open ? `<button class="btn btn--ghost btn--small" type="button" data-copy="${esc(e.code)}">${ICON.copy} Copy link</button>
+        <button class="btn btn--ghost btn--small" type="button" data-qr="${esc(e.code)}">${ICON.qr} QR code</button>` : ''}
       </div>
     </div></li>`;
 }
 function shareBox() {
   const first = !S.editions.length;
+  const open = S.editions.filter((e) => isOpen(e));
+  const closed = S.editions.filter((e) => !isOpen(e));
+  const days = val('ed-days', HOMEWORK_DAYS.default);
+  const busy = S.busy === 'share';
   return `<section class="card stack-sm share" aria-labelledby="share-title">
     <h2 id="share-title">Share with students</h2>
-    <p class="muted small">Students open the link, type a nickname and do the worksheet. Each link collects its own results. Making a link is free.${first ? ' After the first link the blocks of this worksheet stay as they are.' : ''}</p>
-    <form class="row share-form" data-shareform>
+    <p class="muted small">Open a room in class, or give the worksheet as homework. Students use the code or the QR code and type a nickname. Each room and each homework has its own results. It is free.${first ? ' After the first one, the blocks of this worksheet stay as they are.' : ''}</p>
+    <form class="stack-sm share-form" data-shareform>
       <div class="field"><label for="ed-label">Label (optional)</label>
         <input id="ed-label" type="text" data-k="ed-label" maxlength="${LABEL_MAX}" value="${esc(val('ed-label', ''))}" placeholder="For example 9.B, Monday"></div>
-      <button class="btn btn--small" type="submit" ${off()}>${S.busy === 'share' ? 'Making the link…' : 'Make a link'}</button>
+      ${S.homework ? `<div class="row homework-row">
+          <div class="field field--narrow"><label for="ed-days">Open for (days)</label>
+            <input id="ed-days" type="number" inputmode="numeric" min="${HOMEWORK_DAYS.min}" max="${HOMEWORK_DAYS.max}" data-k="ed-days" value="${esc(days)}"></div>
+          <button class="btn btn--small" type="button" data-share="homework" ${off()}>${busy ? 'Starting…' : 'Give as homework'}</button>
+          <button class="btn btn--ghost btn--small" type="button" data-cancelhomework ${off()}>Cancel</button></div>
+        <p class="muted small">Students can do it until the time is up, or until you close it (${HOMEWORK_DAYS.min}-${HOMEWORK_DAYS.max} days).</p>`
+      : `<div class="row tight">
+          <button class="btn btn--small" type="button" data-share="room" ${off()}>${busy ? 'Opening…' : 'Open a room'}</button>
+          <button class="btn btn--ghost btn--small" type="button" data-homework ${off()}>Homework</button></div>
+        <p class="muted small">A room is open for ${ROOM_HOURS} hours, or until you close it.</p>`}
     </form>
-    ${S.editions.length ? `<ul class="plain editions">${S.editions.map(editionRow).join('')}</ul>` : ''}
+    ${open.length ? `<h3 class="label">Open now</h3><ul class="plain editions">${open.map(editionRow).join('')}</ul>` : ''}
+    ${closed.length ? `<h3 class="label">Closed</h3><ul class="plain editions">${closed.map(editionRow).join('')}</ul>` : ''}
   </section>`;
 }
 
@@ -642,28 +665,30 @@ function resultsView() {
   const ready = blocks.every(Boolean);
   const rows = students(S.attempts);
   const finished = rows.filter((r) => r.first.finishedAt).length;
-  const q = qrSvg(e.code);
+  const open = isOpen(e);
+  const q = open ? qrSvg(e.code) : '';
+  const what = isHomework(e) ? 'homework' : 'room';
   const label = S.editLabel
     ? `<form class="row title-form" data-labelform><label class="visually-hidden" for="e-label">Label</label>
         <input id="e-label" type="text" data-k="e-label" maxlength="${LABEL_MAX}" value="${esc(val('e-label', e.label ?? ''))}" placeholder="For example 9.B, Monday">
         <button class="btn btn--solid btn--small" type="submit" ${off()}>Save label</button>
         <button class="btn btn--ghost btn--small" type="button" data-cancellabel ${off()}>Cancel</button></form>`
-    : `<div class="row"><h1 class="sheet-name">${esc(editionName(e))}</h1><button class="icon-btn" type="button" data-editlabel aria-label="Change the label" ${off()}>${ICON.pencil}</button>${statusBadge(e)}</div>`;
+    : `<div class="row"><h1 class="sheet-name">${esc(editionName(e))}</h1><button class="icon-btn" type="button" data-editlabel aria-label="Change the label" ${off()}>${ICON.pencil}</button>${modeBadge(e)}${statusBadge(e)}</div>`;
   return `${errorLine()}${flashLine()}<p><a href="${sheetHash(e.worksheetId)}">Back to the worksheet</a></p>
     ${label}
-    <p class="muted">${esc(w?.title ?? '')}${w ? ` · ${esc(w.level)} · ${esc(KIND_LABEL[w.kind] ?? w.kind)}` : ''} · Made ${esc(fmtDate(e.createdAt))}</p>
-    <div class="card edition-head">
+    <p class="muted">${esc(w?.title ?? '')}${w ? ` · ${esc(w.level)} · ${esc(KIND_LABEL[w.kind] ?? w.kind)}` : ''} · ${esc(statusLine(e))}</p>
+    ${open ? `<div class="card edition-head">
       ${q ? `<button class="qr qr--small" type="button" data-qr="${esc(e.code)}" aria-label="Show the QR code large">${q}</button>` : ''}
       <div class="stack-sm">
         <p class="edition-link"><span class="code">${esc(e.code)}</span> <span class="muted small">${esc(prettyLink(e.code))}</span></p>
         <div class="row tight">
           <button class="btn btn--ghost btn--small" type="button" data-copy="${esc(e.code)}">${ICON.copy} Copy link</button>
           <button class="btn btn--ghost btn--small" type="button" data-qr="${esc(e.code)}">${ICON.qr} QR code</button>
-          <button class="btn ${e.status === 'open' ? 'btn--ghost' : 'btn--solid'} btn--small" type="button" data-status="${e.status === 'open' ? 'closed' : 'open'}" ${off()}>${e.status === 'open' ? 'Close the link' : 'Open the link again'}</button>
+          <button class="btn btn--ghost btn--small" type="button" data-close="${what}" ${off()}>Close the ${what}</button>
         </div>
-        <p class="muted small">${e.status === 'open' ? 'Close the link when the class is done. A closed link takes no new answers.' : 'This link is closed. Students cannot start or send answers.'}</p>
+        <p class="muted small">It closes by itself ${esc(fmtWhen(e.closesAt))}. A closed ${what} takes no new answers and does not open again.</p>
       </div>
-    </div>
+    </div>` : `<p class="card muted small">This ${what} is closed. To use the worksheet again, open a new room or give it as homework on the <a href="${sheetHash(e.worksheetId)}">worksheet page</a>. The results stay here.</p>`}
     <section class="stack-sm"><div class="row head"><h2>Results</h2>
       ${rows.length && ready ? '<button class="btn btn--ghost btn--small" type="button" data-csv>Download CSV</button>' : ''}</div>
       ${rows.length ? `<p class="muted small">${plural(rows.length, 'student')}, ${finished} finished. The table shows each student’s first try; Best is the best of their tries.</p>` : ''}
@@ -811,14 +836,31 @@ $app.addEventListener('click', (e) => {
       S.flash = `Block ${i + 1} is new.${r.cost ? ` It used ${plural(r.cost, 'credit')}.` : ''}`;
     });
   }
+  // sharing (SPEC 8.1)
+  if ('homework' in d) { S.homework = true; render(); return document.getElementById('ed-days')?.focus(); }
+  if ('cancelhomework' in d) { S.homework = false; clear('ed-days'); return render(); }
+  if (d.share && w) {
+    const mode = d.share;
+    const days = Number(val('ed-days', HOMEWORK_DAYS.default));
+    if (mode === 'homework' && !(Number.isInteger(days) && days >= HOMEWORK_DAYS.min && days <= HOMEWORK_DAYS.max)) {
+      S.error = `Homework is open for ${HOMEWORK_DAYS.min}-${HOMEWORK_DAYS.max} days.`; return render();
+    }
+    if (!S.editions.length && !confirm(`${mode === 'homework' ? 'Give this worksheet as homework' : 'Open a room for this worksheet'}? After this, the blocks of this worksheet cannot be swapped.`)) return;
+    return act('share', async () => {
+      const r = await fb.call('wsCreateEdition', { worksheetId: w.id, label: val('ed-label', ''), mode, ...(mode === 'homework' ? { days } : {}) }, { timeout: 150e3 });
+      clear('ed-label'); clear('ed-days'); S.homework = false;
+      S.flash = `${mode === 'homework' ? 'The homework is set' : 'The room is open'}. Code: ${r.code}.`;
+      S.qr = mode === 'room' ? r.code : null; // a room is for the board: show the code large at once
+    });
+  }
   // results
   const ed = S.edition;
   if ('csv' in d && ed) return downloadCsv();
   if ('editlabel' in d && ed) { S.editLabel = true; clear('e-label'); render(); return document.getElementById('e-label')?.focus(); }
   if ('cancellabel' in d) { S.editLabel = false; clear('e-label'); return render(); }
-  if (d.status && ed) {
-    if (d.status === 'closed' && !confirm('Close this link? Students cannot start or send answers until you open it again.')) return;
-    return act('status', async () => { await fb.call('wsUpdateEdition', { editionId: ed.id, status: d.status }); S.flash = d.status === 'closed' ? 'The link is closed.' : 'The link is open again.'; });
+  if (d.close && ed) {
+    if (!confirm(`Close this ${d.close}? Students cannot start or send answers any more, and it does not open again.`)) return;
+    return act('status', async () => { await fb.call('wsUpdateEdition', { editionId: ed.id, status: 'closed' }); S.flash = `The ${d.close} is closed.`; });
   }
   if (d.delrow && ed) {
     if (!confirm(`Delete the row of “${d.nick}” with all their tries? This cannot be undone.`)) return;
@@ -865,15 +907,7 @@ $app.addEventListener('submit', (e) => {
     if (!tt.ok) { S.error = 'A title has 1-80 characters.'; return render(); }
     return act('title', async () => { await fb.call('wsUpdateWorksheet', { worksheetId: w.id, title: tt.value }); S.editTitle = false; clear('w-title'); });
   }
-  if ('shareform' in f.dataset && w) {
-    const first = !S.editions.length;
-    if (first && !confirm('Make a link for students? After this, the blocks of this worksheet cannot be swapped.')) return;
-    return act('share', async () => {
-      const r = await fb.call('wsCreateEdition', { worksheetId: w.id, label: val('ed-label', '') }, { timeout: 150e3 });
-      clear('ed-label');
-      S.flash = `The link is ready: ${prettyLink(r.code)}`;
-    });
-  }
+  if ('shareform' in f.dataset) return; // the buttons decide: a room or homework
   const ed = S.edition;
   if ('labelform' in f.dataset && ed) {
     return act('label', async () => { await fb.call('wsUpdateEdition', { editionId: ed.id, label: val('e-label', ed.label ?? '') }); S.editLabel = false; clear('e-label'); });
@@ -900,6 +934,8 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.qr) { 
   qs.onload = () => render();
   document.head.appendChild(qs);
 }
+// Rooms and homework close by time: the lists and badges follow without a reload.
+setInterval(() => { if (user && !S.busy && (S.view === 'sheet' || S.view === 'results')) render(); }, 60e3);
 render();
 onAuthStateChanged(fb.auth, async (u) => {
   const next = u && !u.isAnonymous ? u : null;

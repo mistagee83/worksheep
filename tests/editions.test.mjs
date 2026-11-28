@@ -3,23 +3,24 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   CODE_ALPHABET, CODE_LENGTH, isCode, normaliseCode, randomCode, checkLabel, normaliseNick, nickKey, uniqueNick,
-  cleanAnswers, students, missedItems, resultsCsv, durationOf, fmtDuration, deleteAtFrom, vaultOf, itemText, itemKey, NICK_MAX,
+  checkShare, closesAtFor, isOpen, HOMEWORK_DAYS, ROOM_HOURS, cleanAnswers, students, missedItems, resultsCsv, durationOf, fmtDuration, deleteAtFrom, vaultOf, itemText, itemKey, NICK_MAX,
 } from '../engines/editions.js';
 import { scoreBlock } from '../engines/blocks/index.js';
 
 const sheet = (f) => JSON.parse(readFileSync(new URL(`../samples/${f}`, import.meta.url), 'utf8'));
 const B1 = sheet('b1-grammar-present-perfect.json').blocks;
 
-test('codes: 6 characters, no look-alike characters, typed codes are cleaned', () => {
-  assert.equal(CODE_LENGTH, 6);
+test('codes: 5 characters, no look-alike characters, typed codes are cleaned', () => {
+  assert.equal(CODE_LENGTH, 5);
   for (const c of '01OIL') assert.equal(CODE_ALPHABET.includes(c), false);
   let i = 0;
   const seq = () => [0, 0.5, 0.999, 0.2, 0.7, 0.3][i++ % 6];
   const code = randomCode(seq);
   assert.equal(isCode(code), true);
-  assert.equal(normaliseCode(' ab-c2 3d '), 'ABC23D');
-  assert.equal(isCode('ABC1DE'), false);
-  assert.equal(isCode('ABCDE'), false);
+  assert.equal(normaliseCode(' ab-c2 3d '), 'ABC23');
+  assert.equal(isCode('ABC1D'), false);
+  assert.equal(isCode('ABCD'), false);
+  assert.equal(isCode('ABCDEF'), false);
   for (let k = 0; k < 200; k += 1) assert.equal(isCode(randomCode()), true);
 });
 
@@ -125,4 +126,28 @@ test('vault copy: grammar points or word cards, nothing else from the seed', () 
   const v = vaultOf('vocab', { words: [{ word: 'w', meaning: 'm', example: 'e' }], subtopics: ['a'] });
   assert.deepEqual(v, { kind: 'vocab', words: [{ word: 'w', meaning: 'm', example: 'e' }] });
   assert.equal(vaultOf('vocab', null), null);
+});
+
+test('rooms and homework: a room is open 24 hours, homework 1-30 days (7 by default)', () => {
+  assert.deepEqual(checkShare({}), { ok: true, value: { mode: 'room', days: null } });
+  assert.deepEqual(checkShare({ mode: 'room', days: 5 }), { ok: true, value: { mode: 'room', days: null } });
+  assert.deepEqual(checkShare({ mode: 'homework' }), { ok: true, value: { mode: 'homework', days: HOMEWORK_DAYS.default } });
+  assert.deepEqual(checkShare({ mode: 'homework', days: 30 }).value.days, 30);
+  for (const days of [0, 31, 2.5, '3']) assert.equal(checkShare({ mode: 'homework', days }).ok, false, String(days));
+  assert.equal(checkShare({ mode: 'party' }).ok, false);
+  const t0 = new Date('2026-11-28T10:00:00Z');
+  assert.equal(closesAtFor({ mode: 'room' }, t0).toISOString(), '2026-11-29T10:00:00.000Z');
+  assert.equal(ROOM_HOURS, 24);
+  assert.equal(closesAtFor({ mode: 'homework', days: 3 }, t0).toISOString(), '2026-12-01T10:00:00.000Z');
+});
+
+test('open: status open and before the closing time; no closing time means closed', () => {
+  const now = Date.UTC(2026, 10, 28, 12);
+  assert.equal(isOpen({ status: 'open', closesAt: now + 1 }, now), true);
+  assert.equal(isOpen({ status: 'open', closesAt: now }, now), false);
+  assert.equal(isOpen({ status: 'closed', closesAt: now + 1e6 }, now), false);
+  assert.equal(isOpen({ status: 'open' }, now), false);
+  assert.equal(isOpen({ status: 'open', closesAt: new Date(now + 5) }, now), true);
+  assert.equal(isOpen({ status: 'open', closesAt: { _seconds: now / 1000 + 60 } }, now), true);
+  assert.equal(isOpen({ status: 'open', closesAt: new Date(now + 5).toISOString() }, now), true);
 });
