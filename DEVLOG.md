@@ -540,3 +540,4 @@ Indítás előtt: `git fetch` + `git status -sb` – a `main` naprakész, a munk
 
 - `firebase deploy --only functions:worksheep`: mind a 15 callable frissítve (europe-west1), utána push a `main`-re (a Cloudflare Pages élesíti a felületet).
 - **Még nem él:** a hub `storage.rules`-ának Worksheep-blokkja nincs telepítve, ezért élesben a képes jutalom feltöltése elutasítódik (a tanár hibaüzenetet kap, a lap elkészül). Ehhez a hub repójában kell a blokk és `firebase deploy --only storage` a hubról – András külön döntése.
+- **Pótolva (András jóváhagyásával):** a hub `storage.rules`-ába a Worksheep-blokk (hub `34db0eb`, a `main`-en, pusholva; szó szerint az itteni emulátormásolat, amelyen a 26 ellenőrzés futott, a fájl többi része azonos volt), `firebase deploy --only storage` a hubról: „released rules”. Élesben egy belépés nélküli feltöltés a `ws/rewards/`-be 403. Valódi tanárfiókkal élesben képet nem töltöttem fel – ez András próbája.
