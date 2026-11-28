@@ -230,3 +230,8 @@ Indítás előtt: az F2 commitolva és pusholva (`2b589e4`, András kérésére)
 - András átnézte a `docs/topics-review.md`-t (kezdő katalógus, 79 téma) és a `docs/pool-review.md`-t (szimulált kérések), és rendben találta; az F3 kész.
 - Továbbvitt pontok: az újragenerálás ára (SPEC 14/1) az F4 előtt András döntése; a témamag, a témaillesztés és az altémás blokkok minősége valódi modellel még nem látott.
 - Következő: F4 Konfigurátor – csak András indítására.
+
+## 2026-11-28 – Döntés: blokkcsere (SPEC 14/1)
+
+- András az A változatot választotta: egy blokk cserélhető az előnézetben, az új blokk az 5.1 szabálya szerint jön (készletből, ha van nem látott, különben generálás; a lecserélt verzió látott), laponként 2 csere ingyenes, utána cserénként 1 kredit (`worksheep/regenerate`). SPEC 3. (6. lépés), új 3.2, 9., 10. (`wsWorksheets.swaps`), 14/1 frissítve.
+- Saját kiegészítés (egy sorban visszafordítható, jóváhagyásra): csere csak addig, amíg a lapnak nincs kiadása; sikertelen cserénél az ingyenes csere sem fogy; a callable neve `wsSwapBlock`. A megvalósítás az F4 része.

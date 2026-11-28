@@ -63,7 +63,7 @@ A tanár hét lépésben jut el a megosztható linkig; a kredit a 6. lépésnél
 3. **Téma:** gépelésre szűkülő lista a szinthez és típushoz tartozó témákkal. Saját beírásnál a rendszer először meglévő témát ajánl („Did you mean: Present perfect simple?”) – lásd 5.3.
 4. **Feladattípusok:** a tanár blokkokat tesz a feladatlapra, és sorrendbe rakja őket. Keret: 3–6 blokk feladatlaponként.
 5. **Megjelenés:** kinézet (5 közül), gamifikációs mód, streaknél a cél hossza és a jutalom.
-6. **Generálás:** `wsCreateWorksheet` callable – kreditlevonás, blokkonként készlet vagy generálás, mentés, majd előnézet. Az újragenerálás módja és ára nyitott (14/1).
+6. **Generálás:** `wsCreateWorksheet` callable – kreditlevonás, blokkonként készlet vagy generálás, mentés, majd előnézet. Az előnézetben a tanár egy-egy blokkot lecserélhet („Swap this block”, `wsSwapBlock`); laponként az első 2 csere ingyenes, utána cserénként 1 kredit (3.2, 9.).
 7. **Megosztás:** a tanár kiadást hoz létre, és megkapja a linket (és QR-kódot).
 
 Felirat generálás alatt: „Making your worksheet…” – semleges, így a készletből kiszolgált lapnál sem állít valótlant. Minden UI-szöveg angol, a hub hangján (tanár beszél tanárhoz, mondatkezdő nagybetű, nincs felkiáltójel és emoji).
@@ -71,6 +71,13 @@ Felirat generálás alatt: „Making your worksheet…” – semleges, így a k
 ### 3.1 Saját feladatlapok
 
 A tanár listában látja a feladatlapjait (cím, szint, téma, kiadások száma, utolsó kitöltés), innen nyit előnézetet, hoz létre új kiadást, állít kinézetet vagy gamifikációt (ingyenes), és innen ér el az eredményekhez.
+
+### 3.2 Blokkcsere (eldőlt 2026-11-28, 14/1)
+
+- Egy blokk cserélhető, nem az egész lap; a lap többi blokkja marad.
+- Az új blokk ugyanazzal a szabállyal jön, mint a lapnál (5.1), újabb kérésként: ha a kulcsnak legalább 5 aktív verziója van, és köztük a tanár által nem látott, azt kapja MI-hívás nélkül; különben új verzió készül. A lecserélt verzió látottnak számít (`wsSeen`), így nem jön vissza.
+- Ár: laponként az első 2 csere ingyenes, utána cserénként 1 kredit (`worksheep/regenerate`), akár készletből jön az új blokk, akár frissen (9.). Sikertelen cserénél a kredit visszaíródik, és az ingyenes csere sem fogy.
+- Csere addig lehetséges, amíg a lapnak nincs kiadása (8.1), hogy a diákok által már kitöltött lap ne változzon.
 
 ## 4. Feladattípusok és a blokkséma
 
@@ -253,12 +260,12 @@ Egy feladatlap 1 kredit, akár készletből jön, akár frissen készül; a tan�
 | Feladatlap generálása | `worksheep/worksheet` | 1 kredit |
 | Hibaelemzés egy kiadásra | `worksheep/analysis` | 1 kredit |
 | Follow-up feladatlap | `worksheep/follow-up` | 1 kredit |
-| Újragenerálás | `worksheep/regenerate` | nyitott (14/1) |
+| Blokkcsere az előnézetben (3.2) | `worksheep/regenerate` | laponként 2 ingyen, utána cserénként 1 kredit |
 | Témaillesztés (saját téma) | – | ingyenes |
 | Új kiadás, kinézet vagy gamifikáció módosítása, eredmények, export | – | ingyenes |
 | Sikertelen generálás vagy elemzés | – | visszaírva, nettó 0 |
 
-A fix ár mellett a blokkok száma határozza meg egy friss lap költségét: 6 blokknál legfeljebb 6 generálás (+ esetleg 1 témamag) jut 1 kreditre. Az újragenerálás árazásához az F2-ben mért blokkonkénti tokenköltség kell.
+A fix ár mellett a blokkok száma határozza meg egy friss lap költségét: 6 blokknál legfeljebb 6 generálás (+ esetleg 1 témamag) jut 1 kreditre. Mért költség (F2): blokkonként kb. $0.019, 2027-től $0.038; egy kredit €0.09–0.12. Egy friss 6 blokkos lap 2 ingyenes cserével 2027-ben kb. $0.30, egy kredit áránál több; ezt a készletből kiszolgált lapok hozzák vissza (a készletarányt a `wsStats` méri, 12.).
 
 A levonás és a feladatlap mentése egy functionben fut: előbb levonás tranzakcióban, utána generálás, végül mentés; ha bármelyik lépés elbukik, a kredit visszaíródik. Nem fordulhat elő, hogy a kredit elfogy, de a lap nem jön létre.
 
@@ -275,7 +282,7 @@ Firestore a közös `mrashub` projektben, `ws`-előtaggal (a Hubbaloo/Potluck mi
 | `wsBlockKeys/{key}` | Blokk-kulcsok | level, kind, topicId, type, activeCount | function ír; tanár olvassa |
 | `wsBlockKeys/{key}/versions/{v}` | Blokkverziók | block, status (active, retired, flagged, banned), reports, createdAt, model, promptVersion | function ír; tanár és a kiadás diákja olvassa |
 | `wsSeen/{uid}` | Mit kapott már a tanár | keys{<key>: [verzióazonosítók]} | function ír; nem olvassa kliens |
-| `wsWorksheets/{id}` | A tanár feladatlapjai | owner, title, level, kind, topicId, blocks[] (key + version, vagy follow-upnál maga a blokk), skin, game{mode, streakGoal, reward}, origin (pool, follow-up), createdAt | function hozza létre; a tulajdonos olvassa, kinézetet/játékot callable-lel állít |
+| `wsWorksheets/{id}` | A tanár feladatlapjai | owner, title, level, kind, topicId, blocks[] (key + version, vagy follow-upnál maga a blokk), skin, game{mode, streakGoal, reward}, origin (pool, follow-up), swaps (elvégzett blokkcserék száma, 3.2), createdAt | function hozza létre; a tulajdonos olvassa, kinézetet/játékot callable-lel állít |
 | `wsEditions/{id}` | Kiadások | worksheetId, owner, label, code, status (open, closed), createdAt | function ír; tulajdonos olvassa; diák a kódon át |
 | `wsEditions/{id}/attempts/{aid}` | Kitöltések | nickname, deviceUid, blocks{<i>: score, answers}, total, startedAt, finishedAt, deleteAt | function ír; tulajdonos olvassa |
 | `wsEditions/{id}/analysis/{n}` | Hibaelemzés | patterns[] (name, students, nicknames[], examples[], tip), attemptsCount, createdAt | function ír; tulajdonos olvassa |
@@ -350,7 +357,7 @@ Mindegyikhez javaslat tartozik; az első kettő költséget érint, a többi rá
 
 | # | Kérdés | Javaslat |
 | --- | --- | --- |
-| 1 | Hogyan működjön és mennyibe kerüljön az újragenerálás? | Az F2-ben mért blokkonkénti tokenköltség alapján dől el |
+| 1 | Hogyan működjön és mennyibe kerüljön az újragenerálás? | Eldőlt (2026-11-28): blokkcsere, készlet vagy generálás az 5.1 szerint, laponként 2 ingyen, utána cserénként 1 kredit (3.2) |
 | 2 | Frissíthető-e a hibaelemzés, ha új kitöltések érkeztek? | Igen, új elemzésként, újabb 1 kreditért |
 | 3 | Hány kitöltéstől kérhető hibaelemzés? | Legalább 3 befejezett kitöltéstől |
 | 4 | Milyen nyelvűek az utasítások, kell-e magyar jelentés a vocabnál? | Csak angol; a magyar jelentés a nemzetközi piacon nem kell |
