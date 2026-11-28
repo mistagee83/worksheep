@@ -2,8 +2,10 @@
 // The state is a pure function of the checked blocks in the order they were checked, so a reload rebuilds
 // it from the saved blocks and the browser never stores a score of its own. No AI here (SPEC 2.2).
 
-/** XP for every correct answer. */
+/** XP for every correct answer on the first try. */
 export const XP_PER_CORRECT = 10;
+/** XP for an answer put right after a wrong check (per-item checking with the streak on, SPEC 7.1). */
+export const XP_PER_FIX = 5;
 
 /** The 5 levels, at a share of the sheet's top XP, so a perfect sheet reaches the last one (eldőlt 2026-11-28). */
 export const LEVELS = Object.freeze([
@@ -56,36 +58,49 @@ export function trophyList(blocks, vault = false) {
 }
 
 /**
- * The game state after `checks`: [{ index, items: [{ correct }] }] in check order (a block's items in item
- * order). `blocks` is the number of blocks on the sheet, `help` whether a lightbulb or the vault was opened,
- * `vault` whether the vault is on. Returns { xp, streak, best, correct, answered, trophies: Set, done }.
+ * The game state after `events`, in the order they happened (SPEC 7.1):
+ * - a block checked at once: { index, items: [{ correct }] } (the items in item order);
+ * - per-item checking (the streak on): { type: 'try', block, correct, retry } for every check of an item
+ *   (`retry`: the item had a wrong check before), and { type: 'done', block, items } when every item of the
+ *   block is closed, with the first-try results (what the teacher's score counts).
+ * A wrong check resets the streak; a first-try right answer is 10 XP and steps the streak; a fix is 5 XP and
+ * does not step it. `blocks` is the number of blocks on the sheet, `help` whether a lightbulb or the vault was
+ * opened, `vault` whether the vault is on. Returns { xp, streak, best, correct, answered, trophies: Set, done }.
  */
-export function play(checks, { blocks, help = false, vault = false } = {}) {
+export function play(events, { blocks, help = false, vault = false } = {}) {
   const s = { xp: 0, streak: 0, best: 0, correct: 0, answered: 0, trophies: new Set(), done: 0 };
   let lastWrong = false;
   let perfect = true;
-  for (const c of checks) {
-    let flawless = c.items.length > 0;
-    for (const it of c.items) {
-      s.answered += 1;
-      if (it.correct) {
-        s.correct += 1;
-        s.xp += XP_PER_CORRECT;
-        s.streak += 1;
-        s.best = Math.max(s.best, s.streak);
-        s.trophies.add('first');
-        if (lastWrong) s.trophies.add('comeback');
-        for (const [n, id] of STREAK_TROPHIES) if (s.streak >= n) s.trophies.add(id);
-        lastWrong = false;
-      } else {
-        s.streak = 0;
-        flawless = false;
-        perfect = false;
-        lastWrong = true;
-      }
+  const tryOne = (correct, retry) => {
+    if (!retry) s.answered += 1;
+    if (correct) {
+      s.trophies.add('first');
+      if (lastWrong) s.trophies.add('comeback');
+      lastWrong = false;
+      if (retry) { s.xp += XP_PER_FIX; return; }
+      s.correct += 1;
+      s.xp += XP_PER_CORRECT;
+      s.streak += 1;
+      s.best = Math.max(s.best, s.streak);
+      for (const [n, id] of STREAK_TROPHIES) if (s.streak >= n) s.trophies.add(id);
+    } else {
+      s.streak = 0;
+      lastWrong = true;
     }
-    if (flawless) s.trophies.add(`flawless-${c.index}`);
+  };
+  const done = (index, items) => {
+    const flawless = items.length > 0 && items.every((it) => it.correct);
+    if (!flawless) perfect = false;
+    if (flawless) s.trophies.add(`flawless-${index}`);
     s.done += 1;
+  };
+  for (const e of events) {
+    if (e.type === 'try') tryOne(e.correct, e.retry === true);
+    else if (e.type === 'done') done(e.block, e.items);
+    else {
+      for (const it of e.items) tryOne(it.correct, false);
+      done(e.index, e.items);
+    }
   }
   if (blocks > 0 && s.done >= blocks) {
     s.trophies.add('finished');

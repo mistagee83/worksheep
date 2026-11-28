@@ -24,14 +24,18 @@ const RENDERERS = { mcq, 'word-form': typed, 'open-gap': typed, match, 'text-gap
 
 const pts = (n) => `${n} ${n === 1 ? 'point' : 'points'}`;
 
-/** One block: header, instruction, example, items, the Check button and the result. */
-function renderBlock(block, n, { seed, saved, onChecked, vault }) {
+/** One block: header, instruction, example, items, the Check button and the result.
+    With `perItem` (the streak on, SPEC 7.1) every item has its own check button instead: a wrong try is marked
+    without the key and can be put right; after the second wrong try an eye button shows the key. The block is
+    saved when every item is closed, with the first-try answers. `onTry(correct, retry)` reports each check. */
+function renderBlock(block, n, { seed, saved, onChecked, vault, perItem = false, onTry = () => {} }) {
   const type = RENDERERS[block.type];
   if (!type) throw new Error(`no renderer for "${block.type}"`);
   let warned = false;
+  let onItem = () => {};
   const status = h('p.block-status', { 'aria-live': 'polite' });
   const button = h('button.check-button', { type: 'button' }, 'Check answers');
-  const ui = type.render(block, { seed, onChange: () => { warned = false; button.textContent = 'Check answers'; status.textContent = ''; } });
+  const ui = type.render(block, { seed, onChange: (id) => { warned = false; button.textContent = 'Check answers'; status.textContent = ''; if (id !== undefined) onItem(id); } });
   addBulbs(block, ui.node, vault);
 
   const exampleBody = block.example ? type.example(block) : null;
@@ -69,15 +73,80 @@ function renderBlock(block, n, { seed, saved, onChecked, vault }) {
   if (saved) {
     ui.restore(saved);
     finish(ui.answers(), true);
+    return section;
   }
+  if (perItem && ui.item) itemChecks(block, ui, { button, status, section, onChecked, onTry, setOnItem: (fn) => { onItem = fn; } });
   return section;
+}
+
+/** Per-item checking of one block (SPEC 7.1). */
+function itemChecks(block, ui, { button, status, section, onChecked, onTry, setOnItem }) {
+  button.remove();
+  const first = {}; // the first checked answer of every item: what the teacher's score counts
+  const ctl = {};
+  for (const item of block.items) {
+    const c = ui.item(item.id);
+    const st = { tries: 0, wrongBefore: false, closed: false };
+    const check = h('button.item-check', { type: 'button', 'aria-label': 'Check this answer', title: 'Check' }, icon('check'), c.inline ? null : ' Check');
+    const eye = h('button.item-eye', { type: 'button', hidden: true, 'aria-label': 'Show the answer', title: 'Show the answer' }, icon('eye'), c.inline ? null : ' Show the answer');
+    const tools = h(c.inline ? 'span.item-tools.is-inline' : 'div.item-tools', {}, check, eye);
+    if (c.inline) c.anchor.after(tools); else c.anchor.append(tools);
+    const refresh = () => {
+      const on = c.filled();
+      check.disabled = !on;
+      if (c.inline) check.hidden = !on;
+    };
+    const close = (ok) => {
+      st.closed = true;
+      c.close(ok);
+      tools.remove();
+      if (Object.values(ctl).every((x) => x.st.closed)) done();
+    };
+    check.addEventListener('click', () => {
+      if (st.closed || !c.filled()) return;
+      const value = c.value();
+      const correct = scoreBlock(block, { [item.id]: value }).items.find((x) => x.id === item.id).correct;
+      if (!(item.id in first)) first[item.id] = structuredClone(value);
+      st.tries += 1;
+      onTry(correct, st.wrongBefore);
+      if (correct) {
+        status.textContent = st.wrongBefore ? 'Right. Well done for putting it right.' : 'Right.';
+        close(true);
+        return;
+      }
+      st.wrongBefore = true;
+      c.wrong();
+      check.disabled = true;
+      status.textContent = st.tries >= 2 ? 'Not right yet. Try again, or show the answer.' : 'Not right. Try again.';
+      if (st.tries >= 2) eye.hidden = false;
+    });
+    eye.addEventListener('click', () => { if (!st.closed) { status.textContent = ''; close(false); } });
+    ctl[item.id] = { c, st, refresh };
+    refresh();
+  }
+  setOnItem((id) => {
+    const x = ctl[id];
+    if (!x || x.st.closed) return;
+    x.c.clear();
+    x.refresh();
+  });
+  function done() {
+    const result = scoreBlock(block, first);
+    section.classList.add('is-checked');
+    const full = result.points === result.max;
+    status.replaceChildren(full ? icon('check') : '', `${full ? ' ' : ''}${result.points} / ${result.max} ${result.max === 1 ? 'point' : 'points'} on the first try`);
+    status.classList.add(full ? 'is-ok' : 'is-partial');
+    onChecked({ answers: structuredClone(first), result }, false);
+  }
 }
 
 /** The whole sheet. Returns { checked(): how many blocks are done, total() }. */
 export function renderSheet(el, sheet, {
   skin = 'hub', seed = 'preview', saved = {}, order = [], game = null, vault = null, help = false,
-  onHelp = () => {}, onBlockChecked = () => {}, onDone = () => {},
+  log = [], onEvent = () => {}, onHelp = () => {}, onBlockChecked = () => {}, onDone = () => {},
 } = {}) {
+  // log: the game events of this attempt from before a reload (per-item checking, a per-device convenience);
+  // only the events of saved blocks are kept, the rest of the blocks start again.
   const n = sheet.blocks.length;
   const results = new Array(n).fill(null);
   const summary = h('section.summary', { hidden: true, 'aria-live': 'polite' });
@@ -105,12 +174,17 @@ export function renderSheet(el, sheet, {
     seed: `${seed}:${i}`,
     saved: saved[i] ?? null,
     vault: v,
+    perItem: game?.streak === true,
+    onTry: (correct, retry) => { const e = { type: 'try', block: i, correct, retry }; checks.push(e); onEvent(e); g.update(state(), true); },
     onChecked: (out, wasSaved) => {
       results[i] = out.result;
       if (wasSaved) restored.set(i, { index: i, items: out.result.items });
       else {
         onBlockChecked(i, out);
-        checks.push({ index: i, items: out.result.items });
+        // Per-item checking reported every try already; the block itself is done now.
+        const e = game?.streak === true ? { type: 'done', block: i, items: out.result.items } : { index: i, items: out.result.items };
+        checks.push(e);
+        onEvent(e);
         g.update(state(), true);
       }
       if (results.every(Boolean)) {
@@ -126,8 +200,13 @@ export function renderSheet(el, sheet, {
     },
   }));
   // Blocks saved before a reload count first, in the order they were checked.
-  const first = [...order.filter((i) => restored.has(i)), ...[...restored.keys()].filter((i) => !order.includes(i)).sort((a, b) => a - b)];
-  checks.unshift(...first.map((i) => restored.get(i)));
+  // The saved log first (its saved blocks only), then the saved blocks the log does not know, in check order.
+  const blockOf = (e) => (e.type ? e.block : e.index);
+  const logged = (Array.isArray(log) ? log : []).filter((e) => e && restored.has(blockOf(e)));
+  const inLog = new Set(logged.filter((e) => e.type === 'done' || !e.type).map(blockOf));
+  const first = [...order.filter((i) => restored.has(i)), ...[...restored.keys()].filter((i) => !order.includes(i)).sort((a, b) => a - b)]
+    .filter((i) => !inLog.has(i));
+  checks.unshift(...logged, ...first.map((i) => restored.get(i)));
   g.update(state(), false);
 
   root.append(...[

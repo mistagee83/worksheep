@@ -15,3 +15,15 @@ export function markItem(row, ok, note) {
 }
 
 export const keyNote = (text) => h('p.key-note', {}, h('span.key-label', {}, 'Answer: '), text);
+
+/** Per-item checking (SPEC 7.1): a wrong try marks the row with a cross, without the key; the answer stays open. */
+export function markTry(row) {
+  row.classList.add('is-bad');
+  row.querySelector('.item-n')?.replaceChildren(icon('x', 'Wrong'));
+}
+/** The student changes a wrong-marked answer: the row is plain again, with its number. */
+export function clearTry(row, n) {
+  if (!row.classList.contains('is-bad')) return;
+  row.classList.remove('is-bad');
+  row.querySelector('.item-n')?.replaceChildren(String(n));
+}

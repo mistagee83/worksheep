@@ -1,7 +1,7 @@
 // match: the right sides as a lettered list in a shuffled (seeded) order; every left side gets a row of
 // letter buttons. Phone-friendly: no dragging. A letter already used elsewhere stays usable but looks used.
 import { h, shuffled } from '../dom.js';
-import { itemRow, markItem, keyNote } from '../parts.js';
+import { itemRow, markItem, keyNote, markTry, clearTry } from '../parts.js';
 
 const LETTERS = 'ABCDEFGHIJ';
 
@@ -32,12 +32,12 @@ export function render(block, ctx) {
           picked[item.id] = idOf[LETTERS[j]];
           for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.letter === LETTERS[j]));
           refreshUsed();
-          ctx.onChange();
+          ctx.onChange(item.id);
         },
       },
     }, LETTERS[j]));
     const row = itemRow(i + 1, h('p.sentence', {}, item.left), h('div.choices.choices-letters', { role: 'group', style: `--n: ${order.length}` }, buttons));
-    return { item, row, buttons };
+    return { item, row, buttons, n: i + 1 };
   });
 
   return {
@@ -52,6 +52,26 @@ export function render(block, ctx) {
       }
     },
     progress: () => ({ done: Object.keys(picked).length, total: block.items.length }),
+    /** Per-item checking (SPEC 7.1): the controls of one item. */
+    item(id) {
+      const r = rows.find((x) => x.item.id === id);
+      const btn = (letter) => r.buttons.find((b) => b.dataset.letter === letter);
+      const unmark = () => { for (const b of r.buttons) b.classList.remove('is-wrong'); clearTry(r.row, r.n); };
+      return {
+        anchor: r.row.querySelector('.item-body'),
+        filled: () => picked[id] !== undefined,
+        value: () => picked[id],
+        wrong() { btn(letterOf[picked[id]])?.classList.add('is-wrong'); markTry(r.row); },
+        clear: unmark,
+        close(ok) {
+          unmark();
+          for (const b of r.buttons) { b.disabled = true; b.classList.remove('is-used'); }
+          btn(letterOf[id]).classList.add('is-key');
+          if (!ok && picked[id] !== undefined && picked[id] !== id) btn(letterOf[picked[id]]).classList.add('is-wrong');
+          markItem(r.row, ok, ok ? null : keyNote(`${letterOf[id]} – ${r.item.right}`));
+        },
+      };
+    },
     lock(result) {
       for (const { item, row, buttons } of rows) {
         const ok = result.items.find((x) => x.id === item.id).correct;

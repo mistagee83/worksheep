@@ -1,6 +1,6 @@
 // mcq: the sentence with its gap, and 4 option buttons under it. The chosen option shows in the gap.
 import { h, splitGap } from '../dom.js';
-import { itemRow, markItem, keyNote } from '../parts.js';
+import { itemRow, markItem, keyNote, markTry, clearTry } from '../parts.js';
 
 function sentence(item, filled) {
   const [a, b] = splitGap(item.prompt);
@@ -25,13 +25,13 @@ export function render(block, ctx) {
           for (const b of buttons) b.setAttribute('aria-pressed', String(b === btnOf(opt)));
           s.gap.textContent = opt;
           s.gap.removeAttribute('data-empty');
-          ctx.onChange();
+          ctx.onChange(item.id);
         },
       },
     }, opt));
     const btnOf = (opt) => buttons[item.options.indexOf(opt)];
     const row = itemRow(i + 1, s.node, h('div.choices', { role: 'group', 'aria-label': `Options for ${i + 1}` }, buttons));
-    return { item, row, s, buttons, btnOf };
+    return { item, row, s, buttons, btnOf, n: i + 1 };
   });
 
   return {
@@ -48,6 +48,25 @@ export function render(block, ctx) {
       }
     },
     progress: () => ({ done: Object.keys(chosen).length, total: block.items.length }),
+    /** Per-item checking (SPEC 7.1): the controls of one item. */
+    item(id) {
+      const r = rows.find((x) => x.item.id === id);
+      const unmark = () => { for (const b of r.buttons) b.classList.remove('is-wrong'); clearTry(r.row, r.n); };
+      return {
+        anchor: r.row.querySelector('.item-body'),
+        filled: () => chosen[id] !== undefined,
+        value: () => chosen[id],
+        wrong() { r.btnOf(chosen[id])?.classList.add('is-wrong'); markTry(r.row); },
+        clear: unmark,
+        close(ok) {
+          unmark();
+          for (const b of r.buttons) b.disabled = true;
+          r.btnOf(r.item.answer).classList.add('is-key');
+          if (!ok && chosen[id] !== undefined && chosen[id] !== r.item.answer) r.btnOf(chosen[id]).classList.add('is-wrong');
+          markItem(r.row, ok, ok ? null : keyNote(r.item.answer));
+        },
+      };
+    },
     lock(result) {
       for (const { item, row, buttons, btnOf } of rows) {
         const ok = result.items.find((x) => x.id === item.id).correct;

@@ -9,6 +9,7 @@ export function example() {
 export function render(block, ctx) {
   const chosen = {};
   const pairs = {};
+  const anchors = {};
   const byId = Object.fromEntries(block.items.map((i) => [i.id, i]));
 
   const paragraphs = textParts(block.text).map((parts) => h('p.running', {}, parts.map((p) => {
@@ -24,12 +25,14 @@ export function render(block, ctx) {
         click: () => {
           chosen[item.id] = o;
           for (const c of chips) c.setAttribute('aria-pressed', String(c.textContent === o));
-          ctx.onChange();
+          ctx.onChange(item.id);
         },
       },
     }, o));
     pairs[item.id] = chips;
-    return h('span.chip-pair', { role: 'group', 'aria-label': `Choice ${p.gap}` }, h('span.gap-n', {}, p.gap), chips);
+    const pair = h('span.chip-pair', { role: 'group', 'aria-label': `Choice ${p.gap}` }, h('span.gap-n', {}, p.gap), chips);
+    anchors[item.id] = pair;
+    return pair;
   })));
 
   const keys = h('div.text-keys');
@@ -45,6 +48,26 @@ export function render(block, ctx) {
       }
     },
     progress: () => ({ done: Object.keys(chosen).length, total: block.items.length }),
+    /** Per-item checking (SPEC 7.1): the controls of one choice point; the key shows next to it. */
+    item(id) {
+      const item = byId[id];
+      const unmark = () => { for (const c of pairs[id]) c.classList.remove('is-wrong'); anchors[id].classList.remove('is-bad'); };
+      return {
+        anchor: anchors[id], inline: true,
+        filled: () => chosen[id] !== undefined,
+        value: () => chosen[id],
+        wrong() { pairs[id].find((c) => c.textContent === chosen[id])?.classList.add('is-wrong'); anchors[id].classList.add('is-bad'); },
+        clear: unmark,
+        close(ok) {
+          unmark();
+          for (const c of pairs[id]) {
+            c.disabled = true;
+            if (c.textContent === item.answer) c.classList.add('is-key');
+            else if (chosen[id] === c.textContent) c.classList.add('is-wrong');
+          }
+        },
+      };
+    },
     lock(result) {
       const wrong = [];
       for (const item of block.items) {

@@ -66,3 +66,22 @@ test('check order: saved blocks by savedAt, then index', () => {
   assert.deepEqual(checkOrder({ 2: {}, 0: {} }), [0, 2]);
   assert.deepEqual(checkOrder(undefined), []);
 });
+
+test('per-item checking: a wrong try resets, a fix is 5 XP and no step, the first try counts for flawless', () => {
+  const t = (correct, retry = false) => ({ type: 'try', block: 0, correct, retry });
+  const ev = [t(true), t(true), t(false), t(true, true), t(true), { type: 'done', block: 0, items: [{ correct: true }, { correct: true }, { correct: false }, { correct: true }] }];
+  const s = play(ev, { blocks: 1 });
+  assert.equal(s.xp, 3 * 10 + 5);
+  assert.equal(s.streak, 1);
+  assert.equal(s.best, 2);
+  assert.equal(s.answered, 4);
+  assert.equal(s.correct, 3);
+  assert.ok(s.trophies.has('comeback'));
+  assert.ok(s.trophies.has('finished'));
+  assert.ok(!s.trophies.has('flawless-0'));
+  assert.ok(!s.trophies.has('perfect'));
+  // A wrong try and then a reveal (no fix): no XP, no comeback.
+  const r = play([t(false), t(false), { type: 'done', block: 0, items: [{ correct: false }] }], { blocks: 1 });
+  assert.equal(r.xp, 0);
+  assert.ok(!r.trophies.has('comeback'));
+});

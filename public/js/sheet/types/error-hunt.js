@@ -3,7 +3,7 @@
 // Tapping: an unmarked word next to the mark extends it; an end of the mark removes that word; any other
 // word starts a new mark. The renderer never extends the mark by itself: that would give away the answer.
 import { h, typedInput, nextSpan } from '../dom.js';
-import { itemRow, markItem, keyNote } from '../parts.js';
+import { itemRow, markItem, keyNote, markTry, clearTry } from '../parts.js';
 import { tokenize, errorSpan, MAX_SPAN } from '/engines/blocks/error-hunt.js';
 
 const inSpan = (i, s) => !!s && i >= s.start && i < s.end;
@@ -23,7 +23,7 @@ export function render(block, ctx) {
     let span = null;
     const input = typedInput(`Correction for ${i + 1}`, () => {
       if (span) answers[item.id] = { ...span, text: input.value };
-      ctx.onChange();
+      ctx.onChange(item.id);
     });
     const label = h('span.fix-label');
     const fix = h('p.fix-line', { hidden: true }, label, input);
@@ -42,7 +42,7 @@ export function render(block, ctx) {
             delete answers[item.id];
             fix.hidden = true;
           }
-          ctx.onChange();
+          ctx.onChange(item.id);
         },
       },
     }, t.text));
@@ -54,7 +54,7 @@ export function render(block, ctx) {
       label.textContent = `${tokens.slice(span.start, span.end).map((x) => x.word).join(' ')} → `;
       fix.hidden = false;
     };
-    return { item, row, words, input, restore };
+    return { item, row, words, input, restore, n: i + 1 };
   });
 
   return {
@@ -70,6 +70,32 @@ export function render(block, ctx) {
       done: Object.values(answers).filter((a) => a.text?.trim()).length,
       total: block.items.length,
     }),
+    /** Per-item checking (SPEC 7.1): the controls of one item. */
+    item(id) {
+      const r = rows.find((x) => x.item.id === id);
+      const unmark = () => { r.input.classList.remove('is-wrong'); clearTry(r.row, r.n); };
+      return {
+        anchor: r.row.querySelector('.item-body'),
+        filled: () => Boolean(answers[id]?.text?.trim()),
+        value: () => structuredClone(answers[id]),
+        wrong() { r.input.classList.add('is-wrong'); markTry(r.row); },
+        clear: unmark,
+        close(ok) {
+          unmark();
+          const key = errorSpan(r.item);
+          const a = answers[id];
+          r.input.disabled = true;
+          r.words.forEach((w, j) => {
+            w.disabled = true;
+            w.setAttribute('aria-pressed', 'false');
+            if (ok ? inSpan(j, a) : inSpan(j, key)) w.classList.add('is-key');
+            else if (!ok && inSpan(j, a)) w.classList.add('is-wrong');
+          });
+          r.input.classList.add(ok ? 'is-ok' : 'is-wrong');
+          markItem(r.row, ok, ok ? null : keyNote(`${r.item.wrong} → ${r.item.accepted[0]}`));
+        },
+      };
+    },
     lock(result) {
       for (const { item, row, words, input } of rows) {
         const ok = result.items.find((x) => x.id === item.id).correct;

@@ -541,3 +541,25 @@ Indítás előtt: `git fetch` + `git status -sb` – a `main` naprakész, a munk
 - `firebase deploy --only functions:worksheep`: mind a 15 callable frissítve (europe-west1), utána push a `main`-re (a Cloudflare Pages élesíti a felületet).
 - **Még nem él:** a hub `storage.rules`-ának Worksheep-blokkja nincs telepítve, ezért élesben a képes jutalom feltöltése elutasítódik (a tanár hibaüzenetet kap, a lap elkészül). Ehhez a hub repójában kell a blokk és `firebase deploy --only storage` a hubról – András külön döntése.
 - **Pótolva (András jóváhagyásával):** a hub `storage.rules`-ába a Worksheep-blokk (hub `34db0eb`, a `main`-en, pusholva; szó szerint az itteni emulátormásolat, amelyen a 26 ellenőrzés futott, a fájl többi része azonos volt), `firebase deploy --only storage` a hubról: „released rules”. Élesben egy belépés nélküli feltöltés a `ws/rewards/`-be 403. Valódi tanárfiókkal élesben képet nem töltöttem fel – ez András próbája.
+- András döntése: a képfeltöltés marad (egy sima képlink a diák IP-címét idegen szervernek adná, és sok link nem képfájl).
+
+## 2026-11-28 – F7: elemenkénti ellenőrzés streaknél, a sáv elrendezése (András visszajelzése)
+
+**Miért:** a blokkonkénti ellenőrzésnél a streak azon múlik, hol van a rossz válasz a blokkban, és a diák nem javíthat; András elemenkénti ellenőrzést kért pipa gombbal, a második rossz próba után szem ikonnal a megoldáshoz.
+
+**Döntések Andrással (SPEC 7.1):** csak bekapcsolt streaknél; a tanár pontja, a „Most missed” és a hibaelemzés az első próbát kapja; a rossz próba nullázza a streaket, a javítás nem lépteti, 5 XP-t ér és Comeback trófeát ad, a felfedett válasz semmit; a szöveges típusoknál a pipa a kitöltött hiány mellett.
+
+**Elkészült**
+
+- `engines/game.js`: a `play()` elemenkénti eseményeket is fogad (`{ type: 'try', block, correct, retry }`, `{ type: 'done', block, items }`), a blokkonkénti `{ index, items }` alak változatlan; `XP_PER_FIX = 5`. Új teszt.
+- Megjelenítő: mind a 7 típus `item(id)` vezérlőt kapott (`filled`, `value`, `wrong`, `clear`, `close`); a `ctx.onChange` az elem azonosítóját is adja. `index.js` `itemChecks`: bekapcsolt streaknél nincs „Check answers”; elemenként „Check” (a soros típusoknál az elem alatt, a text-gap és a chips hiánya mellett, csak kitöltve); rossz próbánál kereszt, a megoldás nélkül, a gomb a válasz módosításáig tiltva; a 2. rossz próba után „Show the answer” (szem), ami lezárja az elemet a megoldással. Ha minden elem lezárult, a blokk az első próbák válaszaival mentődik (a function ezt pontozza, változatlanul), a blokk alján „x / y points on the first try”. Text-gap: a helyesen kitöltött hiány szava végleg foglalt; felfedéskor a diák rossz szava visszakerül a szóbankba (egy másik hiánynak kellhet), a hiányban a megoldás látszik.
+- Diákoldal: a kitöltés játékeseményei `localStorage`-ben (`ws-log:<kiadás>:<kitöltés>`), így újratöltés után ugyanaz az XP és streak; csak a mentett blokkok eseményei számítanak, a félbehagyott blokk elölről indul. A pontot nem érinti.
+- A sáv elcsúszása (András képernyőképe, asztali szélesség): a streak és a szint egy sorba, a Trophies és a vault gombja alá került (`flex-basis` 290 / 140 px), a címke nem tördelődik.
+
+**Ellenőrzés**
+
+- `npm test`: 94 zöld. `npm run build:web` lefut. A functions nem változott.
+- Böngészőben (`/dev/skins.html`, 375 px): mcq – 4 jó (streak 4), rossz próba (kereszt, kulcs nélkül, „Check” tiltva, módosításra újra él), 2. rossz próba után szem → „Answer: did”; rontás után javítás (+5 XP, streak 0, Comeback); a blokk végén „6 / 8 points on the first try”, a mentett válasz az első próba. Text-gap: pipa csak kitöltött hiány mellett, helyes hiány zárva és a szava foglalt, felfedés után a rossz szó újra választható és egy másik hiányban jó. Chips: rontás és javítás. Word-form: rossz, majd nagybetűvel és szóközzel helyes. Match: helyes. A sáv asztali szélességen két sorban.
+- **Nem próbáltam:** error-huntot elemenként böngészőben (a bemutatón nincs ilyen blokk; a vezérlője a blokkonkénti zárás mintája); emulátorban a diák mentését elemenkénti módban (a function változatlan, a küldött válasz alakja ugyanaz); valódi telefonon.
+
+**Saját döntések (egy sorban visszafordíthatók; jóváhagyásra):** a „Check” gomb a módosításig tiltva marad egy rossz próba után (ne lehessen ugyanazt kétszer beküldeni); a felfedés után is marad a kereszt; a félbehagyott blokk újratöltéskor elölről indul (a próbák nem mentődnek a szerverre).

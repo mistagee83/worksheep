@@ -96,6 +96,10 @@ function saveLine() {
 const HELP_KEY = (id) => `ws-help:${id}`;
 const helpUsed = (id) => { try { return localStorage.getItem(HELP_KEY(id)) === '1'; } catch { return false; } };
 const rememberHelp = (id) => { try { localStorage.setItem(HELP_KEY(id), '1'); } catch { /* private mode */ } };
+// The game events of this attempt (per-item tries and fixes, SPEC 7.1), so a reload shows the same XP and streak.
+const LOG_KEY = (id) => `ws-log:${id}`;
+const readLog = (id) => { try { return JSON.parse(localStorage.getItem(LOG_KEY(id)) ?? '[]'); } catch { return []; } };
+const addLog = (id, e) => { try { localStorage.setItem(LOG_KEY(id), JSON.stringify([...readLog(id), e].slice(-500))); } catch { /* private mode */ } };
 
 let sheetNode = null; // the rendered sheet, kept while the attempt lasts (answers in progress stay)
 let doneBox = null;
@@ -112,6 +116,7 @@ function mountSheet() {
     renderSheet(sheetNode, { title: S.ed.title, level: S.ed.level, kind: S.ed.kind, blocks: S.ed.blocks }, {
       skin: S.ed.skin, seed: `${S.ed.editionId}:${a.id}`, saved, order: checkOrder(a.blocks),
       game: S.ed.game, vault: S.ed.vault, help: helpUsed(`${S.ed.editionId}:${a.id}`), onHelp: () => rememberHelp(`${S.ed.editionId}:${a.id}`),
+      log: readLog(`${S.ed.editionId}:${a.id}`), onEvent: (e) => addLog(`${S.ed.editionId}:${a.id}`, e),
       onBlockChecked: (index, { answers }) => { queue.push({ index, answers }); flush(); },
       onDone: () => { paintDone(); },
     });

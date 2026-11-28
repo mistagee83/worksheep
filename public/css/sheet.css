@@ -196,13 +196,13 @@
   display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 12px 0; padding: 10px;
   background: var(--sk-surface); border: 1px solid var(--sk-border); border-radius: var(--sk-radius); box-shadow: var(--sk-shadow);
 }
-.bar-part { display: flex; align-items: center; gap: 8px; flex: 1 1 200px; min-width: 0; }
+.bar-part { display: flex; align-items: center; gap: 8px; flex: 1 1 290px; min-width: 0; }
 .bar-trophies, .bar-vault { flex: 1 1 140px; }
 .bar-icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: var(--sk-example-bg); color: var(--sk-example-ink); font-size: 20px; }
 .bar-streak.is-hot .bar-icon { background: var(--sk-accent, var(--sk-primary)); color: var(--sk-accent-ink, var(--sk-primary-ink)); }
 .bar-mascot { width: 30px; }
 .bar-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.bar-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--sk-muted); }
+.bar-label { white-space: nowrap; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--sk-muted); }
 .bar-line { font-size: 14px; }
 .bar-num { font: 600 20px/1.1 var(--sk-font-display); }
 .bar-note { color: var(--sk-muted); font-size: 13px; }
@@ -289,3 +289,17 @@ html.vault-open { overflow: hidden; }
   .sheet-bar { margin: 20px 0 0; }
   .vault-words { grid-template-columns: 1fr 1fr; }
 }
+
+/* ---- per-item checking with the streak on (SPEC 7.1) ---- */
+.item-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.item-tools.is-inline { display: inline-flex; margin: 0 4px 0 2px; vertical-align: middle; }
+.item-check, .item-eye {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 4px 14px; cursor: pointer; font-weight: 600;
+  border: 2px solid var(--sk-choice-border); border-radius: var(--sk-radius-pill); background: var(--sk-choice-bg); color: var(--sk-text);
+}
+.item-check:not(:disabled) { background: var(--sk-primary); color: var(--sk-primary-ink); border-color: var(--sk-primary); }
+.item-check:disabled { opacity: .5; cursor: default; }
+.is-inline .item-check, .is-inline .item-eye { min-width: 40px; min-height: 36px; padding: 0 8px; justify-content: center; }
+.item-eye { border-color: var(--sk-text); }
+.gap-button.is-revealed { background: var(--sk-ok-bg); color: var(--sk-ok-ink); border-bottom: 2px dashed var(--sk-ok); font-style: italic; }
+.chip-pair.is-bad .gap-n { color: var(--sk-bad); }
