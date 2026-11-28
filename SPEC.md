@@ -32,7 +32,8 @@ A Worksheep a Mr. Andrew's Hub feladatlap-appja: a tanár szintet, típust, tém
 | Eredmények | A tanár kiadásonként látja a diákok eredményeit |
 | Hibaelemzés | Kiadásonként kérhető, 1 kredit |
 | Follow-up feladatlap | Az elemzett hibákra szabott, egyedi tartalom, 1 kredit |
-| Gamifikáció | Választható: nincs, streak jutalommal, szintlépés vagy trófeagyűjtés |
+| Gamifikáció | Választható, bármilyen kombinációban: streak jutalommal, szintlépés, trófeagyűjtés (vagy egyik sem) |
+| Vault | Választható: Grammar vagy Vocab vault – a téma magyarázatai egy megnyitható aloldalon, minden feladatelem mellett lightbulb a hozzá tartozó részhez (7.2) |
 | Kinézet | 5 kinézet: az alap a hub arculata, mellette 4 másik, a tanár a konfigurátorban választ (11.2) |
 | Stack | A hub stackje: vanilla JS, Firebase `mrashub`, Cloud Functions (codebase `worksheep`), Gemini `gemini-3.8-flash`, hub-kreditek |
 
@@ -62,7 +63,7 @@ A tanár hét lépésben jut el a megosztható linkig; a kredit a 6. lépésnél
 2. **Típus:** grammar vagy vocab.
 3. **Téma:** gépelésre szűkülő lista a szinthez és típushoz tartozó témákkal. Saját beírásnál a rendszer először meglévő témát ajánl („Did you mean: Present perfect simple?”) – lásd 5.3.
 4. **Feladattípusok:** a tanár blokkokat tesz a feladatlapra, és sorrendbe rakja őket. Keret: 3–6 blokk feladatlaponként.
-5. **Megjelenés:** kinézet (5 közül), gamifikációs mód, streaknél a cél hossza és a jutalom.
+5. **Megjelenés:** kinézet (5 közül), a gamifikáció jelölőnégyzetekkel (streak, szintlépés, trófeák; bármelyik együtt), streaknél a cél hossza és a jutalom, valamint a vault be- vagy kikapcsolása (7.2).
 6. **Generálás:** `wsCreateWorksheet` callable – kreditlevonás, blokkonként készlet vagy generálás, mentés, majd előnézet. Az előnézetben a tanár egy-egy blokkot lecserélhet („Swap this block”, `wsSwapBlock`); laponként az első 2 csere ingyenes, utána cserénként 1 kredit (3.2, 9.).
 7. **Megosztás:** a tanár kiadást hoz létre, és megkapja a linket (és QR-kódot).
 
@@ -70,7 +71,7 @@ Felirat generálás alatt: „Making your worksheet…” – semleges, így a k
 
 ### 3.1 Saját feladatlapok
 
-A tanár listában látja a feladatlapjait (cím, szint, téma, kiadások száma, utolsó kitöltés), innen nyit előnézetet, hoz létre új kiadást, állít kinézetet vagy gamifikációt (ingyenes), és innen ér el az eredményekhez.
+A tanár listában látja a feladatlapjait (cím, szint, téma, kiadások száma, utolsó kitöltés), innen nyit előnézetet, hoz létre új kiadást, állít kinézetet vagy gamifikációt (ingyenes), és innen ér el az eredményekhez. A lap címe (alapból a téma neve) átírható, ingyen; a lap törölhető, amíg nincs kiadása (eldőlt 2026-11-28); a blokkverziók a készletben maradnak. Az 5. lépés beállításai (kinézet, játékmód, streak-cél, szöveges vagy linkes jutalom) az F4-től mentődnek a lapra, a diák oldali hatásuk és a képes jutalom az F7 (eldőlt 2026-11-28).
 
 ### 3.2 Blokkcsere (eldőlt 2026-11-28, 14/1)
 
@@ -99,7 +100,7 @@ Beírós válasz összevetése: a kis- és nagybetű, a szóközök és az egyen
 
 ### 4.2 A blokkséma (az F0-ban véglegesítve)
 
-Kód: `engines/blocks/` – feladattípusonként egy modul ugyanazzal a felülettel: `SCHEMA` (a Gemini által elfogadott JSON Schema-részhalmaz, így ugyanaz az objektum megy a modellnek és a validálásnak), `check(block)` (amit séma nem tud: pontosan egy helyes válasz, a helyes válasz az opciók között, elemszám, egyedi azonosítók, a szöveg hiányjelei és a kulcs egyezése), `score(block, answers)` (tiszta függvény, a böngésző és a function is ezt hívja), a kirajzolás (`render`) csak a kliensé, ezért nem az `engines/`-ben, hanem a megjelenítőben él (`public/js/sheet/types/<típus>.js`, 7.). Közös mezők minden blokkon: `type`, `level`, `kind` (grammar|vocab), `topicId`, `instruction`, `items[]`, `example?`. A modulok függőség nélküliek, a functionsbe a `scripts/sync-engines.mjs` másolja (Potluck-minta).
+Kód: `engines/blocks/` – feladattípusonként egy modul ugyanazzal a felülettel: `SCHEMA` (a Gemini által elfogadott JSON Schema-részhalmaz, így ugyanaz az objektum megy a modellnek és a validálásnak), `check(block)` (amit séma nem tud: pontosan egy helyes válasz, a helyes válasz az opciók között, elemszám, egyedi azonosítók, a szöveg hiányjelei és a kulcs egyezése), `score(block, answers)` (tiszta függvény, a böngésző és a function is ezt hívja), a kirajzolás (`render`) csak a kliensé, ezért nem az `engines/`-ben, hanem a megjelenítőben él (`public/js/sheet/types/<típus>.js`, 7.). Közös mezők minden blokkon: `type`, `level`, `kind` (grammar|vocab), `topicId`, `instruction`, `items[]`, `example?`. Minden elemen (és a példán) opcionális `points`: 1–2 szám, a témamag azon bejegyzései (grammar-pont vagy vocab-szó, 1-től számozva), amelyeket az elem tesztel, a fő elöl (7.2). A sémában opcionális, mert a mintablokkok nem tartalmazzák; a modellnek kötelező (`modelSchema(type, n)`), és a generálás utáni ellenőrzés (`checkPoints`) a témamag elemszámához méri. A modulok függőség nélküliek, a functionsbe a `scripts/sync-engines.mjs` másolja (Potluck-minta).
 
 A séma típusonként (F0-javaslat, jóváhagyásra). A `type`, `level`, `kind`, `topicId` mezőt a function tölti ki, a modell a többit. Az `example` ugyanolyan alakú, mint egy elem; kitöltve látszik, nem pontozzuk. Elemenként 1 pont.
 
@@ -164,8 +165,10 @@ Az új téma azonnal használható a létrehozójának, a közös listában csak
 
 Minden téma szintenként egy egyszer generált, eltárolt témamagot kap (`wsTopics/{id}.seeds.<szint>`), és az összes blokk ebből dolgozik. Az első blokk-generáláskor jön létre, külön kredit nélkül.
 
-- **Vocab:** 12–16 elemű szólista, így ugyanannak a lapnak a párosítós és a gap-fill blokkja ugyanazokat a szavakat gyakoroltatja; mellette 4–6 altéma (helyzet a témán belül, például Travel B1-en repülőtér, szállás, városnézés). Egy lap vocab-blokkjai különböző altémát kapnak, így két szöveges blokk nem ugyanarról a szűk helyzetről szól (eldőlt 2026-11-28).
-- **Grammar:** rövid hatókör-leírás, mit fed a szerkezet az adott szinten (például B1 present perfect: for, since, already, yet, folyamatos alak nélkül).
+- **Vocab:** 12–16 elemű szólista (szókártyák: `word`, `meaning` – egyszerű angol magyarázat –, `example`), így ugyanannak a lapnak a párosítós és a gap-fill blokkja ugyanazokat a szavakat gyakoroltatja; mellette 4–6 altéma (helyzet a témán belül, például Travel B1-en repülőtér, szállás, városnézés). Egy lap vocab-blokkjai különböző altémát kapnak, így két szöveges blokk nem ugyanarról a szűk helyzetről szól (eldőlt 2026-11-28).
+- **Grammar:** rövid hatókör-leírás, mit fed a szerkezet az adott szinten (például B1 present perfect: for, since, already, yet, folyamatos alak nélkül), és 3–8 számozott pont: `title`, `rule` (1–2 mondat, **félkövér** kulcsszavakkal), `examples` (1–3 mondat).
+
+A témamag egyben a vault tartalma (7.2), ezért egy elmentett témamag nem változik (a blokkok elemei a számaira hivatkoznak). A v1 témamag (pontok és szavak sima szövegként, a vault előtt) nem megy át a mai ellenőrzésen; ilyen csak emulátoradatban van, és az első igénynél újragenerálódik.
 
 ## 6. Generálás és minőség
 
@@ -202,11 +205,12 @@ A tanári előnézetben minden blokkon „Report a problem” gomb (`wsReport` c
 
 A kinézet és a gamifikáció nem része a készletnek: egyetlen megjelenítő (`public/js/sheet/`) rajzolja ki a blokkok JSON-ját a tanár beállításaival. Ugyanaz a blokkverzió bármelyik kinézettel és játékmóddal kiadható, újragenerálás nélkül, és a kiadott lap kinézete utólag is átállítható, kredit nélkül.
 
-### 7.1 Gamifikációs módok
+### 7.1 Gamifikáció
 
-| Mód | Mit lát a diák | Mit állít be a tanár |
+A három lehetőség jelölőnégyzet: bármelyik bekapcsolható a többi mellé, és ha egyik sincs bekapcsolva, a lap sima önellenőrző lap pontszámmal (eldőlt 2026-11-28, 14/6).
+
+| Lehetőség | Mit lát a diák | Mit állít be a tanár |
 | --- | --- | --- |
-| Nincs | Sima önellenőrző lap pontszámmal | semmit |
 | Streak | Számláló az egymás utáni helyes válaszokról; a cél elérésekor megnyílik a jutalom | a cél hosszát és a jutalmat: szöveg, kép vagy link |
 | Szintlépés | XP minden helyes válaszért, szintlépés a küszöböknél | semmit, a küszöbök a lap hosszához igazodnak |
 | Trófeagyűjtés | Trófeák teljesítményekért (hibátlan blokk, a teljes lap befejezése…) | semmit, a trófeakészlet közös |
@@ -215,6 +219,14 @@ A visszajelzésekben a birka kabala szerepel (szintlépés, trófea, streak), a 
 
 A streak-jutalom a tanár feladatlapjához tartozik. Képes jutalom: kliensoldali WebP-konverzió (a hub admin mintája), legfeljebb 2 MB, Storage `ws/rewards/{uid}/{worksheetId}.webp`; a storage-szabály a hub `storage.rules`-ában. A link új lapon nyílik (`rel="noopener"`), csak `https://`.
 
+### 7.2 Grammar és Vocab vault (eldőlt 2026-11-28)
+
+A tanár bekapcsolhatja a lapon (ingyenes, mint a többi megjelenési beállítás). Grammar lapnál Grammar vault, vocab lapnál Vocab vault; a minta az `interactive-grammar-game` skill (teacher-skills repó).
+
+- **Tartalom:** a lap témájának és szintjének témamagja (5.4) – grammarnál a számozott pontok (cím, szabály, példák), vocabnál a szókártyák (szó, jelentés, példamondat). Témánként és szintenként egyszer generálódik, közös, kredit nélkül; nem blokkonként.
+- **Kötés:** minden feladatelem `points` mezője (4.2) megmondja, mely bejegyzés(eke)t teszteli; a lightbulb az elem mellett ezt nyitja meg. A vault-aloldal a teljes témamagot mutatja.
+- **Ütemezés:** a séma, a témamag és a konfigurátor-kapcsoló az F4-ben készült el (így minden azóta generált blokk kötött); a diákoldali vault-aloldal és a lightbulb az F7-ben.
+- **A diák hozzáférése (eldőlt 2026-11-28):** a kiadás (F5) bekapcsolt vaultnál a lap mellé másolja a témamag vault-részét (`wsEditions/{id}.vault`: grammarnál a pontok, vocabnál a szókártyák; a lap témája és szintje szerint). A diák a kiadással együtt kapja meg, kitöltés közben nincs külön hívás, és a `wsTopics` zárt marad előtte. Mivel a témamag nem változik, a másolat sem évül el; ha a tanár a kiadás után kapcsolja be a vaultot, a következő kiadásba kerül bele.
 ## 8. Megosztás és eredmények
 
 A diák a linkre kattint, becenevet ír, kitölti a lapot; a tanár a saját felületén látja az eredményt.
@@ -277,17 +289,17 @@ Firestore a közös `mrashub` projektben, `ws`-előtaggal (a Hubbaloo/Potluck mi
 
 | Gyűjtemény | Mit tárol | Fő mezők | Ki írja / olvassa |
 | --- | --- | --- | --- |
-| `wsTopics/{id}` | Témakatalógus | kind, name, aliases[], levels[], seeds{<szint>}, status (approved, private, banned), owner | function ír; belépett tanár olvassa az `approved`-ot és a saját `private`-ját |
+| `wsTopics/{id}` | Témakatalógus | kind, name, aliases[], levels[], seeds{<szint>} (a vault tartalma is, 5.4, 7.2), status (approved, private, banned), owner | function ír; belépett tanár olvassa az `approved`-ot és a saját `private`-ját |
 | `wsSamples/{id}` | Mintablokkok | type, kind, level, block, active | function (admin-callable) ír; kliens nem olvassa |
 | `wsBlockKeys/{key}` | Blokk-kulcsok | level, kind, topicId, type, activeCount | function ír; tanár olvassa |
 | `wsBlockKeys/{key}/versions/{v}` | Blokkverziók | block, status (active, retired, flagged, banned), reports, createdAt, model, promptVersion | function ír; tanár és a kiadás diákja olvassa |
 | `wsSeen/{uid}` | Mit kapott már a tanár | keys{<key>: [verzióazonosítók]} | function ír; nem olvassa kliens |
-| `wsWorksheets/{id}` | A tanár feladatlapjai | owner, title, level, kind, topicId, blocks[] (key + version, vagy follow-upnál maga a blokk), skin, game{mode, streakGoal, reward}, origin (pool, follow-up), swaps (elvégzett blokkcserék száma, 3.2), createdAt | function hozza létre; a tulajdonos olvassa, kinézetet/játékot callable-lel állít |
-| `wsEditions/{id}` | Kiadások | worksheetId, owner, label, code, status (open, closed), createdAt | function ír; tulajdonos olvassa; diák a kódon át |
+| `wsWorksheets/{id}` | A tanár feladatlapjai | owner, title, level, kind, topicId, topic, blocks[] (key + version + from, vagy follow-upnál maga a blokk), skin, game{streak, levels, trophies (mind logikai), streakGoal, reward{kind: text|link, text, url} – a cél és a jutalom csak bekapcsolt streaknél}, vault (logikai, 7.2), origin (pool, follow-up), swaps (elvégzett blokkcserék száma, 3.2), editions (kiadások száma, F5 tartja karban), lastAttemptAt (F5), createdAt, updatedAt | function hozza létre; a tulajdonos olvassa; címet, kinézetet, játékot `wsUpdateWorksheet`, törlést `wsDeleteWorksheet` |
+| `wsEditions/{id}` | Kiadások | worksheetId, owner, label, code, status (open, closed), vault (a témamag vault-részének másolata, ha a lapon be van kapcsolva, 7.2), createdAt | function ír; tulajdonos olvassa; diák a kódon át |
 | `wsEditions/{id}/attempts/{aid}` | Kitöltések | nickname, deviceUid, blocks{<i>: score, answers}, total, startedAt, finishedAt, deleteAt | function ír; tulajdonos olvassa |
 | `wsEditions/{id}/analysis/{n}` | Hibaelemzés | patterns[] (name, students, nicknames[], examples[], tip), attemptsCount, createdAt | function ír; tulajdonos olvassa |
 | `wsCodes/{code}` | Rövid kód → kiadás | editionId, status | function ír; bárki olvashat egy kódot |
-| `wsReports/{id}` | Hibajelentések | blockKey, version, reporter, note, status | function ír; admin olvassa |
+| `wsReports/{key}__{version}__{uid}` | Hibajelentések (tanáronként és verziónként egy) | blockKey, version, reporter, note, status | function ír (`wsReport`); admin olvassa (F8) |
 | `wsLimits/{id}` | Sebességkorlátok | count, deleteAt | csak function, TTL |
 
 A készletből épülő feladatlap nem másolja a blokkok tartalmát, csak hivatkozik a verziókra (a verzió tartalma soha nem változik). A diák a lapot a `wsOpenEdition` callable-től kapja: a function a hivatkozott verziókat összeszedi, és a kiadás nyitottságát is ellenőrzi.
@@ -344,7 +356,7 @@ Kilenc fázis, mindegyik végén STOP-kapu a tulajdonos jóváhagyásával. A so
 | F4 Konfigurátor | Tanári belépőoldal (hub-minta, SSO), a hétlépéses folyamat, előnézet, hibajelentés gomb, saját feladatlapok listája | Végigmész a folyamaton tanárként |
 | F5 Megosztás és eredmények | Kiadás és rövid kód, kitöltés becenévvel (anonim Auth, `wsSaveBlock`), eredménynézet, CSV-export, TTL | Próba egy valódi csoporttal |
 | F6 Hibaelemzés és follow-up | `wsAnalyze`, `wsFollowUp` | Egy valódi kiadás elemzését és follow-upját átnézed |
-| F7 Gamifikáció és kinézetek | Streak jutalommal (képfeltöltés), szintlépés, trófeák, a 4 alternatív kinézet | Kiválasztod a kinézeteket látható variációkból |
+| F7 Gamifikáció és kinézetek | Streak jutalommal (képfeltöltés), szintlépés, trófeák (kombinálhatók), a vault-aloldal és a lightbulb (7.2), a 4 alternatív kinézet | Kiválasztod a kinézeteket látható variációkból |
 | F8 Publikálás | Admin felület; a hubban: rules-blokk, storage-szabály, TTL, `sso.js` `APP_ORIGINS`/`APP_NAMES`/`APP_PATHS`, `user-data.js`, `settings/credits` árlistasorok + `hub/js/pricing.js` címkék, hub-termék (`type: app`), Privacy-kiegészítés (diákbecenevek, Gemini, 12 hónap); aldomain (Cloudflare Pages + Auth Authorized domains); landing oldal (Pixel, OG-tagek); végigteszt mobilon és asztalon, nem-admin és diákfiókkal | Jóváhagyod az élesítést |
 
 Az F2 végére derül ki, hogy a minták elég jó minőséget adnak-e; ha nem, itt még olcsó változtatni a mintákon és a prompton.
@@ -362,7 +374,7 @@ Mindegyikhez javaslat tartozik; az első kettő költséget érint, a többi rá
 | 3 | Hány kitöltéstől kérhető hibaelemzés? | Legalább 3 befejezett kitöltéstől |
 | 4 | Milyen nyelvűek az utasítások, kell-e magyar jelentés a vocabnál? | Csak angol; a magyar jelentés a nemzetközi piacon nem kell |
 | 5 | Mely szintek legyenek? | A1–C1, C2 nélkül |
-| 6 | Kombinálhatók-e a gamifikációs módok? | Feladatlaponként egy mód |
+| 6 | Kombinálhatók-e a gamifikációs módok? | Eldőlt (2026-11-28): igen, jelölőnégyzetekkel, bármilyen kombinációban (7.1) |
 | 7 | Többször kitölthető-e ugyanaz a kiadás, és mi van azonos becenévnél? | Több próbálkozás engedélyezett, a tanár az első és a legjobb eredményt látja; azonos becenévnél a második „(2)” jelölést kap |
 | 8 | Meddig maradnak meg az eredmények? | 12 hónapig, utána TTL törli |
 | 9 | Hol történik a válaszok ellenőrzése? | Azonnali visszajelzés a böngészőben, a tanárnál látott pont a functionben újraszámolva (8.2). A megoldókulcs a böngészőben kiolvasható marad; dolgozatmódhoz (kulcs csak a szerveren, visszajelzés a végén) külön döntés kell |

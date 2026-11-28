@@ -3,3 +3,4 @@
 // topic catalogue are copied in by scripts/sync-engines.mjs.
 export { wsCreateWorksheet } from './generate.js';
 export { wsMatchTopic, wsSyncTopics } from './topics.js';
+export { wsUpdateWorksheet, wsDeleteWorksheet, wsSwapBlock, wsReport } from './worksheets.js';

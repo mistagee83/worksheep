@@ -1,0 +1,681 @@
+// Worksheep teacher page (SPEC 3, 3.1, 3.2, 6.4, 11.1): sign-in with the Mr. Andrew's Hub account (Google or
+// e-mail; one click from the Hub with #sso=<code>), the configurator (level, kind, topic, blocks, look, make),
+// the preview with block swap and problem reports, and the teacher's own worksheets.
+// Reads are live Firestore listeners (rules: own sheets, the catalogue, the pool); every write is a ws* callable.
+import {
+  onAuthStateChanged, signInWithPopup, signInWithRedirect, GoogleAuthProvider, signOut,
+  signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithCustomToken,
+} from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js';
+import {
+  collection, doc, getDoc, onSnapshot, query, where,
+} from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js';
+import { ONE_ACCOUNT_TEXT, authErrorText, isEmail, hubAccountUrl, redeemSso, takeSsoCode } from './hub/sso.js';
+import { HUB_ORIGIN, avatarSrc, initialOf } from './hub/avatar.js';
+import { firebase, USE_EMULATORS } from './firebase.js';
+import { HUB_ACCOUNT_URL } from './config.js';
+import { esc, t, plural, header, drafts, keepFocus, fmtDate, millis, errorText } from './ui.js';
+import { renderSheet } from './sheet/index.js';
+import { balance, costFor } from '/engines/hub/credits.js';
+import { LEVELS } from '/engines/blocks/common.js';
+import { BLOCK_TYPES, TYPE_IDS } from '/engines/blocks/index.js';
+import { SHEET_BLOCKS } from '/engines/generate.js';
+import { suggestTopics, findTopic, topicsFor } from '/engines/topics.js';
+import {
+  SKINS, GAME_OPTIONS, VAULT, STREAK_GOAL, REWARD_TEXT_MAX, REWARD_URL_MAX, TITLE_MAX, checkLook, checkTitle, swapCost, freeSwapsLeft, lookLabels,
+} from '/engines/worksheet.js';
+
+const $app = document.getElementById('app');
+const fb = firebase();
+const { val, clear } = drafts($app);
+
+const KIND_LABEL = { grammar: 'Grammar', vocab: 'Vocabulary' };
+// What the student does in each block type (SPEC 4.1), for the block picker.
+const TYPE_NOTE = {
+  mcq: 'Choose the right one of 4 options in each sentence.',
+  'word-form': 'Write the given word in the right form.',
+  'open-gap': 'Write the missing word. No word is given.',
+  match: 'Match the two halves.',
+  'text-gap': 'Fill 10 gaps in a text from a word bank.',
+  chips: 'Tap the right one of 2 options in a text.',
+  'error-hunt': 'Find the mistake in each sentence and correct it.',
+};
+const GEN_TIMEOUT = 330e3; // the functions stop at 300 s; the page waits a little longer
+
+let user; // undefined: not known yet, null: signed out
+const SI = { email: '', note: '', error: '', busy: false };
+const blankLook = () => ({
+  skin: 'hub', vault: false,
+  game: { streak: false, levels: false, trophies: false, streakGoal: STREAK_GOAL.default, reward: { kind: 'text', text: '', url: '' } },
+});
+const newCfg = () => ({
+  level: 'B1', kind: 'grammar', topic: null, match: null, exclude: [], blocks: [],
+  look: blankLook(),
+});
+const S = {
+  view: 'sheets', busy: '', error: '', flash: '', fieldErrors: [],
+  credits: null, prices: {}, avatar: null,
+  approved: [], ownTopics: [], sheets: [], sheetsLoaded: false,
+  cfg: newCfg(),
+  sid: null, editTitle: false, editLook: null, report: null, // report: { index, sent }
+};
+const subs = { account: [], sheet: null };
+const versions = new Map(); // "key/version" -> block (a stored version never changes)
+let sheetView = null; // { sig, node }: the rendered preview, kept across re-renders
+
+// ---- sign-in: one Hub account for every app (Hub spec "Egy fiók, közös belépés") -------------------------
+const REDIRECT_INSTEAD = ['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment'];
+async function googleSignIn() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  try {
+    return await signInWithPopup(fb.auth, provider);
+  } catch (err) {
+    if (REDIRECT_INSTEAD.includes(err.code)) return signInWithRedirect(fb.auth, provider);
+    if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') return null;
+    throw err;
+  }
+}
+async function step(fn) {
+  SI.busy = true; SI.note = ''; SI.error = ''; render();
+  try { await fn(); } catch (err) { SI.error = authErrorText(err); }
+  SI.busy = false; render();
+}
+async function emailSignIn(email, password) {
+  SI.email = email;
+  if (!isEmail(email)) throw { code: 'auth/invalid-email' };
+  if (!password) throw { code: 'auth/missing-password' };
+  await signInWithEmailAndPassword(fb.auth, email, password);
+}
+async function resetPassword(email) {
+  SI.email = email;
+  if (!isEmail(email)) { SI.error = 'Type your e-mail above, then click “Forgot your password?” again.'; return; }
+  try { await sendPasswordResetEmail(fb.auth, email); } catch (err) {
+    if (err?.code !== 'auth/user-not-found') throw err;
+  }
+  SI.note = `If there is an account for ${email}, we have sent a link to reset the password.`;
+}
+let ssoPending = null;
+{
+  const code = takeSsoCode();
+  if (code) {
+    ssoPending = redeemSso({ code, redeem: (d) => fb.call('redeemSsoCode', d), signIn: (tk) => signInWithCustomToken(fb.auth, tk) })
+      .then(() => true)
+      .catch((err) => { console.warn('Hub sign-in link', err?.code || err?.message); return false; })
+      .finally(() => { ssoPending = null; });
+  }
+}
+// Emulator only: the teacher that `npm run dev:seed` gives credits to.
+const TEST_TEACHER = { email: 'test-teacher@worksheep.test', password: 'emulator-only-teacher' };
+async function testTeacherSignIn() {
+  try { await signInWithEmailAndPassword(fb.auth, TEST_TEACHER.email, TEST_TEACHER.password); } catch {
+    await createUserWithEmailAndPassword(fb.auth, TEST_TEACHER.email, TEST_TEACHER.password);
+  }
+}
+
+// ---- actions ----------------------------------------------------------------------------------------------
+async function act(key, fn) {
+  S.busy = key; S.error = ''; S.flash = ''; S.fieldErrors = []; render();
+  try { await fn(); } catch (e) { S.error = errorText(e); console.warn(key, e.code, e.reason, e.details?.errors ?? ''); }
+  S.busy = ''; render();
+}
+const off = () => (S.busy ? 'disabled' : '');
+
+// ---- routing: #/sheets, #/new, #/w/<id>, #/account ---------------------------------------------------------
+const VIEWS = ['sheets', 'new', 'account'];
+function parseRoute(hash = location.hash) {
+  const [a = '', b = ''] = hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return ''; } });
+  if (a === 'w' && b) return { view: 'sheet', sid: b };
+  return { view: VIEWS.includes(a) ? a : 'sheets' };
+}
+const sheetHash = (id) => `#/w/${encodeURIComponent(id)}`;
+const hashFor = () => (S.view === 'sheet' ? sheetHash(S.sid) : `#/${S.view}`);
+function setHash() {
+  const h = hashFor();
+  if (location.hash !== h) history.replaceState(null, '', `${location.pathname}${location.search}${h}`);
+}
+function go(hash) {
+  if (location.hash === hash) applyRoute(parseRoute(hash)); else location.hash = hash;
+}
+function applyRoute(r) {
+  S.error = ''; S.flash = ''; S.fieldErrors = [];
+  if (r.view === 'sheet') openSheet(r.sid);
+  else { closeSheet(); S.view = r.view; }
+  setHash(); render();
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', () => { if (user) applyRoute(parseRoute()); });
+
+// ---- data -------------------------------------------------------------------------------------------------
+const list = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+function watchAccount() {
+  subs.account.forEach((u) => u());
+  const quiet = () => {};
+  subs.account = [
+    onSnapshot(doc(fb.db, 'users', user.uid), (s) => { S.credits = s.data()?.credits ?? {}; S.avatar = s.data()?.avatar ?? null; render(); }, quiet),
+    onSnapshot(doc(fb.db, 'settings', 'credits'), (s) => { S.prices = s.data()?.prices ?? {}; render(); }, quiet),
+    onSnapshot(query(collection(fb.db, 'wsTopics'), where('status', '==', 'approved')), (s) => { S.approved = list(s); render(); }, quiet),
+    onSnapshot(query(collection(fb.db, 'wsTopics'), where('owner', '==', user.uid)), (s) => { S.ownTopics = list(s); render(); }, quiet),
+    onSnapshot(query(collection(fb.db, 'wsWorksheets'), where('owner', '==', user.uid)), (s) => {
+      S.sheets = list(s).sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
+      S.sheetsLoaded = true;
+      render();
+    }, (e) => { S.error = errorText(e); render(); }),
+  ];
+}
+/** The topics this teacher can choose: approved ones and their own private ones (SPEC 5.2, 5.3). */
+const topics = () => [...S.approved, ...S.ownTopics.filter((x) => x.status === 'private')];
+const topicById = (id) => topics().find((x) => x.id === id) ?? S.ownTopics.find((x) => x.id === id) ?? null;
+
+const current = () => S.sheets.find((x) => x.id === S.sid) ?? null;
+
+function closeSheet() {
+  subs.sheet?.(); subs.sheet = null;
+  S.sid = null; S.editTitle = false; S.editLook = null; S.report = null; sheetView = null;
+}
+function openSheet(id) {
+  if (S.sid === id && S.view === 'sheet') return;
+  closeSheet();
+  S.view = 'sheet'; S.sid = id;
+  // A sheet that is gone or not yours (an old link): back to the list with a note.
+  subs.sheet = onSnapshot(doc(fb.db, 'wsWorksheets', id), (s) => {
+    if (!s.exists()) { closeSheet(); S.view = 'sheets'; setHash(); S.error = 'This worksheet is not available.'; render(); return; }
+    const w = { id: s.id, ...s.data() };
+    const i = S.sheets.findIndex((x) => x.id === id);
+    if (i >= 0) S.sheets[i] = w; else S.sheets.push(w);
+    loadVersions(w);
+    render();
+  }, () => { closeSheet(); S.view = 'sheets'; setHash(); S.error = 'This worksheet is not available.'; render(); });
+}
+async function loadVersions(w) {
+  const missing = (w.blocks ?? []).filter((b) => b.key && !versions.has(`${b.key}/${b.version}`));
+  if (!missing.length) return;
+  await Promise.all(missing.map(async (b) => {
+    try {
+      const s = await getDoc(doc(fb.db, 'wsBlockKeys', b.key, 'versions', b.version));
+      if (s.exists()) versions.set(`${b.key}/${b.version}`, s.get('block'));
+    } catch (e) { console.warn('version', b.key, b.version, e.code); }
+  }));
+  render();
+}
+
+// ---- small pieces -----------------------------------------------------------------------------------------
+const errorLine = () => (S.error ? `<p class="msg msg--error" role="alert">${esc(S.error)}</p>` : '');
+const flashLine = () => (S.flash ? `<p class="msg msg--ok" role="status">${esc(S.flash)}</p>` : '');
+const svg = (body) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+// Tabler Icons (outline, MIT), the Hub's icon set.
+const ICON = {
+  sheets: svg('<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/><path d="M9 9h1M9 13h6M9 17h6"/>'),
+  new: svg('<circle cx="12" cy="12" r="9"/><path d="M9 12h6M12 9v6"/>'),
+  account: svg('<circle cx="12" cy="7" r="4"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/>'),
+  swap: svg('<path d="M18 4l3 3-3 3"/><path d="M18 20l3-3-3-3"/><path d="M3 7h3a5 5 0 0 1 5 5 5 5 0 0 0 5 5h5"/><path d="M21 7h-5a4.98 4.98 0 0 0-3 1m-4 8a4.98 4.98 0 0 1-3 1H3"/>'),
+  flag: svg('<path d="M5 5a5 5 0 0 1 7 0 5 5 0 0 0 7 0v9a5 5 0 0 1-7 0 5 5 0 0 0-7 0V5z"/><path d="M5 21v-7"/>'),
+  up: svg('<path d="M6 15l6-6 6 6"/>'),
+  down: svg('<path d="M6 9l6 6 6-6"/>'),
+  x: svg('<path d="M18 6L6 18M6 6l12 12"/>'),
+  pencil: svg('<path d="M4 20h4L18.5 9.5a2.83 2.83 0 0 0-4-4L4 16v4"/><path d="M13.5 6.5l4 4"/>'),
+  trash: svg('<path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/>'),
+};
+
+function credits() {
+  if (S.credits === null) return null;
+  return balance(S.credits, Date.now());
+}
+const creditLine = () => {
+  const b = credits();
+  if (!b) return '';
+  return b.unlimited ? 'You have unlimited credits.' : `You have ${plural(b.total, 'credit')}.`;
+};
+const price = (action) => costFor(S.prices, 'worksheep', action) ?? 1;
+
+function avatarHtml() {
+  const src = avatarSrc(S.avatar, HUB_ORIGIN);
+  return src
+    ? `<img class="avatar" src="${esc(src)}" alt="" width="28" height="28">`
+    : `<span class="avatar avatar-initial" aria-hidden="true">${esc(initialOf(user.displayName, user.email))}</span>`;
+}
+const topbar = () => header(`${avatarHtml()}<span class="who">${esc(user.email ?? user.displayName ?? '')}</span>`);
+
+const NAV = [['sheets', 'My worksheets'], ['new', 'New worksheet'], ['account', 'Account']];
+function nav() {
+  const cur = S.view === 'sheet' ? 'sheets' : S.view;
+  return `<nav class="side" aria-label="Main"><ul>${NAV.map(([k, label]) => `<li><a href="#/${k}"${cur === k ? ' aria-current="page"' : ''}>${ICON[k]}<span>${label}</span></a></li>`).join('')}</ul></nav>`;
+}
+const shell = (body) => `${topbar()}<div class="shell">${nav()}<main class="page">${body}</main></div>`;
+
+// ---- sign-in view -----------------------------------------------------------------------------------------
+function signInView() {
+  const dis = SI.busy ? 'disabled' : '';
+  const signup = hubAccountUrl({ signup: true, returnTo: `${location.origin}${location.pathname}${location.hash}` });
+  return `${header()}<main class="signin">
+    <img class="signin-mascot" src="/img/brand/mascot-default.svg" alt="" width="140" height="140">
+    <div class="card signin-card">
+      <h1>Sign in</h1>
+      <p class="muted">${esc(ONE_ACCOUNT_TEXT)}</p>
+      ${SI.error ? `<p class="msg msg--error" role="alert">${esc(SI.error)}</p>` : ''}
+      ${SI.note ? `<p class="msg msg--ok" role="status">${esc(SI.note)}</p>` : ''}
+      <button class="btn" type="button" data-google ${dis}>Continue with Google</button>
+      <p class="signin-or">or with e-mail</p>
+      <form class="signin-form" data-email novalidate>
+        <div class="field"><label for="si-email">E-mail</label>
+          <input id="si-email" type="email" name="email" autocomplete="email" inputmode="email" required value="${esc(SI.email)}"></div>
+        <div class="field"><label for="si-password">Password</label>
+          <input id="si-password" type="password" name="password" autocomplete="current-password" required></div>
+        <button class="btn btn--solid" type="submit" ${dis}>Sign in</button>
+      </form>
+      <p class="signin-links"><button class="link-btn" type="button" data-reset ${dis}>Forgot your password?</button></p>
+      <p class="signin-links">New here? <a href="${esc(signup)}">Create your account</a></p>
+    </div>
+    ${USE_EMULATORS ? `<button class="btn btn--ghost" type="button" data-testteacher ${dis}>Emulator: sign in as the test teacher</button>` : ''}
+    <p class="signin-links"><a href="/">About Worksheep</a></p>
+  </main>`;
+}
+
+// ---- my worksheets (SPEC 3.1) -----------------------------------------------------------------------------
+function sheetCard(w) {
+  const shared = w.editions ? `Shared ${plural(w.editions, 'time')}` : 'Not shared yet';
+  const last = w.lastAttemptAt ? ` · Last answered ${fmtDate(w.lastAttemptAt)}` : '';
+  return `<li><a class="card sheet-card" href="${sheetHash(w.id)}">
+    <span class="sheet-card-title">${esc(w.title)}</span>
+    <span class="tags"><span class="badge">${esc(w.level)}</span><span class="badge">${esc(KIND_LABEL[w.kind] ?? w.kind)}</span>${w.title !== w.topic ? `<span class="badge">${esc(w.topic)}</span>` : ''}</span>
+    <span class="muted small">${plural(w.blocks?.length ?? 0, 'block')} · ${esc(shared)}${esc(last)} · Made ${esc(fmtDate(w.createdAt))}</span>
+  </a></li>`;
+}
+function sheetsView() {
+  const head = `<div class="row head"><h1>My worksheets</h1>${S.sheets.length ? '<a class="btn" href="#/new">Make a worksheet</a>' : ''}</div>`;
+  if (!S.sheetsLoaded) return `${head}<p class="muted">Loading</p>`;
+  if (!S.sheets.length) {
+    return `${errorLine()}${flashLine()}${head}<div class="card empty">
+      <img src="/img/brand/mascot-default.svg" alt="" width="120" height="120">
+      <div><h2>No worksheets yet</h2><p>Choose a level, a topic and the tasks. You get a self-checking worksheet to share with a link.</p>
+      <p><a class="btn" href="#/new">Make a worksheet</a></p></div></div>`;
+  }
+  return `${errorLine()}${flashLine()}${head}<ul class="plain sheet-list">${S.sheets.map(sheetCard).join('')}</ul>`;
+}
+
+// ---- configurator (SPEC 3, steps 1-6) ---------------------------------------------------------------------
+const stepHead = (n, title, hint = '') => `<div class="step-head"><span class="step-n">${n}</span><div><h2>${esc(title)}</h2>${hint ? `<p class="muted small">${esc(hint)}</p>` : ''}</div></div>`;
+const seg = (name, items, current) => `<div class="seg" role="group">${items.map(([id, label]) =>
+  `<button type="button" data-${name}="${esc(id)}" aria-pressed="${id === current}" ${off()}>${esc(label)}</button>`).join('')}</div>`;
+
+function topicStep() {
+  const c = S.cfg;
+  const text = val('topic', '');
+  const filter = { kind: c.kind, level: c.level };
+  if (c.topic) {
+    const tp = topicById(c.topic);
+    const own = tp?.status === 'private';
+    return `<div class="picked"><span class="picked-name">${esc(tp?.name ?? c.topic)}</span>
+      <button class="btn btn--ghost btn--small" type="button" data-cleartopic ${off()}>Change</button></div>
+      ${own ? '<p class="muted small">Your own topic. Only you can use it until an admin adds it to the shared list.</p>' : ''}`;
+  }
+  const suggestions = suggestTopics(topics(), text, filter, text ? 8 : 12);
+  const exact = text.trim() ? findTopic(topics(), text, filter) : null;
+  const m = c.match;
+  let matchBox = '';
+  if (m?.verdict === 'match') {
+    matchBox = `<div class="card card--soft stack-sm" role="status"><p>Did you mean: <strong>${esc(m.topic.name)}</strong>?</p>
+      <div class="row"><button class="btn btn--solid btn--small" type="button" data-picktopic="${esc(m.topic.id)}" ${off()}>Use ${esc(m.topic.name)}</button>
+      <button class="btn btn--ghost btn--small" type="button" data-notthis="${esc(m.topic.id)}" ${off()}>No, it is something else</button></div></div>`;
+  } else if (m?.verdict === 'reject') {
+    matchBox = `<p class="msg msg--error" role="alert">This does not work as a topic for an English worksheet.${m.reason ? ` ${esc(m.reason)}` : ''}</p>`;
+  }
+  const own = text.trim().length >= 2 && !exact
+    ? `<button class="btn btn--ghost btn--small" type="button" data-owntopic ${off()}>${S.busy === 'match' ? 'Checking the topic…' : `Use “${esc(text.trim())}” as my topic`}</button>` : '';
+  return `<div class="field"><label for="cfg-topic">Topic</label>
+    <input id="cfg-topic" type="text" data-k="topic" value="${esc(text)}" maxlength="80" autocomplete="off" placeholder="For example ${c.kind === 'grammar' ? 'present perfect' : 'travel'}"></div>
+    ${suggestions.length ? `<ul class="plain suggest">${suggestions.map((x) => `<li><button type="button" class="suggest-item" data-picktopic="${esc(x.id)}" ${off()}>${esc(x.name)}${x.status === 'private' ? ' <span class="muted small">(your topic)</span>' : ''}</button></li>`).join('')}</ul>`
+    : text.trim() ? '<p class="muted small">No topic in the list matches this.</p>' : ''}
+    ${own}${matchBox}`;
+}
+
+function blocksStep() {
+  const c = S.cfg;
+  const n = c.blocks.length;
+  const [min, max] = SHEET_BLOCKS;
+  const chosen = n ? `<ol class="plain chosen">${c.blocks.map((type, i) => `<li class="chosen-row">
+      <span class="block-n-small">${i + 1}</span><span class="chosen-name">${esc(BLOCK_TYPES[type].label)}</span>
+      <span class="row tight">
+        <button class="icon-btn" type="button" data-move="${i}" data-dir="-1" aria-label="Move up" ${i === 0 ? 'disabled' : off()}>${ICON.up}</button>
+        <button class="icon-btn" type="button" data-move="${i}" data-dir="1" aria-label="Move down" ${i === n - 1 ? 'disabled' : off()}>${ICON.down}</button>
+        <button class="icon-btn" type="button" data-removeblock="${i}" aria-label="Remove" ${off()}>${ICON.x}</button>
+      </span></li>`).join('')}</ol>`
+    : '<p class="muted small">No blocks yet. Add them below.</p>';
+  const full = n >= max;
+  return `${chosen}<p class="small ${n < min ? 'warn' : 'muted'}">${n < min ? `Add ${plural(min - n, 'more block')}.` : full ? `A worksheet has at most ${max} blocks.` : `${plural(n, 'block')}. You can add ${plural(max - n, 'more')}.`}</p>
+    <ul class="plain types">${TYPE_IDS.map((type) => `<li><button class="type-btn" type="button" data-addblock="${type}" ${full ? 'disabled' : off()}>
+      <span class="type-name">${esc(BLOCK_TYPES[type].label)}</span><span class="muted small">${esc(TYPE_NOTE[type])}</span></button></li>`).join('')}</ul>`;
+}
+
+/**
+ * The look fields (SPEC 3 step 5, 7.1, 7.2); `p` is the draft prefix ("cfg" in the configurator, "look" in
+ * the preview). The game options and the vault are checkboxes: any mix of them.
+ */
+function lookFields(look, p, kind) {
+  const g = look.game;
+  const r = g.reward ?? { kind: 'text', text: '', url: '' };
+  const box = (id, label, note, on) => `<li><label class="opt"><input type="checkbox" data-opt="${p}:${id}" ${on ? 'checked' : ''} ${off()}>
+      <span><span class="opt-name">${esc(label)}</span><span class="muted small">${esc(note)}</span></span></label></li>`;
+  const streak = g.streak ? `<div class="stack-sm streak">
+      <div class="field field--narrow"><label for="${p}-goal">Goal: correct answers in a row</label>
+        <input id="${p}-goal" type="number" inputmode="numeric" min="${STREAK_GOAL.min}" max="${STREAK_GOAL.max}" data-k="${p}-goal" value="${esc(val(`${p}-goal`, g.streakGoal ?? STREAK_GOAL.default))}"></div>
+      <p class="label">Reward</p>
+      ${seg(`${p}-reward`, [['text', 'A message'], ['link', 'A link']], r.kind)}
+      <div class="field"><label for="${p}-rtext">${r.kind === 'link' ? 'Text next to the link (optional)' : 'Message the student sees'}</label>
+        <input id="${p}-rtext" type="text" maxlength="${REWARD_TEXT_MAX}" data-k="${p}-rtext" value="${esc(val(`${p}-rtext`, r.text ?? ''))}" placeholder="${r.kind === 'link' ? 'A song for you' : 'Well done. No homework on Friday.'}"></div>
+      ${r.kind === 'link' ? `<div class="field"><label for="${p}-rurl">Link (https)</label>
+        <input id="${p}-rurl" type="url" inputmode="url" maxlength="${REWARD_URL_MAX}" data-k="${p}-rurl" value="${esc(val(`${p}-rurl`, r.url ?? ''))}" placeholder="https://"></div>` : ''}
+      <p class="muted small">Image rewards are on the way.</p>
+    </div>` : '';
+  const vault = VAULT[kind] ?? VAULT.grammar;
+  return `<p class="label">Look</p>${seg(`${p}-skin`, SKINS.map((s) => [s.id, s.label]), look.skin)}
+    <p class="muted small">More looks are on the way.</p>
+    <fieldset class="opts"><legend class="label">Game</legend><p class="muted small">Choose any of them, or none for a plain sheet with a score.</p>
+      <ul class="plain stack-sm">${GAME_OPTIONS.map((o) => box(o.id, o.label, o.note, g[o.id])).join('')}</ul>${streak}</fieldset>
+    <fieldset class="opts"><legend class="label">Help</legend>
+      <ul class="plain stack-sm">${box('vault', vault.label, vault.note, look.vault)}</ul></fieldset>`;
+}
+/** The look as the functions take it, from the state and the drafts. */
+function lookFrom(look, p) {
+  const g = look.game;
+  const out = { skin: look.skin, vault: look.vault === true, game: Object.fromEntries(GAME_OPTIONS.map((o) => [o.id, g[o.id] === true])) };
+  if (g.streak) {
+    const kind = g.reward?.kind ?? 'text';
+    out.game.streakGoal = Number(val(`${p}-goal`, g.streakGoal ?? STREAK_GOAL.default));
+    out.game.reward = kind === 'link'
+      ? { kind, url: String(val(`${p}-rurl`, g.reward?.url ?? '')).trim(), text: val(`${p}-rtext`, g.reward?.text ?? '') }
+      : { kind, text: val(`${p}-rtext`, g.reward?.text ?? '') };
+  }
+  return out;
+}
+const LOOK_ERRORS = {
+  'game.streakGoal': `The goal is a whole number from ${STREAK_GOAL.min} to ${STREAK_GOAL.max}.`,
+  'game.reward.text': 'Write the message for the student (at most 200 characters).',
+  'game.reward.url': 'The link must start with https://.',
+};
+const lookErrors = (errors) => [...new Set(errors.map((e) => LOOK_ERRORS[e.split(':')[0]] ?? 'Check the look settings.'))];
+
+function newView() {
+  const c = S.cfg;
+  const b = credits();
+  const cost = price('worksheet');
+  const enough = !b || b.unlimited || b.total >= cost;
+  const missing = [!c.topic && 'a topic', c.blocks.length < SHEET_BLOCKS[0] && `at least ${SHEET_BLOCKS[0]} blocks`].filter(Boolean);
+  if (S.busy === 'make') {
+    return `<div class="making card" role="status"><img src="/img/brand/mascot-happy.svg" alt="" width="140" height="140">
+      <h1>Making your worksheet…</h1><p class="muted">This can take up to two minutes. Keep this page open.</p></div>`;
+  }
+  return `${errorLine()}<h1>New worksheet</h1>
+    <section class="card step">${stepHead(1, 'Level')}${seg('level', LEVELS.map((l) => [l, l]), c.level)}</section>
+    <section class="card step">${stepHead(2, 'Grammar or vocabulary')}${seg('kind', [['grammar', 'Grammar'], ['vocab', 'Vocabulary']], c.kind)}</section>
+    <section class="card step">${stepHead(3, 'Topic', 'Choose from the list, or type your own.')}${topicStep()}</section>
+    <section class="card step">${stepHead(4, 'Blocks', `Put ${SHEET_BLOCKS[0]}-${SHEET_BLOCKS[1]} tasks on the sheet, in the order you want.`)}${blocksStep()}</section>
+    <section class="card step">${stepHead(5, 'Look, game and help', 'You can change these later for free.')}${lookFields(c.look, 'cfg', c.kind)}</section>
+    <section class="card step make">${stepHead(6, 'Make the worksheet')}
+      ${S.fieldErrors.length ? `<ul class="msg msg--error">${S.fieldErrors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
+      <p>${missing.length ? `Still needed: ${esc(missing.join(' and '))}.` : `${esc(c.level)} · ${esc(KIND_LABEL[c.kind])} · ${esc(topicById(c.topic)?.name ?? '')} · ${plural(c.blocks.length, 'block')}`}</p>
+      <p class="muted small">This uses ${plural(cost, 'credit')}. ${esc(creditLine())}</p>
+      ${enough ? '' : `<p class="msg msg--error">Not enough credits. <a href="${esc(HUB_ACCOUNT_URL)}" target="_blank" rel="noopener">Get credits on your Hub account</a>.</p>`}
+      <button class="btn" type="button" data-make ${missing.length || !enough ? 'disabled' : off()}>Make worksheet</button>
+    </section>`;
+}
+
+// ---- preview (SPEC 3 step 6, 3.2, 6.4) --------------------------------------------------------------------
+function sheetHead(w) {
+  const title = S.editTitle
+    ? `<form class="row title-form" data-titleform><label class="visually-hidden" for="w-title">Title</label>
+        <input id="w-title" type="text" data-k="w-title" maxlength="${TITLE_MAX}" value="${esc(val('w-title', w.title))}">
+        <button class="btn btn--solid btn--small" type="submit" ${off()}>Save title</button>
+        <button class="btn btn--ghost btn--small" type="button" data-canceltitle ${off()}>Cancel</button></form>`
+    : `<div class="row"><h1 class="sheet-name">${esc(w.title)}</h1><button class="icon-btn" type="button" data-edittitle aria-label="Rename" ${off()}>${ICON.pencil}</button></div>`;
+  return `${title}<p class="muted">${esc(w.level)} · ${esc(KIND_LABEL[w.kind] ?? w.kind)} · ${esc(w.topic)} · Made ${esc(fmtDate(w.createdAt))}</p>`;
+}
+function swapNote(w) {
+  if (w.editions) return 'This worksheet has been shared, so its blocks stay as they are.';
+  const left = freeSwapsLeft(w.swaps);
+  return left ? `Swap a block you do not like. ${left === 2 ? 'The first 2 swaps are' : '1 more swap is'} free.` : `Swap a block you do not like. Each swap uses ${plural(price('regenerate'), 'credit')}.`;
+}
+function lookBox(w) {
+  const extras = lookLabels(w, w.kind);
+  if (!S.editLook) {
+    return `<div class="card row head look-summary"><p>Look: <strong>${esc(SKINS.find((s) => s.id === w.skin)?.label ?? w.skin)}</strong> · Extras: <strong>${esc(extras.length ? extras.join(', ') : 'None')}</strong></p>
+      <button class="btn btn--ghost btn--small" type="button" data-editlook ${off()}>Change</button></div>`;
+  }
+  return `<div class="card stack-sm">${lookFields(S.editLook, 'look', w.kind)}
+    ${S.fieldErrors.length ? `<ul class="msg msg--error">${S.fieldErrors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
+    <div class="row"><button class="btn btn--solid btn--small" type="button" data-savelook ${off()}>Save look</button>
+    <button class="btn btn--ghost btn--small" type="button" data-cancellook ${off()}>Cancel</button></div></div>`;
+}
+function sheetView_() {
+  const w = current();
+  if (!w) return '<p class="muted">Loading</p>';
+  const ready = (w.blocks ?? []).every((b) => versions.has(`${b.key}/${b.version}`));
+  return `${errorLine()}${flashLine()}<p><a href="#/sheets">Back to my worksheets</a></p>
+    ${sheetHead(w)}
+    ${lookBox(w)}
+    <p class="muted small swap-note">${esc(swapNote(w))}</p>
+    <div class="preview-label row head"><span class="label">Preview: this is what your students see</span>
+      ${S.busy === 'swap' ? '<span class="muted small" role="status">Swapping the block…</span>' : ''}</div>
+    <div id="sheet-host" class="sheet-host" data-skin="${esc(w.skin)}">${ready ? '' : '<p class="muted">Loading the blocks</p>'}</div>
+    <div class="card danger-zone row head"><p class="muted small">${w.editions ? 'A shared worksheet stays in your list.' : 'Delete this worksheet if you do not need it.'}</p>
+      ${w.editions ? '' : `<button class="btn btn--ghost btn--small" type="button" data-delete ${off()}>${ICON.trash} Delete worksheet</button>`}</div>`;
+}
+
+/** The rendered sheet with a tool row above every block; kept between re-renders (answers stay). */
+function mountSheet() {
+  const host = document.getElementById('sheet-host');
+  const w = current();
+  if (!host || !w) return;
+  const blocks = (w.blocks ?? []).map((b) => versions.get(`${b.key}/${b.version}`));
+  if (blocks.some((b) => !b)) return;
+  const sig = `${w.id}|${w.skin}|${w.title}|${(w.blocks ?? []).map((b) => b.version).join(',')}`;
+  if (!sheetView || sheetView.sig !== sig) {
+    const node = document.createElement('div');
+    renderSheet(node, { title: w.title, level: w.level, kind: w.kind, blocks }, { skin: w.skin, seed: `preview:${w.id}` });
+    node.querySelectorAll('section.block').forEach((sec, i) => {
+      const tools = document.createElement('div');
+      tools.className = 'block-tools';
+      tools.dataset.tools = String(i);
+      sec.prepend(tools);
+    });
+    sheetView = { sig, node };
+  }
+  // Tool rows follow the state (busy, the open report form).
+  const canSwap = !w.editions;
+  sheetView.node.querySelectorAll('[data-tools]').forEach((tools) => {
+    const i = Number(tools.dataset.tools);
+    const cost = swapCost(w.swaps, price('regenerate'));
+    const r = S.report?.index === i ? S.report : null;
+    tools.innerHTML = `<div class="row tight">
+      ${canSwap ? `<button class="btn btn--ghost btn--small" type="button" data-swap="${i}" ${off()}>${ICON.swap} Swap this block${cost ? ` · ${plural(cost, 'credit')}` : ''}</button>` : ''}
+      <button class="btn btn--ghost btn--small" type="button" data-report="${i}" ${off()} aria-expanded="${Boolean(r)}">${ICON.flag} Report a problem</button></div>
+      ${r ? (r.sent ? '<p class="msg msg--ok" role="status">Thank you. We look at every report.</p>'
+        : `<form class="stack-sm report-form" data-reportform="${i}"><label for="rep-${i}">What is wrong with this block? (optional)</label>
+          <textarea id="rep-${i}" data-k="rep-${i}" rows="3" maxlength="500" placeholder="For example: item 4 has two right answers.">${esc(val(`rep-${i}`, ''))}</textarea>
+          <div class="row"><button class="btn btn--solid btn--small" type="submit" ${off()}>Send report</button>
+          <button class="btn btn--ghost btn--small" type="button" data-closereport ${off()}>Cancel</button></div></form>`) : ''}`;
+  });
+  host.replaceChildren(sheetView.node);
+}
+
+// ---- account ----------------------------------------------------------------------------------------------
+function accountView() {
+  const b = credits();
+  return `${errorLine()}<h1>Your account</h1>
+    <div class="card stack-sm"><h2>Signed in</h2>
+      <p>${esc(user.displayName ? `${user.displayName} · ${user.email ?? ''}` : user.email ?? '')}</p>
+      <p class="muted small">${esc(ONE_ACCOUNT_TEXT)}</p>
+      <p><button class="btn btn--ghost" type="button" data-signout>Sign out</button></p></div>
+    <div class="card stack-sm"><h2>Credits</h2>
+      <p><strong>${b ? (b.unlimited ? 'Unlimited credits' : plural(b.total, 'credit')) : '…'}</strong></p>
+      <p class="muted">A worksheet uses ${plural(price('worksheet'), 'credit')}. On each worksheet the first 2 block swaps are free, then a swap uses ${plural(price('regenerate'), 'credit')}. Sharing, results and changing the look are free.</p>
+      <p><a class="btn btn--solid" href="${esc(HUB_ACCOUNT_URL)}" target="_blank" rel="noopener">Open your Hub account</a></p></div>`;
+}
+
+// ---- render -----------------------------------------------------------------------------------------------
+const VIEW = { sheets: sheetsView, new: newView, sheet: sheetView_, account: accountView };
+function render() {
+  if (user === undefined) { $app.innerHTML = `${header()}<main class="signin"><p class="muted">Loading</p></main>`; return; }
+  keepFocus($app, () => {
+    $app.innerHTML = !user ? signInView() : shell((VIEW[S.view] ?? sheetsView)());
+    if (user && S.view === 'sheet') mountSheet();
+  });
+}
+
+// ---- configurator actions ---------------------------------------------------------------------------------
+function fitTopic() {
+  const c = S.cfg;
+  const tp = c.topic && topicById(c.topic);
+  if (tp && !topicsFor([tp], { kind: c.kind, level: c.level }).length) c.topic = null;
+  c.match = null;
+}
+async function checkOwnTopic() {
+  const c = S.cfg;
+  const text = String(val('topic', '')).trim();
+  const exact = findTopic(topics(), text, { kind: c.kind, level: c.level });
+  if (exact) { c.topic = exact.id; c.match = null; return; }
+  const r = await fb.call('wsMatchTopic', { kind: c.kind, level: c.level, text, exclude: c.exclude });
+  if (r.verdict === 'new') { c.topic = r.topic.id; c.match = null; S.ownTopics = [...S.ownTopics.filter((x) => x.id !== r.topic.id), { ...r.topic, kind: c.kind, owner: user.uid }]; return; }
+  c.match = r;
+}
+async function make(look) {
+  const c = S.cfg;
+  const r = await fb.call('wsCreateWorksheet', { level: c.level, kind: c.kind, topicId: c.topic, blocks: c.blocks, look: look.value }, { timeout: GEN_TIMEOUT });
+  S.cfg = newCfg(); clear('cfg-'); clear('topic');
+  go(sheetHash(r.worksheetId));
+}
+
+function setLookField(look, field, value) {
+  if (field === 'skin') look.skin = value;
+  if (field === 'reward') look.game = { ...look.game, reward: { ...(look.game.reward ?? {}), kind: value } };
+}
+
+// ---- events -----------------------------------------------------------------------------------------------
+$app.addEventListener('click', (e) => {
+  const el = e.target.closest('button');
+  if (!el || el.disabled) return;
+  const d = el.dataset;
+  if ('google' in d) return step(googleSignIn);
+  if ('reset' in d) return step(() => resetPassword($app.querySelector('[data-email]').email.value.trim()));
+  if ('testteacher' in d) return step(testTeacherSignIn);
+  if ('signout' in d) { closeSheet(); S.view = 'sheets'; history.replaceState(null, '', location.pathname); return signOut(fb.auth); }
+  if (S.busy) return;
+  const c = S.cfg;
+
+  // configurator
+  if (d.level) { c.level = d.level; fitTopic(); return render(); }
+  if (d.kind) { c.kind = d.kind; fitTopic(); return render(); }
+  if (d.picktopic) { c.topic = d.picktopic; c.match = null; return render(); }
+  if ('cleartopic' in d) { c.topic = null; c.match = null; c.exclude = []; return render(); }
+  if (d.notthis) { c.exclude = [...new Set([...c.exclude, d.notthis])]; c.match = null; return act('match', checkOwnTopic); }
+  if ('owntopic' in d) return act('match', checkOwnTopic);
+  if (d.addblock && c.blocks.length < SHEET_BLOCKS[1]) { c.blocks.push(d.addblock); return render(); }
+  if (d.removeblock) { c.blocks.splice(Number(d.removeblock), 1); return render(); }
+  if (d.move) {
+    const i = Number(d.move); const j = i + Number(d.dir);
+    if (j >= 0 && j < c.blocks.length) [c.blocks[i], c.blocks[j]] = [c.blocks[j], c.blocks[i]];
+    return render();
+  }
+  for (const [prefix, look] of [['cfg', c.look], ['look', S.editLook]]) {
+    for (const field of ['skin', 'reward']) {
+      const v = d[`${prefix}${field[0].toUpperCase()}${field.slice(1)}`];
+      if (v && look) { setLookField(look, field, v); S.fieldErrors = []; return render(); }
+    }
+  }
+  if ('make' in d) {
+    const look = checkLook(lookFrom(c.look, 'cfg'));
+    if (!look.ok) { S.fieldErrors = lookErrors(look.errors); return render(); }
+    return act('make', () => make(look));
+  }
+
+  // preview
+  const w = current();
+  if ('edittitle' in d) { S.editTitle = true; clear('w-title'); render(); return document.getElementById('w-title')?.focus(); }
+  if ('canceltitle' in d) { S.editTitle = false; clear('w-title'); return render(); }
+  if ('editlook' in d && w) {
+    const blank = blankLook();
+    S.editLook = { skin: w.skin, vault: w.vault === true, game: { ...blank.game, ...w.game } };
+    clear('look-'); return render();
+  }
+  if ('cancellook' in d) { S.editLook = null; S.fieldErrors = []; return render(); }
+  if ('savelook' in d && w) {
+    const look = checkLook(lookFrom(S.editLook, 'look'));
+    if (!look.ok) { S.fieldErrors = lookErrors(look.errors); return render(); }
+    return act('look', async () => { await fb.call('wsUpdateWorksheet', { worksheetId: w.id, look: look.value }); S.editLook = null; clear('look-'); S.flash = 'Look saved.'; });
+  }
+  if (d.swap && w) {
+    const i = Number(d.swap);
+    const cost = swapCost(w.swaps, price('regenerate'));
+    const ask = cost ? `Swap block ${i + 1} for a new one? This uses ${plural(cost, 'credit')}.` : `Swap block ${i + 1} for a new one? This swap is free (${plural(freeSwapsLeft(w.swaps), 'free swap')} left on this worksheet).`;
+    if (!confirm(ask)) return;
+    S.report = null;
+    return act('swap', async () => {
+      const r = await fb.call('wsSwapBlock', { worksheetId: w.id, index: i, swaps: w.swaps ?? 0 }, { timeout: GEN_TIMEOUT });
+      versions.set(`${r.key}/${r.version}`, r.block);
+      S.flash = `Block ${i + 1} is new.${r.cost ? ` It used ${plural(r.cost, 'credit')}.` : ''}`;
+    });
+  }
+  if (d.report) { const i = Number(d.report); S.report = S.report?.index === i ? null : { index: i, sent: false }; return render(); }
+  if ('closereport' in d) { S.report = null; return render(); }
+  if ('delete' in d && w) {
+    if (!confirm(`Delete “${w.title}”? This cannot be undone.`)) return;
+    subs.sheet?.(); subs.sheet = null; // the deleted sheet must not read as "not available"
+    return act('delete', async () => {
+      try { await fb.call('wsDeleteWorksheet', { worksheetId: w.id }); } catch (err) { const id = w.id; S.sid = null; openSheet(id); throw err; }
+      closeSheet(); S.view = 'sheets'; setHash(); S.flash = 'The worksheet is deleted.';
+    });
+  }
+});
+
+$app.addEventListener('change', (e) => {
+  // A game option or the vault (checkboxes): the streak shows its goal and reward fields when switched on.
+  const opt = e.target.dataset?.opt;
+  if (!opt || S.busy) return;
+  const [prefix, id] = opt.split(':');
+  const look = prefix === 'cfg' ? S.cfg.look : S.editLook;
+  if (!look) return;
+  if (id === 'vault') look.vault = e.target.checked;
+  else look.game = { ...look.game, [id]: e.target.checked };
+  S.fieldErrors = [];
+  render();
+});
+
+$app.addEventListener('input', (e) => {
+  // The topic list narrows as the teacher types (SPEC 3 step 3); an earlier suggestion no longer applies.
+  if (e.target.dataset?.k === 'topic') { S.cfg.match = null; S.cfg.exclude = []; render(); }
+});
+
+$app.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if ('email' in f.dataset) return step(() => emailSignIn(f.email.value.trim(), f.password.value));
+  if (S.busy) return;
+  const w = current();
+  if ('titleform' in f.dataset && w) {
+    const tt = checkTitle(val('w-title', w.title));
+    if (!tt.ok) { S.error = 'A title has 1-80 characters.'; return render(); }
+    return act('title', async () => { await fb.call('wsUpdateWorksheet', { worksheetId: w.id, title: tt.value }); S.editTitle = false; clear('w-title'); });
+  }
+  if (f.dataset.reportform !== undefined && w) {
+    const i = Number(f.dataset.reportform);
+    const b = w.blocks[i];
+    return act('report', async () => {
+      await fb.call('wsReport', { key: b.key, version: b.version, note: val(`rep-${i}`, '') });
+      S.report = { index: i, sent: true }; clear(`rep-${i}`);
+    });
+  }
+});
+
+// ---- start ------------------------------------------------------------------------------------------------
+render();
+onAuthStateChanged(fb.auth, async (u) => {
+  const next = u && !u.isAnonymous ? u : null;
+  if (!next && ssoPending && await ssoPending) return;
+  user = next;
+  subs.account.forEach((x) => x()); subs.account = [];
+  closeSheet();
+  if (!user) { S.view = 'sheets'; render(); return; }
+  SI.email = ''; SI.note = ''; SI.error = '';
+  S.sheetsLoaded = false;
+  watchAccount();
+  applyRoute(parseRoute());
+});

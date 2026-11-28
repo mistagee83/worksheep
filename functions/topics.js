@@ -37,12 +37,13 @@ export async function usableTopic(id, uid, { kind, level }) {
 
 /**
  * The seed of a topic at a level: the stored one, or a new one made once (no extra credit). Two requests
- * at the same time may both make one; the transaction keeps the first, and both use it.
+ * at the same time may both make one; the transaction keeps the first, and both use it. A stored seed that
+ * fails today's check (a v1 seed from before the vault, SPEC 7.2; only emulator data has them) is made again.
  */
 export async function ensureSeed(topic, level) {
-  const have = topic.seeds?.[level];
-  if (have) return have;
   const { kind, name } = topic;
+  const have = topic.seeds?.[level];
+  if (have && checkSeed(kind, have).ok) return have;
   const p = prompt(`seed-${kind}`);
   const text = fill(p.template, { level, topic: name }).trim();
   let errors = [];
@@ -61,7 +62,7 @@ export async function ensureSeed(topic, level) {
   const stored = { ...seed, model: isMock() ? 'mock' : MODEL, promptVersion: `seed-${kind}@${p.version}`, createdAt: new Date() };
   return fs().runTransaction(async (tx) => {
     const now = (await tx.get(topic.ref)).get(`seeds.${level}`);
-    if (now) return now;
+    if (now && checkSeed(kind, now).ok) return now;
     tx.update(topic.ref, { [`seeds.${level}`]: stored });
     return stored;
   });

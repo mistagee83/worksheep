@@ -23,11 +23,22 @@ export const obj = (properties, required = Object.keys(properties), description)
 export const accepted = (description = 'Every acceptable answer; the first is the one shown in the key.') =>
   arr(str(60), 1, 6, description);
 
+/** The most entries a topic seed has (16 vocab words), so the most a point number can be. */
+export const MAX_POINT = 16;
+/**
+ * The vault link of an item (SPEC 7.2): the numbers of the topic-seed entries it tests (grammar points or
+ * vocab words, 1-based), the main one first. Optional in the block schema (the samples have none); the model
+ * must fill it (engines/generate.js modelSchema), and checkGenerated() checks it against the seed.
+ */
+export const POINTS = arr(int(1, MAX_POINT), 1, 2, 'The numbers of the seed entries this item tests, the main one first.');
+
 /**
  * The full schema of one block type: the common fields + its own items (and any extra top-level fields).
  * `type`, `level`, `kind` and `topicId` are set by the function before the check; the model fills the rest.
+ * Every item (and the example) may carry `points`, the link to the vault.
  */
-export function blockSchema(type, { item, minItems, maxItems, extra = {}, example = true }) {
+export function blockSchema(type, { item: base, minItems, maxItems, extra = {}, example = true }) {
+  const item = { ...base, properties: { ...base.properties, points: POINTS } };
   const properties = {
     type: { type: 'string', enum: [type] },
     level: { type: 'string', enum: [...LEVELS] },

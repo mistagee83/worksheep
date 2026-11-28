@@ -235,3 +235,88 @@ Indítás előtt: az F2 commitolva és pusholva (`2b589e4`, András kérésére)
 
 - András az A változatot választotta: egy blokk cserélhető az előnézetben, az új blokk az 5.1 szabálya szerint jön (készletből, ha van nem látott, különben generálás; a lecserélt verzió látott), laponként 2 csere ingyenes, utána cserénként 1 kredit (`worksheep/regenerate`). SPEC 3. (6. lépés), új 3.2, 9., 10. (`wsWorksheets.swaps`), 14/1 frissítve.
 - Saját kiegészítés (egy sorban visszafordítható, jóváhagyásra): csere csak addig, amíg a lapnak nincs kiadása; sikertelen cserénél az ingyenes csere sem fogy; a callable neve `wsSwapBlock`. A megvalósítás az F4 része.
+
+## 2026-11-28 – F4: konfigurátor (jóváhagyásra vár)
+
+**Döntések Andrással (SPEC 3.1 és 10. frissítve)**
+
+- Az 5. lépés (Megjelenés) most beállítás: kinézet (egyelőre csak Hub), játékmód (None, Streak, Level up, Trophies), streaknél cél és szöveges vagy linkes jutalom; a lapra mentődik. A diák oldali hatás és a képes jutalom az F7.
+- A lap címe átírható (ingyen), és a lap törölhető, amíg nincs kiadása; a blokkverziók a készletben maradnak.
+
+**Elkészült**
+
+- `engines/worksheet.js` (tiszta, tesztelt): `SKINS`, `GAME_MODES`, `checkLook` (csak a választott mód mezői maradnak; streak-cél 3–20, alap 5; jutalom: szöveg ≤ 200 karakter vagy `https://` link ≤ 500), `checkTitle` (1–80), `swapCost` / `freeSwapsLeft` (laponként 2 ingyenes csere).
+- `functions/worksheets.js`:
+  - `wsSwapBlock` `{ worksheetId, index, swaps }`: csak a tulajdonosnak, csak kiadás nélküli lapon (`has-editions`). Az új blokk az 5.1 szerint újabb kérésként jön (legalább 5 aktív és köztük nem látott → készletből, különben generálás témamaggal, altémával, szövegformával); a lecserélt verzió látott (`wsSeen`). Az első 2 csere ingyenes, utána `worksheep/regenerate` a `withCredits`-szel (hibánál visszaírás). A kliens által látott `swaps` szám a tranzakcióban újra ellenőrizve, eltérésnél `busy` – így két egyidejű kérés nem kap két ingyenes cserét. Sikertelen csere nem növeli a `swaps`-ot. `wsStats`: `swaps`, `blocksServed` / `blocksGenerated`.
+  - `wsReport` `{ key, version, note? }`: csak a tanár saját lapján lévő verzióra; tanáronként és verziónként egy jelentés (`wsReports/{key}__{version}__{uid}`, a második csak a megjegyzést frissíti); a 3. különböző tanárnál a verzió `flagged`, az `activeCount` csökken. Óránként 30 jelentés tanáronként.
+  - `wsUpdateWorksheet` (cím és/vagy kinézet, ingyen, kiadás után is), `wsDeleteWorksheet` (csak kiadás nélkül).
+- `wsCreateWorksheet`: átveszi a `look`-ot (`checkLook`; hibás kinézetnél kredit nélkül `bad-request`), és a lapra írja: `skin`, `game`, `swaps: 0`, `editions: 0`, `updatedAt`.
+- `firestore.rules` (emulátor-másolat): a tanár a saját `wsWorksheets`-ét olvassa; `wsReports` zárt. A hubba az F8-ban.
+- Tanári oldal (`public/teacher.html`, `js/teacher.js`, `js/ui.js`, `css/app.css`; a hub design systemje, board-green fejléc a Worksheep-jellel, „by Mr. Andrew's Hub”):
+  - Belépés a Potluck mintájára: Google, e-mail, jelszó-visszaállítás, fiók létrehozása a hubon, `#sso=` kód beváltása (`redeemSsoCode`), emulátorban teszttanár-gomb.
+  - Menü: My worksheets, New worksheet, Account (telefonon alsó sáv, asztalon bal oszlop).
+  - Konfigurátor egy oldalon, 6 számozott lépés: szint, fajta, téma (gépelésre szűkülő lista a jóváhagyott és a saját témákból; nincs találat → „Use … as my topic” → `wsMatchTopic`: „Did you mean: …?” / „No, it is something else” / új saját téma / elutasítás az indokkal), blokkok (7 típus egy-egy mondatos leírással, sorrend fel-le, törlés, 3–6), kinézet és játékmód, „Make worksheet” a kreditárral és az egyenleggel; generálás alatt „Making your worksheet…” a kabalával (a kliens 330 s-ig vár).
+  - Előnézet (`#/w/<id>`): a megjelenítő a lap kinézetével; minden blokk fölött „Swap this block” (az ár a gombon, megerősítéssel) és „Report a problem” (opcionális megjegyzés); cím átírása, kinézet módosítása, törlés.
+  - Saját lapok listája: cím, szint, fajta, téma (ha a cím más), blokkszám, kiadások száma / „Not shared yet”, utolsó kitöltés (F5), létrehozás dátuma; üres állapot a kabalával.
+  - Fiók: e-mail, kredit, az árak röviden, link a hub fiókoldalára, kilépés.
+- `npm run dev:seed` (`scripts/dev-seed.mjs`): futó emulátorba árlista (`worksheep/worksheet`, `worksheep/regenerate`), admin, témakatalógus, 100 kredit a teszttanárnak.
+- `public/index.html`: „Sign in as a teacher” gomb a tanári oldalra (a landing az F8).
+- `.claude/launch.json`: második dev-szerver-konfiguráció az 5178-as porton (ha az 5177 foglalt).
+
+**Ellenőrzés**
+
+- `npm test`: 62 teszt zöld (6 új: kinézet, játékmód és jutalom, https-link, cím, cserék ára).
+- Emulátorban mockkal, szkripttel (ideiglenes mappában, nem a repóban), mind OK: hibás kinézet kredit nélkül elutasítva; streak-kinézet mentve; rules: a tulajdonos olvassa a lapot, más tanár nem, `wsReports` zárt; cím trimmelve, üres cím `bad-title`, más tanár `no-worksheet`; csere: elavult `swaps` → `busy`, 4 csere egymás után 0, 0, 1, 1 kredittel, mindig korábban nem látott verzió, csak a cserélt blokk változik; kredit nélkül a 3. csere `insufficient`, a `swaps` marad 2; 6 aktív verziós kulcsnál a csere készletből jön; jelentés: idegen verzióra `no-worksheet`, ugyanaz a tanár kétszer 1-nek számít, 3 tanárnál `flagged`; törlés: más tanár nem, kiadásos lap nem (és nem is cserélhető), a saját törlődik; anonim fiók `teacher-only`.
+- Böngészőben (asztali és 375 px): belépés teszttanárral, üres lista, téma gépelése és a szűkülő lista, saját téma (mock: új saját téma; „reject” szövegre elutasítás az indokkal), 4 blokk felvétele és átrendezése, streak üres jutalommal → hibaüzenet, kitöltve → generálás → előnézet; 2 csere ingyen, utána a gombon „· 1 credit”; jelentés elküldve; cím átírva (a lapfejléc is követi); játékmód Trophies-ra állítva; lista telefonon; törlés → üres lista. Konzolhiba nincs.
+- `npm run build:web` lefut. A `functions/.env.local`-t a futásra `WS_MOCK_MODEL=true`-ra állítottam, utána vissza `false`-ra; az emulátort leállítottam.
+- **Nem próbáltam:** valódi modellel (a csere generálási ága és a témaillesztés csak mockkal futott; a mock sosem ad „match” választ, így a „Did you mean: …?” doboz böngészőben nem jelent meg), Google-belépést és a hubról érkező SSO-kódot (a `redeemSsoCode` a hub functionje, az emulátorban nincs), valódi telefonon, képernyőolvasóval.
+
+**Saját döntések (egy sorban visszafordíthatók; jóváhagyásra)**
+
+- A konfigurátor egy görgethető oldal 6 számozott kártyával (nem lépésenkénti varázsló); alapállapot: B1, grammar, üres blokklista.
+- Streak-cél 3–20, alap 5; a jutalomszöveg legfeljebb 200, a link legfeljebb 500 karakter.
+- Csere után az egész előnézet újrarajzolódik, a tanár próbaválaszai elvesznek (a megjelenítő egész lapot rajzol).
+- Jelentés: a megjegyzés nem kötelező (legfeljebb 500 karakter); csak saját lapon lévő verzió jelenthető; óránként 30.
+- A kliens küldi a látott `swaps` számot, hogy a gombon mutatott ár legyen az érvényes; eltérésnél `busy`.
+- A `wsWorksheets` `editions` és `lastAttemptAt` mezője a listához kell; az F5 tartja karban (SPEC 10. frissítve).
+- Hub-teendő az F8-ra: az `APP_PATHS`-ba a `https://worksheep.mrandrewshub.com` → `['/', '/teacher.html', '/teacher']`.
+
+**STOP:** András végigmegy a folyamaton tanárként (SPEC 13, F4-kapu): `npm run emulators`, `npm run dev:seed`, `npm run serve`, majd `http://localhost:5177/teacher.html`.
+
+## 2026-11-28 – F4 kiegészítés: kombinálható gamifikáció és vault (jóváhagyásra vár)
+
+**Döntések Andrással (SPEC 7.1, új 7.2, 4.2, 5.4, 10., 13 F7, 14/6 frissítve)**
+
+- A gamifikáció nem vagy-vagy: a streak, a szintlépés és a trófeák jelölőnégyzetek, bármilyen kombinációban (14/6 eldőlt).
+- Új választható extra: Grammar vagy Vocab vault, az `interactive-grammar-game` skill mintájára. A tartalma a témamagból jön (szintenként egyszer generált, közös, ingyenes); a lightbulb feladatelemenként nyílik; most készült el a séma, a témamag és a kapcsoló, a diákoldali megjelenítés az F7-ben jön.
+
+**Elkészült**
+
+- `engines/worksheet.js`: `GAME_OPTIONS` (streak, levels, trophies) a `GAME_MODES` helyett, `VAULT` (címke és leírás fajtánként), `checkLook` → `{ skin, game: { streak, levels, trophies, streakGoal?, reward? }, vault }` (a kapcsoló csak logikai lehet; a cél és a jutalom csak bekapcsolt streaknél marad meg), `lookLabels` (összegző sor).
+- Konfigurátor és előnézet: az 5. lépés címe „Look, game and help”; a Game alatt 3 jelölőnégyzet, a Help alatt a vault; az előnézet összegzője „Extras: Streak, Trophies, Grammar vault” (vagy „None”). A `wsCreateWorksheet` és a `wsUpdateWorksheet` a `vault`-ot is menti.
+- Témamag v2 (`engines/topics.js`, `seed-grammar@2`, `seed-vocab@2`): grammarnál a pont `{ title, rule, examples[1-3] }` (**félkövér** kulcsszavakkal), vocabnál a szó `{ word, meaning, example }`. `checkSeed` ezeket is nézi (üres mező, hiányzó példa, ismétlés kis- és nagybetűtől függetlenül); `seedEntries`, `plain`. Az `ensureSeed` az ellenőrzésen elbukó, tárolt v1 témamagot újragenerálja (csak emulátoradatban van ilyen).
+- Blokkséma: minden elem és a példa opcionális `points` mezőt kap (1–2 szám 1-től, `engines/blocks/common.js` `POINTS`); a mintablokkok változatlanok. A `modelSchema(type, n)` a modellnek kötelezővé teszi, `n` maximummal; `checkPoints` / `checkGenerated(block, prev, n)` ellenőrzi; a `seedLines` számozva adja át a pontokat vagy a szavakat, a `block.md` v4 egy sorban elmondja, mire való. A `wsCreateWorksheet` és a `wsSwapBlock` a témamag elemszámát adja át. A mock blokk is kap `points`-ot.
+
+**Ellenőrzés**
+
+- `npm test`: 64 teszt zöld (új: kombinált kapcsolók és összegző címkék, témamag v2 és a v1 elutasítása, számozott promptsorok, kötelező `points` a modellsémában, hibás hivatkozások: tartományon kívüli, üres, ismétlődő, hiányzó a példán).
+- Emulátorban mockkal (az F4-szkript bővítve), mind OK: streak + trophies + vault mentve; frissítés levels-re (a streak mezői eltűnnek, a vault kikapcsol); nem logikai kapcsoló `bad-request`; a grammar témamag `seed-grammar@2`, pontjai szabállyal és példával; a 3 grammar blokk minden eleme érvényes pontra mutat (`block@4`); vocab lapnál a témamag szókártyás, és a match, text-gap, open-gap elemei érvényes szóra mutatnak; a korábbi F4-ellenőrzések (csere, jelentés, törlés, rules) változatlanul átmentek.
+- Böngészőben (375 px széles panel): a jelölőnégyzetek külön-külön kapcsolnak, a streak bekapcsolására megjelenik a cél és a jutalom; lap készítése streak + trophies + vault beállítással, az összegző sor helyes; „Change” → streak ki, level up be → mentés, az összegző követi. Konzolhiba csak egy előző emulátorfutásból maradt bejelentkezés tokenfrissítéséből.
+- A `.env.local` visszaállítva `false`-ra, az emulátor leállítva.
+- **Nem próbáltam:** valódi modellel (a témamag v2 és a `points` minősége, vagyis hogy a modell tényleg a tesztelt pontra mutat-e, csak az első valódi futáson derül ki; `npm run generate:review` a következő lépés hozzá).
+
+**Saját döntések (egy sorban visszafordíthatók; jóváhagyásra)**
+
+- Elemenként legfeljebb 2 hivatkozás, a fő elöl (a skill `pts` mintája); vocabnál a prompt egyet kér, az ellenőrzés kettőt is elfogad.
+- A vault a „Help” csoportba került a konfigurátorban, a gamifikáción kívül; a címke fajtától függ (Grammar vault / Vocab vault).
+- A régi `game.mode` alakot nem olvassuk vissza (csak emulátoradatban van ilyen).
+
+**Eldőlt (András, 2026-11-28):** a diákoldali vault a kiadáson lévő másolatból dolgozik: az F5-ben a kiadás bekapcsolt vaultnál a lap mellé másolja a témamag vault-részét (`wsEditions/{id}.vault`, SPEC 7.2 és 10. frissítve). A `wsTopics` zárt marad a diák előtt.
+
+**STOP:** András megnézi a konfigurátor 5. lépését (jelölőnégyzetek és a vault), és jóváhagyja az F4-et.
+
+## 2026-11-28 – F4 lezárva
+
+- András jóváhagyta az F4-et: konfigurátor, előnézet blokkcserével és jelentéssel, saját lapok listája, cím átírása és törlés, kombinálható gamifikáció és a vault-kapcsoló (témamag v2, `points` az elemeken).
+- Továbbvitt pontok: a témamag v2 és a `points` minősége valódi modellel még nem látott (`npm run generate:review` hozza elő); Google-belépés és hub-SSO csak élesben próbálható; a vault másolása a kiadásra az F5-ben, a diákoldali vault és a lightbulb az F7-ben.
+- Következő: F5 Megosztás és eredmények – csak András indítására.

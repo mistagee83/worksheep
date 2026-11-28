@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "worksheep", "runtimeExecutable": "node", "runtimeArgs": ["scripts/serve.mjs"], "port": 5177 }
+    { "name": "worksheep", "runtimeExecutable": "node", "runtimeArgs": ["scripts/serve.mjs"], "port": 5177 },
+    { "name": "worksheep-5178", "runtimeExecutable": "node", "runtimeArgs": ["scripts/serve.mjs", "5178"], "port": 5178 }
   ]
 }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   topicKey, slugOf, topicIdFor, TOPIC_ID, topicsFor, findTopic, suggestTopics, checkCatalog, checkMatchAnswer,
-  MATCH_SCHEMA, SEED_SCHEMAS, checkSeed, subtopicFor, seedLines, mockSeed,
+  MATCH_SCHEMA, SEED_SCHEMAS, checkSeed, subtopicFor, seedLines, mockSeed, seedEntries,
 } from '../engines/topics.js';
 import { validate } from '../engines/blocks/common.js';
 import { LEVELS } from '../engines/blocks/common.js';
@@ -91,6 +91,17 @@ test('seed: schema, counts and no repeats', () => {
   assert.match(checkSeed('vocab', { ...v, words: v.words.slice(0, 5) }).errors.join(), /words: 12-16/);
   assert.match(checkSeed('vocab', { ...v, subtopics: ['a', 'A', 'b', 'c'] }).errors.join(), /repeated/);
   assert.match(checkSeed('grammar', { scope: '', points: ['a', 'b', 'c'] }).errors.join(), /scope/);
+  // v1 seeds (plain strings) are no longer valid: they get remade with the vault entries
+  assert.equal(checkSeed('vocab', { ...v, words: v.words.map((w) => w.word) }).ok, false);
+  assert.equal(checkSeed('grammar', { scope: 'A scope that is long enough.', points: ['form', 'use', 'signal words'] }).ok, false);
+  const twice = v.words.map((w, i) => (i === 1 ? { ...v.words[0], word: 'MOCK WORD 1' } : w));
+  assert.match(checkSeed('vocab', { ...v, words: twice }).errors.join(), /words: repeated/);
+  const g = mockSeed('grammar', 'x');
+  assert.match(checkSeed('grammar', { ...g, points: g.points.map((pt, i) => (i ? pt : { ...pt, examples: [] })) }).errors.join(), /example/);
+  assert.match(checkSeed('grammar', { ...g, points: g.points.map((pt, i) => (i ? pt : { ...pt, rule: ' ' })) }).errors.join(), /empty item/);
+  assert.deepEqual(seedEntries('vocab', v), v.words);
+  assert.deepEqual(seedEntries('grammar', g), g.points);
+  assert.deepEqual(seedEntries('grammar', null), []);
 });
 
 test('seed: vocab blocks of a sheet get different subtopics; the prompt lines carry the seed', () => {
@@ -100,7 +111,11 @@ test('seed: vocab blocks of a sheet get different subtopics; the prompt lines ca
   assert.equal(subtopicFor(seed, 'vocab', 4, 3), got[0]); // more blocks than subtopics: it wraps round
   assert.equal(subtopicFor(mockSeed('grammar'), 'grammar', 0), '');
   const lines = seedLines('vocab', seed, got[0]);
-  assert.match(lines, /mock word 12/);
+  assert.match(lines, /\n12\. mock word 12\n/);
+  assert.match(lines, /"points": the number of the word/);
+  const gl = seedLines('grammar', mockSeed('grammar', 'x'));
+  assert.match(gl, /\n1\. Mock form: The mock rule of the form\.\n/);
+  assert.match(gl, /the main one first/);
   assert.match(lines, new RegExp(`Situation for this block: ${got[0]}`));
   assert.match(seedLines('grammar', mockSeed('grammar', 'The passive')), /Scope at this level: Mock scope of The passive/);
   assert.equal(seedLines('vocab', null), '');

@@ -35,10 +35,22 @@ export function checkRequest(input) {
 
 // ---- schema for the model ------------------------------------------------------------------------------
 
-/** A block type's SCHEMA without the fields the function sets. */
-export function modelSchema(type) {
+/**
+ * A block type's SCHEMA without the fields the function sets. With `points` (the number of seed entries) every
+ * item and the example must name the entries it tests (SPEC 7.2), numbered 1..points.
+ */
+export function modelSchema(type, points = 0) {
   const s = BLOCK_TYPES[type].module.SCHEMA;
   const properties = Object.fromEntries(Object.entries(s.properties).filter(([k]) => !FUNCTION_FIELDS.includes(k)));
+  if (points) {
+    const linked = (item) => ({
+      ...item,
+      properties: { ...item.properties, points: { ...item.properties.points, items: { ...item.properties.points.items, maximum: points } } },
+      required: [...item.required, 'points'],
+    });
+    properties.items = { ...properties.items, items: linked(properties.items.items) };
+    if (properties.example) properties.example = { ...linked(properties.example), description: properties.example.description };
+  }
   return { ...s, properties, required: s.required.filter((k) => !FUNCTION_FIELDS.includes(k)) };
 }
 
@@ -116,13 +128,28 @@ export function stamp(data, { type, level, kind, topicId }) {
   return out;
 }
 
+/** The vault links of a block (SPEC 7.2): every item and the example name 1-2 different entries of 1..n. */
+export function checkPoints(block, n) {
+  const errors = [];
+  const each = [...(block.items ?? []).map((it, i) => [`items[${i}]`, it]), ...(block.example ? [['example', block.example]] : [])];
+  for (const [path, it] of each) {
+    const p = it?.points;
+    if (!Array.isArray(p) || p.length < 1 || p.length > 2) { errors.push(`${path}.points: 1-2 numbers`); continue; }
+    if (p.some((x) => !Number.isInteger(x) || x < 1 || x > n)) errors.push(`${path}.points: numbers from 1 to ${n} (the seed list)`);
+    else if (new Set(p).size !== p.length) errors.push(`${path}.points: the same number twice`);
+  }
+  return errors;
+}
+
 /**
- * The checks after a call (SPEC 6.2 step 3): schema + the type's check(), and no sentence that an earlier
- * version of the key already has. Returns { ok, errors: ['path: message'] }.
+ * The checks after a call (SPEC 6.2 step 3): schema + the type's check(), no sentence that an earlier
+ * version of the key already has, and with `points` (the seed's entry count) the vault links.
+ * Returns { ok, errors: ['path: message'] }.
  */
-export function checkGenerated(block, previousSentences = []) {
+export function checkGenerated(block, previousSentences = [], points = 0) {
   const r = checkBlock(block);
   const errors = r.errors.map((e) => `${e.path}: ${e.message}`);
+  if (points) errors.push(...checkPoints(block, points));
   if (r.ok) {
     const before = new Set(previousSentences.map(normalize));
     for (const s of sentencesOf(block)) if (before.has(normalize(s))) errors.push(`repeats an earlier sentence: "${s}"`);
@@ -175,7 +202,7 @@ export const repairNote = (errors) =>
  * The emulator's answer: the closest sample of the type, with every sentence marked "Mock n" so the
  * no-repeat check passes on the next request too. It passes check() like a real answer.
  */
-export function mockBlock(samples, { type, kind, level }, n = 1) {
+export function mockBlock(samples, { type, kind, level, points = 0 }, n = 1) {
   const [base] = pickSamples(samples, { type, kind, level }, 1);
   if (!base) throw new Error(`no sample for ${type}`);
   const b = structuredClone(sampleForPrompt(base));
@@ -186,6 +213,7 @@ export function mockBlock(samples, { type, kind, level }, n = 1) {
     if ('sentence' in item) item.sentence = mark(item.sentence);
     if ('left' in item) item.left = mark(item.left);
   }
+  if (points) [...b.items, ...(b.example ? [b.example] : [])].forEach((item, i) => { item.points = [(i % points) + 1]; });
   if (b.text) b.text = b.text.split('\n').map((line) => line.split(/(?<=[.!?])\s+/).map((s) => (s.trim() ? mark(s) : s)).join(' ')).join('\n');
   return b;
 }

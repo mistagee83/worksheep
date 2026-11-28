@@ -56,7 +56,8 @@ Ha a spec és ez a fájl ellentmond, a spec nyer, és ezt a fájlt kell javítan
 
 ## Parancsok (az F0-ban készülnek)
 
-- Dev-szerver: `npm run serve`
+- Dev-szerver: `npm run serve` (tanári oldal: `/teacher.html`)
+- Emulátor feltöltése kézi próbához (futó emulátorral): `npm run dev:seed` – árlista, témakatalógus, 100 kredit a teszttanárnak (a belépőoldal „Emulator: sign in as the test teacher” gombja)
 - Emulátorok: `npm run emulators` (auth, firestore, functions, storage; Firebase CLI kell). Modell az emulátorban: alapból mock; valódi hívás `WS_MOCK_MODEL=false` a `functions/.env.local`-ban.
 - Tesztek: `npm test`
 - 20 generált blokk átnézésre (futó emulátorral): `npm run generate:review` → `docs/generated-review.md`
@@ -74,7 +75,7 @@ Ha a spec és ez a fájl ellentmond, a spec nyer, és ezt a fájlt kell javítan
 - [x] F1 Megjelenítő – `public/js/sheet/`, `css/sheet.css`, `css/skins/hub.css`, előnézet `/dev/sheet.html`, telefonon kipróbálva (lezárva 2026-11-28)
 - [x] F2 Generálás – `functions/` (`wsCreateWorksheet`, `llm.js`, kredit), `engines/generate.js`, promptok v2, `npm run generate:review` (lezárva 2026-11-28)
 - [x] F3 Készlet – `engines/topics.js`, `engines/pool.js`, `topics/catalog.json` (79 téma), `functions/topics.js` (`wsMatchTopic`, `wsSyncTopics`), témamag, készlet a `wsCreateWorksheet`-ben, `npm run pool:review` (lezárva 2026-11-28)
-- [ ] F4 Konfigurátor
+- [x] F4 Konfigurátor – `public/teacher.html`, `js/teacher.js`, `js/ui.js`, `css/app.css`, `engines/worksheet.js`, `functions/worksheets.js` (`wsSwapBlock`, `wsReport`, `wsUpdateWorksheet`, `wsDeleteWorksheet`), `npm run dev:seed`; kombinálható gamifikáció, vault-kapcsoló, témamag v2 és `points` az elemeken (SPEC 7.2) (lezárva 2026-11-28)
 - [ ] F5 Megosztás és eredmények
 - [ ] F6 Hibaelemzés és follow-up
 - [ ] F7 Gamifikáció és kinézetek

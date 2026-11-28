@@ -3,11 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { TYPE_IDS } from '../engines/blocks/index.js';
+import { TYPE_IDS, BLOCK_TYPES } from '../engines/blocks/index.js';
 import { LEVELS, KINDS } from '../engines/blocks/common.js';
 import {
   checkRequest, blockKeyOf, modelSchema, toModelSchema, pickSamples, sampleBlocks, sampleForPrompt,
-  sentencesOf, stamp, checkGenerated, fill, parsePrompt, avoidList, mockBlock, usageOf, sumUsage, costOf, FUNCTION_FIELDS,
+  sentencesOf, stamp, checkGenerated, checkPoints, fill, parsePrompt, avoidList, mockBlock, usageOf, sumUsage, costOf, FUNCTION_FIELDS,
   textFormLine, TEXT_FORMS,
 } from '../engines/generate.js';
 
@@ -44,6 +44,41 @@ test('model schema: no function fields, no bounds, bounds as words', () => {
   }
   assert.match(toModelSchema(modelSchema('mcq')).properties.items.items.properties.options.description, /exactly 4 items/);
   assert.match(toModelSchema(modelSchema('text-gap')).properties.items.description, /exactly 10 items/);
+});
+
+test('model schema with a seed: every item and the example must name its vault entries', () => {
+  for (const t of TYPE_IDS) {
+    const plain = modelSchema(t);
+    assert.ok(!plain.properties.items.items.required.includes('points'), t);
+    const s = modelSchema(t, 7);
+    assert.ok(s.properties.items.items.required.includes('points'), t);
+    assert.equal(s.properties.items.items.properties.points.items.maximum, 7, t);
+    if (s.properties.example) {
+      assert.ok(s.properties.example.required.includes('points'), `${t} example`);
+      assert.match(s.properties.example.description, /solved example/);
+    }
+    assert.match(JSON.stringify(toModelSchema(s)), /from 1 to 7/, t);
+    // the block schema itself keeps points optional: the samples have none
+    assert.ok(!BLOCK_TYPES[t].module.SCHEMA.properties.items.items.required.includes('points'), t);
+  }
+});
+
+test('vault links: 1-2 different seed numbers on every item and the example', () => {
+  const req = { type: 'mcq', kind: 'grammar', level: 'B1', topicId: 'grammar-x', points: 3 };
+  const b = stamp(mockBlock(samples, req, 1), req);
+  assert.deepEqual(checkGenerated(b, [], 3).errors, []);
+  assert.deepEqual(checkPoints(b, 3), []);
+  const bad = structuredClone(b);
+  bad.items[0].points = [4];
+  bad.items[1].points = [];
+  bad.items[2].points = [2, 2];
+  delete bad.example.points;
+  const errs = checkGenerated(bad, [], 3).errors.join('\n');
+  assert.match(errs, /items\[0\]\.points: numbers from 1 to 3/);
+  assert.match(errs, /items\[1\]\.points/);
+  assert.match(errs, /items\[2\]\.points: the same number twice/);
+  assert.match(errs, /example\.points: 1-2 numbers/);
+  assert.deepEqual(checkGenerated(bad).errors.filter((e) => /points/.test(e) && !/fewer/.test(e)), [], 'without a seed count no link check');
 });
 
 test('samples: same type always, same kind first, then the closer level', () => {
@@ -91,6 +126,8 @@ test('mock: every type and kind passes check(), and the next mock does not repea
     assert.deepEqual(checkGenerated(one).errors, [], `${t} ${k}`);
     const two = stamp(mockBlock(samples, req, 2), req);
     assert.deepEqual(checkGenerated(two, sentencesOf(one)).errors, [], `${t} ${k} second`);
+    const linked = stamp(mockBlock(samples, { ...req, points: k === 'vocab' ? 12 : 3 }, 3), req);
+    assert.deepEqual(checkGenerated(linked, [], k === 'vocab' ? 12 : 3).errors, [], `${t} ${k} linked`);
   }
 });
 

@@ -120,26 +120,47 @@ export function checkMatchAnswer(a, candidateIds) {
 
 // ---- topic seed (SPEC 5.4) ------------------------------------------------------------------------------------
 
+// Since seed v2 the seed is also the vault (SPEC 7.2): numbered grammar points (a rule with examples) or
+// numbered word cards (meaning + example). Every generated item names the entries it tests ("points": [n]).
 export const SEED_SCHEMAS = Object.freeze({
   vocab: obj({
-    words: arr(str(40), 12, 16, '12-16 words or short phrases of the topic at this level, the ones a coursebook unit would teach'),
+    words: arr(obj({
+      word: str(40, 'The word or short phrase as the student learns it'),
+      meaning: str(160, 'A short, simple English explanation a learner of this level understands'),
+      example: str(160, 'One natural example sentence with the word, at this level'),
+    }), 12, 16, '12-16 words or short phrases of the topic at this level, the ones a coursebook unit would teach'),
     subtopics: arr(str(80), 4, 6, '4-6 different situations within the topic, a few words each'),
   }),
   grammar: obj({
     scope: str(400, 'Two or three sentences: what the grammar point covers at this level and what it leaves for later'),
-    points: arr(str(80), 3, 8, '3-8 short points the exercises may test at this level (forms, uses, signal words)'),
+    points: arr(obj({
+      title: str(80, 'A short title of the point (a form, a use, signal words, a contrast)'),
+      rule: str(300, 'The rule in one or two short sentences a learner of this level understands; **bold** for the key words'),
+      examples: arr(str(160, 'An example sentence; **bold** for the structure'), 1, 3, '1-3 example sentences'),
+    }), 3, 8, '3-8 points the exercises may test at this level'),
   }),
 });
+
+/** The numbered entries of a seed: grammar points or word cards. */
+export const seedEntries = (kind, seed) => (kind === 'vocab' ? seed?.words : seed?.points) ?? [];
+
+/** A text without the **bold** marks (the vault shows them; prompts and comparisons do not need them). */
+export const plain = (s) => String(s ?? '').replace(/\*\*/g, '');
+const plainKey = (s) => topicKey(plain(s));
 
 /** Checks a seed: the counts and no repeated word, situation or point. Returns { ok, errors }. */
 export function checkSeed(kind, seed) {
   const errors = [];
-  const lists = kind === 'vocab' ? { words: [12, 16], subtopics: [4, 6] } : { points: [3, 8] };
-  for (const [f, [min, max]] of Object.entries(lists)) {
+  const lists = kind === 'vocab'
+    ? { words: [12, 16, (x) => x?.word, ['word', 'meaning', 'example']], subtopics: [4, 6, (x) => x, null] }
+    : { points: [3, 8, (x) => x?.title, ['title', 'rule']] };
+  for (const [f, [min, max, name, fields]] of Object.entries(lists)) {
     const l = Array.isArray(seed?.[f]) ? seed[f] : null;
     if (!l || l.length < min || l.length > max) { errors.push(`${f}: ${min}-${max} items`); continue; }
-    if (l.some((x) => typeof x !== 'string' || !x.trim())) errors.push(`${f}: empty item`);
-    const keys = l.map(topicKey);
+    const blank = (v) => typeof v !== 'string' || !v.trim();
+    if (l.some((x) => (fields ? !x || typeof x !== 'object' || fields.some((k) => blank(x[k])) : blank(x)))) errors.push(`${f}: empty item`);
+    if (kind === 'grammar' && l.some((x) => !Array.isArray(x?.examples) || !x.examples.length || x.examples.some(blank))) errors.push('points: an example missing');
+    const keys = l.map((x) => plainKey(name(x)));
     if (new Set(keys).size !== keys.length) errors.push(`${f}: repeated item`);
   }
   if (kind === 'grammar' && (typeof seed?.scope !== 'string' || seed.scope.trim().length < 20)) errors.push('scope: missing');
@@ -155,25 +176,35 @@ export function subtopicFor(seed, kind, nth, offset = 0) {
   return seed.subtopics[(offset + nth) % seed.subtopics.length];
 }
 
-/** The seed as lines of the block prompt. */
+/** The seed as lines of the block prompt: the numbered entries the items point to. */
 export function seedLines(kind, seed, subtopic = '') {
   if (!seed) return '';
   if (kind === 'vocab') {
     return [
-      `Word list of this topic and level (test words from this list; each item a different word): ${seed.words.join(', ')}.`,
+      'Word list of this topic and level (test words from this list; each item a different word):',
+      ...seed.words.map((w, i) => `${i + 1}. ${w.word}`),
       subtopic ? `Situation for this block: ${subtopic}. Keep the whole block in this situation.` : '',
+      'Every item and the example get "points": the number of the word on this list that the item tests.',
     ].filter(Boolean).join('\n');
   }
-  return [`Scope at this level: ${seed.scope}`, `It may test: ${seed.points.join('; ')}.`, 'Stay within this scope.'].join('\n');
+  return [
+    `Scope at this level: ${seed.scope}`,
+    'The points it may test (stay within them):',
+    ...seed.points.map((pt, i) => `${i + 1}. ${pt.title}: ${plain(pt.rule)}`),
+    'Every item and the example get "points": the number(s) of the point(s) above that the item tests, the main one first (1 or 2 numbers).',
+  ].join('\n');
 }
 
 /** The emulator's seed (no model call): a fixed, valid seed. */
 export function mockSeed(kind, name) {
   if (kind === 'vocab') {
     return {
-      words: Array.from({ length: 12 }, (_, i) => `mock word ${i + 1}`),
+      words: Array.from({ length: 12 }, (_, i) => ({ word: `mock word ${i + 1}`, meaning: `What mock word ${i + 1} means.`, example: `This sentence uses mock word ${i + 1}.` })),
       subtopics: ['mock situation one', 'mock situation two', 'mock situation three', 'mock situation four'],
     };
   }
-  return { scope: `Mock scope of ${name}: the forms and the main uses at this level.`, points: ['mock form', 'mock use', 'mock signal words'] };
+  return {
+    scope: `Mock scope of ${name}: the forms and the main uses at this level.`,
+    points: ['form', 'use', 'signal words'].map((t) => ({ title: `Mock ${t}`, rule: `The mock rule of the **${t}**.`, examples: [`An example of the **${t}**.`] })),
+  };
 }

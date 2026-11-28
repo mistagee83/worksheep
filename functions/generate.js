@@ -12,11 +12,12 @@ import { samples } from './samples.js';
 import { usableTopic, ensureSeed } from './topics.js';
 import { BLOCK_TYPES } from './engines/blocks/index.js';
 import { decide, decideAll, retirees } from './engines/pool.js';
-import { subtopicFor, seedLines } from './engines/topics.js';
+import { subtopicFor, seedLines, seedEntries } from './engines/topics.js';
 import {
   checkRequest, blockKeyOf, modelSchema, pickSamples, sampleForPrompt, sentencesOf, stamp, checkGenerated,
   fill, avoidList, repairNote, mockBlock, usageOf, sumUsage, TEXT_FORMS, textFormLine,
 } from './engines/generate.js';
+import { checkLook } from './engines/worksheet.js';
 
 const GEMINI_KEY = defineSecret('WS_GEMINI_API_KEY');
 const AI = { secrets: [GEMINI_KEY], timeoutSeconds: 300, memory: '512MiB' };
@@ -24,7 +25,7 @@ const ATTEMPTS = 2;
 const THINKING = 'medium';
 
 /** Spend, run, refund on failure (the Potluck helper). fn returns the result. */
-async function withCredits(uid, action, ref, fn) {
+export async function withCredits(uid, action, ref, fn) {
   let spend;
   try {
     spend = await spendCredits(fs(), { uid, app: APP, action, ref });
@@ -47,21 +48,22 @@ async function withCredits(uid, action, ref, fn) {
 }
 
 /** The prompt version of a block: every file that went into it. */
-const promptVersionOf = (type, kind) =>
+export const promptVersionOf = (type, kind) =>
   ['system', 'block', `kind-${kind}`, type].map((id) => `${id}@${prompt(id).version}`).join('+');
 
 /**
  * Sentences of the key's stored versions (all statuses: a retired version's sentences are still used up),
  * and the number the next mock version gets.
  */
-async function earlierSentences(key) {
+export async function earlierSentences(key) {
   const snap = await fs().collection(`wsBlockKeys/${key}/versions`).orderBy('createdAt').get();
   return { taken: snap.docs.flatMap((d) => sentencesOf(d.get('block'))), n: snap.size + 1 };
 }
 
 /**
  * Generates one checked block. `taken` = sentences the block must not repeat. Throws when both attempts fail.
- * req: { type, kind, level, topicId, topic (name), textForm, seed (prompt lines) }. Returns { block, usage, attempts }.
+ * req: { type, kind, level, topicId, topic (name), textForm, seed (prompt lines), points (seed entry count) }.
+ * Returns { block, usage, attempts }.
  */
 export async function generateBlock(req, taken, mockN = 1) {
   const { type, kind, level, topic } = req;
@@ -82,13 +84,13 @@ export async function generateBlock(req, taken, mockN = 1) {
   for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
     const text = fill(prompt('block').template, { ...base, repair: errors.length ? repairNote(errors) : '' }).trim();
     const { data, usage: raw } = await generateJson({
-      system, text, schema: modelSchema(type), thinking: THINKING,
+      system, text, schema: modelSchema(type, req.points), thinking: THINKING,
       mock: () => (isBrokenMock() ? { instruction: 'Broken mock.', items: [] } : mockBlock(samples(), req, mockN)),
     });
     const u = usageOf(raw);
     usage.push(u);
     const block = stamp(data, req);
-    ({ errors } = checkGenerated(block, taken));
+    ({ errors } = checkGenerated(block, taken, req.points));
     console.log('ws-model', JSON.stringify({
       step: 'block', type, kind, level, attempt, ok: !errors.length, errors: errors.slice(0, 5),
       model: isMock() ? 'mock' : MODEL, promptVersion: promptVersionOf(type, kind), usage: u,
@@ -98,14 +100,16 @@ export async function generateBlock(req, taken, mockN = 1) {
   throw new Error(`${type}: checks failed twice (${errors.slice(0, 3).join('; ')})`);
 }
 
-const activeQuery = (key) => fs().collection(`wsBlockKeys/${key}/versions`).where('status', '==', 'active');
-const ms = (t) => (t?.toMillis ? t.toMillis() : t instanceof Date ? t.getTime() : 0);
+export const activeQuery = (key) => fs().collection(`wsBlockKeys/${key}/versions`).where('status', '==', 'active');
+export const ms = (t) => (t?.toMillis ? t.toMillis() : t instanceof Date ? t.getTime() : 0);
 
 export const wsCreateWorksheet = callable(async (req) => {
   const me = teacher(req);
   const r = checkRequest(req.data);
   if (!r.ok) fail('invalid-argument', 'bad-request', { errors: r.errors });
   const v = r.value;
+  const look = checkLook(req.data?.look ?? {});
+  if (!look.ok) fail('invalid-argument', 'bad-request', { errors: look.errors });
   const topic = await usableTopic(v.topicId, me.uid, v);
   const sheetRef = fs().collection('wsWorksheets').doc();
   const seenRef = fs().doc(`wsSeen/${me.uid}`);
@@ -129,7 +133,7 @@ export const wsCreateWorksheet = callable(async (req) => {
     const chains = new Map();
     await Promise.all(toMake.map((s) => {
       const sub = subtopicFor(seed, v.kind, s.i, subOffset);
-      const breq = { ...v, type: s.type, topic: topic.name, textForm: textFormLine(v.blocks, s.i, offset), seed: seedLines(v.kind, seed, sub) };
+      const breq = { ...v, type: s.type, topic: topic.name, textForm: textFormLine(v.blocks, s.i, offset), seed: seedLines(v.kind, seed, sub), points: seedEntries(v.kind, seed).length };
       const run = (chains.get(s.key) ?? earlierSentences(s.key)).then(async ({ taken, n }) => {
         const out = await generateBlock(breq, taken, n);
         Object.assign(s, out, { subtopic: sub || null, ref: fs().collection(`wsBlockKeys/${s.key}/versions`).doc() });
@@ -191,7 +195,8 @@ export const wsCreateWorksheet = callable(async (req) => {
       tx.set(sheetRef, {
         owner: me.uid, title: topic.name, level: v.level, kind: v.kind, topicId: v.topicId, topic: topic.name,
         blocks: slots.map((s) => ({ key: s.key, version: s.plan.action === 'serve' ? out.get(s.i).id : s.ref.id, from: s.plan.action === 'serve' ? 'pool' : 'new' })),
-        skin: 'hub', game: { mode: 'none' }, origin: 'pool', creditLedgerId: spend.ledgerId, createdAt: now,
+        skin: look.value.skin, game: look.value.game, vault: look.value.vault, origin: 'pool', swaps: 0, editions: 0,
+        creditLedgerId: spend.ledgerId, createdAt: now, updatedAt: now,
       });
       return out;
     });

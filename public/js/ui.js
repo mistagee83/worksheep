@@ -1,0 +1,72 @@
+// Small UI helpers of the teacher page (no framework; the Potluck pattern): escaping, the header, drafts that
+// survive re-renders, focus keeping, dates, and the text of refusals from the ws* functions.
+
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+export const t = (s, vars = {}) => s.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''));
+export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** The board-green header: the Worksheep mark and name, "by Mr. Andrew's Hub", and the right side. */
+export const header = (right = '') => `<header class="topbar theme-board">
+  <a class="logo" href="/teacher.html"><img src="/img/brand/mark.svg" alt="" width="36" height="36"><span class="logo-name">Worksheep</span><span class="logo-by">by Mr. Andrew's Hub</span></a>
+  <div class="topbar-right">${right}</div></header>`;
+
+/**
+ * Drafts: form fields keep their text across re-renders (live data re-renders the page while someone
+ * types). An input with data-k="key" writes to D[key]; views read val(key, fallback).
+ */
+export function drafts(root) {
+  const D = {};
+  const keep = (e) => {
+    const k = e.target.dataset?.k;
+    if (!k) return;
+    D[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+  };
+  root.addEventListener('input', keep);
+  root.addEventListener('change', keep);
+  return {
+    D,
+    val: (k, fallback = '') => (k in D ? D[k] : fallback),
+    clear: (prefix) => { for (const k of Object.keys(D)) if (k.startsWith(prefix)) delete D[k]; },
+  };
+}
+
+/** Re-render keeping the focused field, its caret and the scroll position. */
+export function keepFocus(root, paint) {
+  const a = document.activeElement;
+  const key = a && root.contains(a) ? (a.id ? `#${CSS.escape(a.id)}` : a.dataset?.k ? `[data-k="${CSS.escape(a.dataset.k)}"]` : null) : null;
+  const pos = key && typeof a.selectionStart === 'number' ? [a.selectionStart, a.selectionEnd] : null;
+  const scroll = window.scrollY;
+  paint();
+  if (key) {
+    const el = root.querySelector(key);
+    if (el) { el.focus({ preventScroll: true }); if (pos && el.setSelectionRange) try { el.setSelectionRange(...pos); } catch { /* not a text field */ } }
+  }
+  window.scrollTo(0, scroll);
+}
+
+const ms = (v) => (v?.toMillis ? v.toMillis() : typeof v === 'number' ? v : v instanceof Date ? v.getTime() : 0);
+export const millis = ms;
+export const fmtDate = (v) => (ms(v) ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(ms(v))) : '');
+
+/** Text for refusals (details.reason from the ws* functions). */
+export const ERRORS = {
+  'sign-in': 'Please sign in again.',
+  'teacher-only': 'This page is for teachers. Sign in with your teacher account.',
+  'bad-request': 'Something in the request is not right. Check your choices and try again.',
+  'bad-title': 'A title has 1-80 characters.',
+  'too-long': 'This text is too long.',
+  'topic-unavailable': 'This topic is not available at this level. Choose another one.',
+  'no-worksheet': 'This worksheet is not available.',
+  'has-editions': 'This worksheet has been shared, so its blocks stay as they are.',
+  'no-swap': 'This block cannot be swapped.',
+  busy: 'The worksheet changed in the meantime. Look at it again and retry.',
+  'rate-limit': 'Too many tries in a short time. Wait an hour and try again.',
+  'match-failed': 'The topic check did not work. Try again, or choose a topic from the list.',
+  insufficient: 'Not enough credits. Get credits on your Hub account.',
+  'no-price': 'This step is not available yet.',
+  'model-unavailable': 'The AI is not available right now. Your credit was not used. Try again later.',
+  'generation-failed': 'The worksheet could not be made this time. Your credit was given back. Try again.',
+  network: 'No connection. Check the internet and try again.',
+  timeout: 'This is taking too long. Look at My worksheets in a minute before you try again.',
+};
+export const errorText = (e) => ERRORS[e?.reason] ?? `Something went wrong. Try again. (${e?.code ?? 'unknown'})`;

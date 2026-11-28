@@ -1,4 +1,4 @@
-version: 3
+version: 4
 Write one exercise block for a worksheet.
 
 - Level: {{level}} (CEFR)
@@ -8,6 +8,7 @@ Write one exercise block for a worksheet.
 {{textForm}}
 
 {{seed}}
+The "points" of an item link it to the student's vault: the lightbulb next to the item opens these entries. Choose them from what the item really tests (the structure or the word its answer shows), not from the topic in general.
 
 {{kindRules}}
 
