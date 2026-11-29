@@ -22,6 +22,8 @@ const AI = { secrets: [GEMINI_KEY], timeoutSeconds: 300, memory: '512MiB' };
 export const FLAG_AT = 3;
 const REPORT_NOTE_MAX = 500;
 const REPORT_LIMIT = 30; // per teacher per hour
+/** How long a swap holds its sheet if the call dies without releasing it (the callable times out at 300 s). */
+const SWAP_LOCK_MS = 6 * 60 * 1000;
 
 const sheetRef = (id) => fs().doc(`wsWorksheets/${id}`);
 const idOk = (id) => typeof id === 'string' && /^[A-Za-z0-9]{10,40}$/.test(id);
@@ -156,6 +158,23 @@ export const wsSwapBlock = callable(async (req) => {
   const key = old.key;
   const seenRef = fs().doc(`wsSeen/${me.uid}`);
 
+  // One swap at a time per sheet, reserved BEFORE the model runs (Hub audit 2026-11-29, WS-1). The count was
+  // checked only outside a transaction, so parallel calls each generated a block and all but one result was
+  // thrown away: unlimited free model calls. The lock is on the sheet, taken in a transaction; a lock left by
+  // a crashed call frees itself after SWAP_LOCK_MS (longer than this callable's timeout).
+  const lockId = randomUUID();
+  await fs().runTransaction(async (tx) => {
+    const sNow = await tx.get(ref);
+    if (!sNow.exists || (sNow.get('swaps') ?? 0) !== swaps) fail('failed-precondition', 'busy');
+    const held = sNow.get('swapLock');
+    if (held?.id && Date.now() - ms(held.at) < SWAP_LOCK_MS) fail('failed-precondition', 'busy');
+    tx.update(ref, { swapLock: { id: lockId, at: FieldValue.serverTimestamp() } });
+  });
+  const release = () => fs().runTransaction(async (tx) => {
+    const sNow = await tx.get(ref);
+    if (sNow.exists && sNow.get('swapLock')?.id === lockId) tx.update(ref, { swapLock: FieldValue.delete() });
+  }).catch((e) => console.error('swap lock not released', ref.id, e?.message));
+
   const run = async () => {
     // 1. The pool decision: a later request (the teacher has this key's versions on the sheet).
     const seen = [...new Set([...(((await seenRef.get()).get('keys') ?? {})[key] ?? []), ...blocks.filter((b) => b.key === key).map((b) => b.version)])];
@@ -181,7 +200,8 @@ export const wsSwapBlock = callable(async (req) => {
     const now = FieldValue.serverTimestamp();
     return fs().runTransaction(async (tx) => {
       const sNow = await tx.get(ref);
-      if (!sNow.exists || (sNow.get('swaps') ?? 0) !== swaps || sNow.get(`blocks`)?.[index]?.version !== old.version) fail('failed-precondition', 'busy');
+      if (!sNow.exists || (sNow.get('swaps') ?? 0) !== swaps || sNow.get(`blocks`)?.[index]?.version !== old.version
+        || sNow.get('swapLock')?.id !== lockId) fail('failed-precondition', 'busy');
       const seenNow = [...new Set([...(((await tx.get(seenRef)).get('keys') ?? {})[key] ?? []), ...seen])];
       const act = (await tx.get(activeQuery(key))).docs.map((x) => ({ id: x.id, createdAt: ms(x.get('createdAt')), reports: x.get('reports') ?? 0, block: x.get('block') }));
       let pick;
@@ -206,7 +226,7 @@ export const wsSwapBlock = callable(async (req) => {
         pick = { id: v.id, block: v.block, from: 'pool' };
       }
       const next = blocks.map((b, i) => (i === index ? { key, version: pick.id, from: pick.from } : b));
-      tx.update(ref, { blocks: next, swaps: swaps + 1, updatedAt: now });
+      tx.update(ref, { blocks: next, swaps: swaps + 1, updatedAt: now, swapLock: FieldValue.delete() });
       tx.set(seenRef, { keys: { [key]: FieldValue.arrayUnion(old.version, pick.id) } }, { merge: true });
       tx.set(statsRef(), {
         swaps: FieldValue.increment(1), [made ? 'blocksGenerated' : 'blocksServed']: FieldValue.increment(1), updatedAt: now,
@@ -215,7 +235,12 @@ export const wsSwapBlock = callable(async (req) => {
     });
   };
 
-  return swapCost(swaps) ? withCredits(me.uid, 'regenerate', `${ref.id}:swap${swaps + 1}`, run) : free(run);
+  try {
+    return await (swapCost(swaps) ? withCredits(me.uid, 'regenerate', `${ref.id}:swap${swaps + 1}`, run) : free(run));
+  } catch (e) {
+    await release(); // a failed swap frees the sheet at once (a successful one cleared the lock in its transaction)
+    throw e;
+  }
 }, AI);
 
 // ---- report a problem (SPEC 6.4) ---------------------------------------------------------------------------
