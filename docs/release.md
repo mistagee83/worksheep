@@ -1,10 +1,12 @@
 # Worksheep – F8 élesítés (lépéslista)
 
+Az F8 élesítése kész, András végigtesztelte (2026-11-29). A lépések itt maradnak mintának.
+
 A Potluck `docs/release.md` mintájára. Minden lépés András jóváhagyásával; konzolos lépésnél mentés előtt kérdezés, titkot csak András ír be. Ami már él (F5–F7): a functions (`worksheep` codebase), a hub Firestore-rules Worksheep-blokkja, a hub `storage.rules` Worksheep-blokkja, az árlista 4 sora, Cloudflare Pages `worksheep.mrandrewshub.com`, Auth Authorized domains, `WS_GEMINI_API_KEY`.
 
 ## A. Hub repó (`D:\dev\Edtechhub`, `main`)
 
-Elkészítve, nincs commitolva (2026-11-29). A hub tesztjei: 125 zöld.
+Kész: `440767d`, pusholva és telepítve (2026-11-29). A hub tesztjei: 125 zöld.
 
 - `shared/sso.js`: `https://worksheep.mrandrewshub.com` az `APP_ORIGINS`, `APP_NAMES`, `APP_PATHS` (`/`, `/teacher.html`, `/teacher`) listában; `tests/sso.test.mjs` bővítve.
 - `functions/user-data.js`: fióktörlés és adatexport – `wsWorksheets`, `wsEditions` (alkollekciókkal; a `wsCodes/<kód>` csak ha még erre a kiadásra mutat), `wsSeen`, a saját témák tulajdonos nélkül, `wsReports` névtelenítve, Storage `ws/rewards/<uid>/` (új `STORAGE_PREFIXES`); `tests/user-data.test.mjs` bővítve.
