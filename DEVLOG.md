@@ -615,3 +615,10 @@ Indítás előtt (2026-11-28 és 29): `git fetch` + `git status -sb` – mindké
 - A hub `account.js` „One account for all…” szövegében és az `APP_NAMES`-ben a Potluck és a WordNerd is hiányzik; csak a Worksheep-et vettem fel az `APP_NAMES`-be, a szöveghez nem nyúltam (hub-ügy).
 
 **STOP (SPEC 13, F8-kapu):** András átnézi a landing szövegét (`npm run serve`, `http://localhost:5177/`) és az admin nézetet, jóváhagyja a hub-oldali módosításokat, utána a `docs/release.md` lépései (A–F) az ő jóváhagyásával.
+
+## 2026-11-29 – F8 élesítés (András jóváhagyásával), a D–F lépés hátra
+
+- A (hub): `440767d` a hub `main`-en, pusholva; `firebase deploy --only firestore:indexes` (TTL: `attempts.deleteAt`, `wsLimits.deleteAt`) és `firebase deploy --only functions:hub` (sso, user-data) – mindkettő „Deploy complete”. A hub felülete a pushsal élesedett: a `mrandrewshub.com/js/pricing.js` már a Worksheep-címkékkel jön.
+- B: `firebase deploy --only functions:worksheep` – 19 callable, új: `wsAdminOverview`, `wsAdminSamples`, `wsAdminTopics`, `wsAdminReports`.
+- C: `30cc6d5` a `main`-en, a Cloudflare Pages felépítette: a landing él („check themselves”), az `og-image.png` 200 `image/png`, a `/teacher` `X-Robots-Tag: noindex`.
+- **Hátra (András böngészőjében, admin-fiókkal):** D – az élő adminban „Import the built-in samples”; E – hub admin → Products: a `worksheep` termék (`type: app`, a `docs/release.md` E pontja szerint); F – végigteszt mobilon és asztalon; utána a TTL „Serving” állapota a Firebase consoleban. A Claude in Chrome nem volt elérhető, ezért ezeket nem én csináltam.
