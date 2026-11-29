@@ -18,6 +18,7 @@
     "topics:review": "node scripts/topics-review.mjs",
     "pool:review": "node scripts/pool-review.mjs",
     "dev:seed": "node scripts/dev-seed.mjs",
-    "build:og": "node scripts/build-og.mjs"
+    "build:og": "node scripts/build-og.mjs",
+    "build:gallery": "node scripts/build-gallery.mjs"
   }
 }

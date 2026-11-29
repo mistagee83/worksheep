@@ -34,7 +34,7 @@
   <div class="dev-bar">
     <div class="dev-row" id="skins"><b>Look</b></div>
     <div class="dev-row" id="kinds"><b>Sheet</b></div>
-    <p class="dev-note">Candidates for the 4 alternative looks: Notebook, Comic, Meadow, Night, Arcade (Hub is the default). Check a few tasks to see the streak, level and trophies; the lightbulbs open the vault.</p>
+    <p class="dev-note">The six looks of a worksheet: Hub (the default), Notebook, Comic, Meadow, Night and Arcade. Check a few tasks to see the streak, level and trophies; the lightbulbs open the vault.</p>
   </div>
   <main class="student"><div id="host" class="sheet-host"></div></main>
   <script type="module">
@@ -44,6 +44,8 @@
     const SKINS = [['hub', 'Hub'], ['notebook', 'Notebook'], ['comic', 'Comic'], ['meadow', 'Meadow'], ['night', 'Night'], ['arcade', 'Arcade']];
     const KINDS = [['grammar', 'Grammar'], ['vocab', 'Vocabulary']];
     const params = new URLSearchParams(location.search);
+    // ?clean=1: no developer bar (for the product gallery pictures, scripts/build-gallery.mjs).
+    if (params.get('clean') === '1') document.querySelector('.dev-bar').style.display = 'none';
     let skin = SKINS.some(([id]) => id === params.get('skin')) ? params.get('skin') : 'notebook';
     let kind = params.get('kind') === 'vocab' ? 'vocab' : 'grammar';
     const game = { streak: true, levels: true, trophies: true, streakGoal: 5, reward: { kind: 'text', text: 'Well done. No homework on Friday.' } };

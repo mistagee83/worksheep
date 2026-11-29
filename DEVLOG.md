@@ -622,3 +622,7 @@ Indítás előtt (2026-11-28 és 29): `git fetch` + `git status -sb` – mindké
 - B: `firebase deploy --only functions:worksheep` – 19 callable, új: `wsAdminOverview`, `wsAdminSamples`, `wsAdminTopics`, `wsAdminReports`.
 - C: `30cc6d5` a `main`-en, a Cloudflare Pages felépítette: a landing él („check themselves”), az `og-image.png` 200 `image/png`, a `/teacher` `X-Robots-Tag: noindex`.
 - **Hátra (András böngészőjében, admin-fiókkal):** D – az élő adminban „Import the built-in samples”; E – hub admin → Products: a `worksheep` termék (`type: app`, a `docs/release.md` E pontja szerint); F – végigteszt mobilon és asztalon; utána a TTL „Serving” állapota a Firebase consoleban. A Claude in Chrome nem volt elérhető, ezért ezeket nem én csináltam.
+
+## 2026-11-29 – F8: hub-termék anyagai
+
+- A hub-termékhez: borító az OG-kép, öt galériakép (`docs/gallery/`, `npm run build:gallery`: `scripts/build-gallery.mjs` a helyi Edge-dzsel a `/dev/skins.html?clean=1` és az új `/dev/gallery.html` két telefonos nézetéből), leírás és mezők: `docs/product.md`. András feltöltötte őket a hub adminjában (2026-11-29).
