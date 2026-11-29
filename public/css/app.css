@@ -221,3 +221,14 @@ table.results { border-collapse: collapse; width: 100%; font: var(--text-body-sm
 /* streak reward picture (SPEC 7.1) */
 .reward-thumb { display: flex; gap: var(--space-3); align-items: center; margin: var(--space-2) 0 0; }
 .reward-thumb img { width: 96px; height: 96px; object-fit: cover; border-radius: var(--radius); border: 1.5px solid var(--sand); }
+
+/* ---- admin (SPEC 12) ---- */
+.admin-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-3); }
+.admin-stat p { margin: 0; }
+.admin-num { font: 600 26px/1.1 var(--font-display); }
+.admin-total th, .admin-total td { font-weight: 600; border-top: 2px solid var(--c-border); }
+.admin-key code, .admin-versions code { font-size: 13px; overflow-wrap: anywhere; }
+.admin-json { width: 100%; font: 13px/1.45 ui-monospace, Consolas, monospace; padding: var(--space-3); border: 1.5px solid var(--sand); border-radius: var(--radius); background: var(--white); }
+.admin .is-off { opacity: .65; }
+.admin-preview { border: 1px dashed var(--sand); border-radius: var(--radius); padding: var(--space-2) 0; }
+.tag { display: inline-block; padding: 0 8px; border-radius: 999px; background: var(--sand); font-size: 13px; }

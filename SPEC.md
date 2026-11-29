@@ -30,7 +30,7 @@ A Worksheep a Mr. Andrew's Hub feladatlap-appja: a tanár szintet, típust, tém
 | Kredit | Feladatlaponként 1 kredit, készletből és frissen generálva egyaránt |
 | Megosztás | Link, a diák becenévvel tölti ki, diákfiók és csoportkezelés nélkül |
 | Eredmények | A tanár kiadásonként látja a diákok eredményeit |
-| Hibaelemzés | Kiadásonként kérhető, 1 kredit |
+| Hibaelemzés | Kiadásonként kérhető, 1 kredit, csak Hub pass-szal (14/11) |
 | Follow-up feladatlap | Az elemzett hibákra szabott, egyedi tartalom, 1 kredit |
 | Gamifikáció | Választható, bármilyen kombinációban: streak jutalommal, szintlépés, trófeagyűjtés (vagy egyik sem) |
 | Vault | Választható: Grammar vagy Vocab vault – a téma magyarázatai egy megnyitható aloldalon, minden feladatelem mellett lightbulb a hozzá tartozó részhez (7.2) |
@@ -314,7 +314,7 @@ A fix ár mellett a blokkok száma határozza meg egy friss lap költségét: 6 
 
 A levonás és a feladatlap mentése egy functionben fut: előbb levonás tranzakcióban, utána generálás, végül mentés; ha bármelyik lépés elbukik, a kredit visszaíródik. Nem fordulhat elő, hogy a kredit elfogy, de a lap nem jön létre.
 
-Hub pass szerepe (nem-AI fizetős funkciók): nyitott (14/11).
+Hub pass szerepe (eldőlt 2026-11-28, 14/11): a hibaelemzés (8.4) és az arra épülő follow-up lap (8.5) csak Hub pass-szal kérhető (entitlements `worksheep` vagy `all`, a hub `shared/entitlements.js` szerint; a function is ellenőrzi), és Hub pass-szal is kreditbe kerül (1-1). Minden más mindenkinek elérhető. Hub pass nélkül az eredménynézetben a „Mistake analysis” helyén egy sor a Hub passról, link a hub árlistájára.
 
 ## 10. Adatmodell
 
@@ -370,11 +370,11 @@ Vicces birka kabala, amely a logó, az appikon, a favicon és a gamifikációs v
 
 ## 12. Admin felület
 
-Az app saját adminja (`/admin.html`), a Potluck-döntés mintájára (a hub adminja csak fizetést, kreditet és regisztrációt kezel). Hozzáférés: a hub `settings/admins.emails` listája, minden írás admin-callable-lel.
+Az app saját adminja a tanári oldalon belüli nézet (`/teacher.html#/admin`, az „Admin” menüpont csak adminnak látszik; eldőlt 2026-11-28, a Potluck mintája), a Potluck-döntés mintájára (a hub adminja csak fizetést, kreditet és regisztrációt kezel). Hozzáférés: a hub `settings/admins.emails` listája, minden írás admin-callable-lel.
 
 - **Minták:** feltöltés (JSON, validálva), szerkesztés, kikapcsolás, generált blokk előléptetése mintává.
-- **Témák:** katalógus szerkesztése, a beírt új témák jóváhagyása, összevonása meglévővel vagy tiltása.
-- **Hibajelentések:** a jelentett verzió megtekintése, tiltása vagy visszaengedése.
+- **Témák:** katalógus szerkesztése, a beírt új témák jóváhagyása, összevonása meglévővel vagy tiltása. Összevonás (eldőlt 2026-11-28): a saját téma `merged` lesz (`mergedInto`), a neve a cél téma alternatív nevei közé kerül; a tanár későbbi kérései a cél témát kapják; a már kész lapok és blokkok változatlanok.
+- **Hibajelentések:** a jelentett verzió megtekintése, tiltása vagy visszaengedése. Visszaengedéskor (eldőlt 2026-11-28) a verzió újra aktív, a számláló 0, a régi jelentések `dismissed` állapotba kerülnek; újabb 3 különböző tanár újra kivonja.
 - **Készletáttekintő:** kulcsonként az aktív verziók száma, a készletből és a generálásból teljesített kérések aránya, napi generálásszám (`wsStats/{nap}` számlálók, function írja).
 
 A készletből teljesített kérések aránya az app legfontosabb mutatója: ez mutatja, mennyi tokent spórol ténylegesen a rendszer.
@@ -415,7 +415,7 @@ Mindegyikhez javaslat tartozik; az első kettő költséget érint, a többi rá
 | 8 | Meddig maradnak meg az eredmények? | 12 hónapig, utána TTL törli |
 | 9 | Hol történik a válaszok ellenőrzése? | Azonnali visszajelzés a böngészőben, a tanárnál látott pont a functionben újraszámolva (8.2). A megoldókulcs a böngészőben kiolvasható marad; dolgozatmódhoz (kulcs csak a szerveren, visszajelzés a végén) külön döntés kell |
 | 10 | Név és aldomain | Eldőlt: Worksheep; aldomain javaslat `worksheep.mrandrewshub.com` |
-| 11 | Mit ad a Hub pass a Worksheepben (nem-AI fizetős funkció)? | Javaslat: a CSV-export és az 5 alternatív kinézet Hub pass-szal; a generálás, elemzés, follow-up mindenkinek kreditből |
+| 11 | Mit ad a Hub pass a Worksheepben (nem-AI fizetős funkció)? | Eldőlt (2026-11-28): a hibaelemzés (és a follow-up) csak Hub pass-szal, továbbra is kreditért (9.) |
 | 12 | Melyik 4 alternatív kinézet legyen? | Eldőlt (2026-11-28): mind az 5 jelölt (11.2) |
 | 13 | Kabala: SVG-ben itt, vagy ChatGPT-képgenerálással? | Eldőlt: ChatGPT-kép, SVG-be átrajzolva (11.3) |
-| 14 | Landing oldal szövege | Az F8-ban, a Potluck landing szerkezetével |
+| 14 | Landing oldal szövege | Az F8-ban, a Potluck landing szerkezetével; a szöveget Claude írja, a tulajdonos átnézi (eldőlt 2026-11-28) |

@@ -22,6 +22,10 @@ await setDoc('settings/admins', { emails: [admin.email] });
 const sync = await callFn('wsSyncTopics', admin, {});
 if (!sync.ok) throw new Error(`wsSyncTopics: ${JSON.stringify(sync.error)}`);
 const t = await testTeacher();
-await setDoc(`users/${t.localId}`, { email: TEST_TEACHER.email, credits: { purchased: CREDITS } });
+// The test teacher is also an admin (verified e-mail, settings/admins), so the #/admin view can be tried (SPEC 12).
+await call(`http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:update`, { localId: t.localId, emailVerified: true }, { Authorization: 'Bearer owner', 'Content-Type': 'application/json' });
+await setDoc('settings/admins', { emails: [admin.email, TEST_TEACHER.email] });
+// The test teacher has the Hub pass (the mistake analysis needs it, SPEC 9).
+await setDoc(`users/${t.localId}`, { email: TEST_TEACHER.email, credits: { purchased: CREDITS }, entitlements: { worksheep: { status: 'active', source: 'admin' } } });
 console.log(`Emulator (${PROJECT}) ready: ${sync.result.topics} topics, prices set, ${TEST_TEACHER.email} has ${CREDITS} credits.`);
 console.log('Open http://localhost:5177/teacher.html and use "Emulator: sign in as the test teacher".');

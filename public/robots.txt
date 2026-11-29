@@ -1,2 +1,7 @@
 User-agent: *
 Disallow: /dev/
+Disallow: /teacher
+Disallow: /student
+Disallow: /w/
+
+Sitemap: https://worksheep.mrandrewshub.com/sitemap.xml

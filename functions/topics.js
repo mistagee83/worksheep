@@ -25,9 +25,15 @@ export const catalog = () => JSON.parse(readFileSync(new URL('./topics/catalog.j
  * A topic the teacher may use for this kind and level: approved, or their own private one.
  * Returns { id, ref, ...data }; refuses with 'topic-unavailable' otherwise.
  */
-export async function usableTopic(id, uid, { kind, level }) {
+export async function usableTopic(id, uid, { kind, level }, { follow = true } = {}) {
   const snap = await col().doc(id).get();
   const t = snap.data();
+  // A topic merged into another (SPEC 12): new requests get the target; a swap on a sheet that already has
+  // the merged topic keeps it (follow: false), so its blocks and its vault stay one seed.
+  if (t?.status === 'merged' && t.mergedInto) {
+    if (follow) return usableTopic(t.mergedInto, uid, { kind, level }, { follow: false });
+    if (t.kind === kind && t.levels?.includes(level)) return { id, ref: snap.ref, ...t };
+  }
   const mine = t?.status === 'private' && t.owner === uid;
   if (!t || !(t.status === 'approved' || mine) || t.kind !== kind || !t.levels?.includes(level)) fail('failed-precondition', 'topic-unavailable');
   return { id, ref: snap.ref, ...t };
@@ -85,6 +91,7 @@ export const wsSyncTopics = callable(async (req) => {
   let updated = 0;
   for (const t of cat.topics) {
     const old = existing.get(t.id);
+    if (old?.adminEdited || old?.status === 'merged' || old?.status === 'banned') continue; // the admin's word wins (SPEC 12)
     const data = { kind: t.kind, name: t.name, aliases: t.aliases, levels: t.levels, status: 'approved', owner: null, catalogVersion: cat.version, updatedAt: FieldValue.serverTimestamp() };
     if (!old) { added += 1; batch.set(col().doc(t.id), { ...data, seeds: {}, createdAt: FieldValue.serverTimestamp() }); continue; }
     const same = old.name === t.name && old.status === 'approved' && old.catalogVersion === cat.version
@@ -155,6 +162,8 @@ export const wsMatchTopic = callable(async (req) => {
   let id = topicIdFor(kind, answer.name);
   const same = all.find((t) => t.id === id);
   if (same?.status === 'banned') return { verdict: 'reject', reason, ai: true };
+  const target = same?.status === 'merged' ? all.find((t) => t.id === same.mergedInto && t.status === 'approved') : null;
+  if (target) return { verdict: 'match', topic: out(target), reason, ai: true };
   if (same?.status === 'approved' && !exclude.includes(id)) return { verdict: 'match', topic: out(same), reason, ai: true };
   if (same?.status === 'private' && same.owner === me.uid) return { verdict: 'new', topic: out(same), reason, ai: true };
   if (same) id = `${id}-${col().doc().id.slice(0, 6).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`;

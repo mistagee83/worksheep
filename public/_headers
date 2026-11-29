@@ -9,6 +9,14 @@
 /dev/*
   X-Robots-Tag: noindex
 
+# The app pages are not for search engines; only the landing page is (F8).
+/teacher*
+  X-Robots-Tag: noindex
+/student*
+  X-Robots-Tag: noindex
+/w/*
+  X-Robots-Tag: noindex
+
 /*.html
   Cache-Control: no-cache
 /*.js

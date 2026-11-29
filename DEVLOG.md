@@ -572,3 +572,46 @@ Indítás előtt: `git fetch` + `git status -sb` – a `main` naprakész, a munk
 - Élesben: functions (`worksheep` codebase), a felület (`main`), a hub `storage.rules` Worksheep-blokkja.
 - Továbbvitt pontok: az error-hunt elemenkénti ellenőrzése csak kódszinten próbált (a bemutatón nincs ilyen blokk); a blokkonkénti generálás költsége a témamag és a `points` óta kb. $0.03 (2027-től $0.06); F8: a hub `user-data.js`-ébe a `ws/rewards/<uid>/` mappa.
 - Következő: F8 Publikálás – csak András indítására.
+
+## 2026-11-29 – F8: admin, Hub pass, landing, hub-oldal (az élesítés jóváhagyására vár)
+
+Indítás előtt (2026-11-28 és 29): `git fetch` + `git status -sb` – mindkét repó naprakész.
+
+**Döntések Andrással (SPEC 9, 12, 14/11, 14/14 frissítve)**
+
+- 14/11: a hibaelemzés és a follow-up csak Hub pass-szal kérhető (továbbra is kreditért); minden más mindenkinek.
+- Az admin a tanári oldal `#/admin` nézete (Potluck-minta), a menüpont csak adminnak látszik.
+- Témaösszevonás: átirányítás (`merged`, `mergedInto`, a nevek a cél alternatív nevei közé); új lap a célt kapja, a meglévő lapok változatlanok.
+- Visszaengedett verzió: a számláló 0, a jelentések `dismissed`.
+- A landing szövegét Claude írja, András átnézi.
+- A hub-oldali módosítások elkészülnek, commit és deploy csak jóváhagyással.
+
+**Elkészült**
+
+- Hub pass: `hubPass()` (`functions/common.js`, a hub `entitlements.js` másolatával), a `wsAnalyze` és a `wsFollowUp` `hub-pass`-szal utasít el, kredit nélkül. Eredménynézet Hub pass nélkül: a gomb helyett egy sor és link a hub árlistájára; a korábbi elemzések olvashatók maradnak. A `dev:seed` teszttanára Hub pass-t kap és admin lesz (megerősített e-mail).
+- `engines/admin.js` (tiszta, tesztelt): `checkSample`, `samplesFromJson`, `checkTopicEdit` (név, alternatív nevek ismétlés nélkül, szintek, ütközés más témával), `mergedAliases`, `overviewOf` (30 nap, pool-arány), `groupReports`.
+- `functions/admin.js`: `wsAdminOverview` (30 nap `wsStats`, kulcsok aktív verziószámmal, számlálók), `wsAdminSamples` (list, import a beépített 14 mintából egyszer, save a `checkSample` után, toggle, promote egy készletverzióból), `wsAdminTopics` (list, save – `adminEdited`, a katalógus-szinkron nem írja felül –, approve, merge, ban), `wsAdminReports` (list nyitott jelentésekkel és a blokkal, ban, release a 10-es plafonnal). `functions/samples.js`: a generálás a `wsSamples` aktív mintáiból dolgozik (5 perc gyorsítótár), üresen a beépítettekből. `usableTopic` követi az összevonást (blokkcsere a régi témán marad, hogy a blokkok és a vault egy témamagból jöjjenek). `wsReport`: elutasított jelentés után az újabb jelentés újra számít.
+- `public/js/admin.js` + bekötés: Overview (számok, 30 napos táblázat, kulcsok → verziók → Preview / „Make it a sample”), Samples (import, JSON beillesztése ellenőrzéssel, szerkesztés, ki-be kapcsolás, Preview a megjelenítővel), Topics (szűrő állapot szerint, szerkesztés, jóváhagyás, összevonás, tiltás, katalógus-szinkron), Reports (Preview, tiltás, visszaengedés).
+- Landing (`public/index.html`, `css/landing.css`): hero, diákkód-mező, élő mintafeladat (a megjelenítő streakkel és vaulttal), hogyan működik, 7 feladattípus, játék és kinézetek, árak (Hub pass), kérdések, záró gomb; OG-címkék, `#sso=` továbbítás a tanári oldalra. Meta Pixel a hub mintájára (`js/pixel.js`, `PIXEL_ID = null`, mint a hubnál: nincs sáv, nincs követés). `scripts/build-og.mjs` (`npm run build:og`): a helyi Edge/Chrome fej nélkül rajzolja az `og-image.png`-t (1200×630, `/dev/og.html`) és az `apple-touch-icon.png`-t (180×180) – új függőség nélkül. `_headers`: noindex a `/teacher*`, `/student*`, `/w/*` oldalakon; `robots.txt`, `sitemap.xml`.
+- Hub repó (nincs commitolva): `shared/sso.js`, `functions/user-data.js`, `hub/js/pricing.js`, `hub/pricing.html`, `hub/js/account.js`, `hub/admin/js/users.js`, `hub/privacy.html`, `firestore.indexes.json` (TTL), `docs/spec-v1.md`, tesztek. A Worksheep `public/js/hub/sso.js` másolata frissítve (`npm run sync:hub`).
+- `docs/release.md`: az élesítés lépéslistája (hub, functions, felület, app-admin, hub-termék, végigteszt, utána).
+
+**Ellenőrzés**
+
+- `npm test`: 100 zöld (6 új: `tests/admin.test.mjs`). A hub tesztjei: 125 zöld (új: Worksheep-törlés a feltételes kódtörléssel, Storage-mappák; SSO-utak).
+- Emulátorban mockkal, szkripttel (scratchpadben), tiszta emulátoron 32 ellenőrzés, mind OK: Hub pass nélkül elemzés és follow-up `hub-pass`, kredit nem fogy, Hub pass-szal a kapu átenged; nem-admin `admin-only`; minták: üres, import 14, másodszor 0, hibás minta okokkal elutasítva, szerkesztés, kikapcsolás, generálás a `wsSamples`-ból, készletverzió mintává; áttekintő számai; témák: saját téma, jóváhagyás (`owner` → `createdBy`), ütköző alternatív név elutasítva, katalógustéma szerkesztése és a szinkron megtartja, összevonás (a név a cél alternatív neve), fajták közti összevonás elutasítva, új lap az összevont témán a célt kapja, a név újra beírva a célra illeszt, tiltás; jelentések: 3 tanár → `flagged`, az admin listája a megjegyzésekkel és a blokkal, visszaengedés (aktív, 0, `activeCount` vissza), a jelentés nem nyitott többé, ugyanaz a tanár újra jelentve 1-nek számít, tiltás (`activeCount` le), hiányzó verzió `no-version`.
+- Első futáskor a `wsStats` csökkenő azonosító szerinti lekérdezése elbukott („descending key scans” – a Firestore nem tud ilyet); helyette az utolsó 30 nap azonosító szerint, növekvőben.
+- Böngészőben: `#/admin` a teszttanárral – Admin menüpont, áttekintő, kulcs → verzió → Preview, minták listája és Preview (egy hibás beillesztés okokkal elutasítva), témák szűrővel, jelentések; vízszintes görgetés nincs. Javítva közben: a Preview tartója ugyanazt az attribútumot kapta, mint a gomb, ezért nem rajzolódott ki. Landing asztalon és 375 px-en: a mintafeladat kirajzolódik elemenkénti ellenőrzéssel, nincs vízszintes görgetés, konzolhiba nincs. Az OG-kép és az ikon képként átnézve.
+- `npm run build:web` lefut. A `functions/.env.local` a futásra `true`, utána vissza `false`; az emulátort leállítottam.
+- **Nem próbáltam:** a Hub pass nélküli eredménynézetet böngészőben (a function elutasítását a szkript nézte); élesben semmit (nincs deploy); a hub oldalait böngészőben (csak a tesztek); a landing szövegét András még nem látta.
+
+**Saját döntések (egy sorban visszafordíthatók; jóváhagyásra)**
+
+- A minták gyorsítótára 5 perc (egy másik functions-példány ennyi idő után látja az admin változtatását).
+- A katalógus-szinkron nem nyúl az adminban szerkesztett, összevont vagy tiltott témához.
+- Visszaengedéskor a 10-es plafonnál a készlet szabálya szerint egy másik verzió nyugdíjba megy.
+- A hub fióktörlése a `wsCodes` kódot csak akkor törli, ha még a törölt tanár kiadására mutat; a saját témák tulajdonos nélkül maradnak, a jelentések `reporter: 'deleted'`.
+- A landing árszövege a Potluckéval azonos („€9 a month with 100 credits”) és „welcome credits”.
+- A hub `account.js` „One account for all…” szövegében és az `APP_NAMES`-ben a Potluck és a WordNerd is hiányzik; csak a Worksheep-et vettem fel az `APP_NAMES`-be, a szöveghez nem nyúltam (hub-ügy).
+
+**STOP (SPEC 13, F8-kapu):** András átnézi a landing szövegét (`npm run serve`, `http://localhost:5177/`) és az admin nézetet, jóváhagyja a hub-oldali módosításokat, utána a `docs/release.md` lépései (A–F) az ő jóváhagyásával.

@@ -13,9 +13,10 @@ import {
 import { ONE_ACCOUNT_TEXT, authErrorText, isEmail, hubAccountUrl, redeemSso, takeSsoCode } from './hub/sso.js';
 import { HUB_ORIGIN, avatarSrc, initialOf } from './hub/avatar.js';
 import { firebase, USE_EMULATORS } from './firebase.js';
-import { HUB_ACCOUNT_URL, publicBaseUrl } from './config.js';
+import { HUB_ACCOUNT_URL, HUB_PRICING_URL, publicBaseUrl } from './config.js';
 import { esc, t, plural, header, drafts, keepFocus, fmtDate, millis, errorText } from './ui.js';
 import { renderSheet } from './sheet/index.js';
+import { createAdmin } from './admin.js';
 import { balance, costFor } from '/engines/hub/credits.js';
 import { LEVELS } from '/engines/blocks/common.js';
 import { BLOCK_TYPES, TYPE_IDS } from '/engines/blocks/index.js';
@@ -29,11 +30,14 @@ import {
 } from '/engines/editions.js';
 import { ANALYSIS_MIN, typesOf, checkFollowUp } from '/engines/analysis.js';
 import { vaultOf } from '/engines/editions.js';
+import { hasAccess } from '/engines/hub/entitlements.js';
 import { toWebp, uploadReward, IMAGE_ERRORS } from './reward-image.js';
 
 const $app = document.getElementById('app');
 const fb = firebase();
 const { val, clear } = drafts($app);
+// The admin view (#/admin, SPEC 12): only for the Hub's admins (settings/admins is readable by them only).
+const adminView = createAdmin({ fb, render: () => render() });
 
 const KIND_LABEL = { grammar: 'Grammar', vocab: 'Vocabulary' };
 // What the student does in each block type (SPEC 4.1), for the block picker.
@@ -134,8 +138,8 @@ async function act(key, fn) {
 }
 const off = () => (S.busy ? 'disabled' : '');
 
-// ---- routing: #/sheets, #/new, #/w/<id>, #/account ---------------------------------------------------------
-const VIEWS = ['sheets', 'new', 'account'];
+// ---- routing: #/sheets, #/new, #/w/<id>, #/account, #/admin ----------------------------------------------
+const VIEWS = ['sheets', 'new', 'account', 'admin'];
 function parseRoute(hash = location.hash) {
   const [a = '', b = ''] = hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return ''; } });
   if (a === 'w' && b) return { view: 'sheet', sid: b };
@@ -157,6 +161,7 @@ function applyRoute(r) {
   S.qr = null;
   if (r.view === 'sheet') { closeEdition(); openSheet(r.sid); } else if (r.view === 'results') { closeSheet(); openEdition(r.eid); } else { closeSheet(); closeEdition(); S.view = r.view; }
   setHash(); render();
+  if (S.view === 'admin' && S.isAdmin) adminView.enter();
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', () => { if (user) applyRoute(parseRoute()); });
@@ -167,8 +172,10 @@ function watchAccount() {
   subs.account.forEach((u) => u());
   const quiet = () => {};
   subs.account = [
-    onSnapshot(doc(fb.db, 'users', user.uid), (s) => { S.credits = s.data()?.credits ?? {}; S.avatar = s.data()?.avatar ?? null; render(); }, quiet),
+    onSnapshot(doc(fb.db, 'users', user.uid), (s) => { S.credits = s.data()?.credits ?? {}; S.avatar = s.data()?.avatar ?? null; S.entitlements = s.data()?.entitlements ?? {}; render(); }, quiet),
     onSnapshot(doc(fb.db, 'settings', 'credits'), (s) => { S.prices = s.data()?.prices ?? {}; render(); }, quiet),
+    // Only admins may read settings/admins (Hub rules): a successful read shows the Admin menu.
+    onSnapshot(doc(fb.db, 'settings', 'admins'), () => { const was = S.isAdmin; S.isAdmin = true; render(); if (!was && S.view === 'admin') adminView.enter(); }, () => { S.isAdmin = false; render(); }),
     onSnapshot(query(collection(fb.db, 'wsTopics'), where('status', '==', 'approved')), (s) => { S.approved = list(s); render(); }, quiet),
     onSnapshot(query(collection(fb.db, 'wsTopics'), where('owner', '==', user.uid)), (s) => { S.ownTopics = list(s); render(); }, quiet),
     onSnapshot(query(collection(fb.db, 'wsWorksheets'), where('owner', '==', user.uid)), (s) => {
@@ -262,6 +269,7 @@ const ICON = {
   sheets: svg('<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/><path d="M9 9h1M9 13h6M9 17h6"/>'),
   new: svg('<circle cx="12" cy="12" r="9"/><path d="M9 12h6M12 9v6"/>'),
   account: svg('<circle cx="12" cy="7" r="4"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/>'),
+  admin: svg('<path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z"/><path d="M9 12l2 2 4-4"/>'),
   swap: svg('<path d="M18 4l3 3-3 3"/><path d="M18 20l3-3-3-3"/><path d="M3 7h3a5 5 0 0 1 5 5 5 5 0 0 0 5 5h5"/><path d="M21 7h-5a4.98 4.98 0 0 0-3 1m-4 8a4.98 4.98 0 0 1-3 1H3"/>'),
   flag: svg('<path d="M5 5a5 5 0 0 1 7 0 5 5 0 0 0 7 0v9a5 5 0 0 1-7 0 5 5 0 0 0-7 0V5z"/><path d="M5 21v-7"/>'),
   up: svg('<path d="M6 15l6-6 6 6"/>'),
@@ -295,7 +303,8 @@ const topbar = () => header(`${avatarHtml()}<span class="who">${esc(user.email ?
 const NAV = [['sheets', 'My worksheets'], ['new', 'New worksheet'], ['account', 'Account']];
 function nav() {
   const cur = S.view === 'sheet' || S.view === 'results' ? 'sheets' : S.view;
-  return `<nav class="side" aria-label="Main"><ul>${NAV.map(([k, label]) => `<li><a href="#/${k}"${cur === k ? ' aria-current="page"' : ''}>${ICON[k]}<span>${label}</span></a></li>`).join('')}</ul></nav>`;
+  const items = S.isAdmin ? [...NAV, ['admin', 'Admin']] : NAV;
+  return `<nav class="side" aria-label="Main"><ul>${items.map(([k, label]) => `<li><a href="#/${k}"${cur === k ? ' aria-current="page"' : ''}>${ICON[k]}<span>${label}</span></a></li>`).join('')}</ul></nav>`;
 }
 const shell = (body) => `${topbar()}<div class="shell">${nav()}<main class="page">${body}</main></div>`;
 
@@ -789,6 +798,13 @@ function analysisSection(rows, finished, blocks) {
   const busy = S.busy === 'analyse'
     ? '<p class="muted" role="status">Looking at the answers… This can take a minute.</p>' : '';
   const askBtn = (again) => `<button class="btn ${again ? 'btn--ghost btn--small' : ''}" type="button" data-analyse ${enough ? off() : 'disabled'}>${again ? 'Analyse again' : 'Analyse the mistakes'} · ${plural(cost, 'credit')}</button>`;
+  // The analysis and the follow-up come with the Hub pass (SPEC 9, 14/11); analyses made before stay readable.
+  const pass = hasAccess(S.entitlements, 'worksheep');
+  if (!pass && !a) {
+    return `<section class="stack-sm"><h2>Mistake analysis</h2>
+      <p class="muted small">Find the typical mistakes in the students’ first tries, with the students who made them and a tip for the next lesson.</p>
+      <p class="card card--soft small">The mistake analysis and the follow-up worksheet come with the Hub pass. Each analysis uses ${plural(cost, 'credit')}. <a href="${esc(HUB_PRICING_URL)}" target="_blank" rel="noopener">See the Hub pass</a>.</p></section>`;
+  }
   if (!a) {
     return `<section class="stack-sm"><h2>Mistake analysis</h2>
       <p class="muted small">Find the typical mistakes in the students’ first tries, with the students who made them and a tip for the next lesson. It uses ${plural(cost, 'credit')}.</p>
@@ -800,12 +816,12 @@ function analysisSection(rows, finished, blocks) {
   const pick = S.analyses.length > 1 ? `<div class="seg" role="group">${S.analyses.map((x, i) =>
     `<button type="button" data-aid="${esc(x.id)}" aria-pressed="${x.id === a.id}" ${off()}>${i === 0 ? 'Latest' : esc(fmtWhen(x.createdAt))}</button>`).join('')}</div>` : '';
   return `<section class="stack-sm"><div class="row head"><h2>Mistake analysis</h2>
-      ${S.fu ? '' : `<button class="btn btn--solid btn--small" type="button" data-openfu ${off()}>Make a follow-up worksheet</button>`}</div>
+      ${S.fu || !pass ? '' : `<button class="btn btn--solid btn--small" type="button" data-openfu ${off()}>Make a follow-up worksheet</button>`}</div>
     ${pick}
     <p class="muted small">From ${plural(a.tries ?? 0, 'student')}’ first tries (${a.finished ?? 0} finished), made ${esc(fmtWhen(a.createdAt))}.</p>
     ${S.fu?.analysisId === a.id ? followUpForm(a) : ''}
     <ol class="plain patterns">${(a.patterns ?? []).map((p) => patternCard(p, blocks)).join('')}</ol>
-    ${a.id === S.analyses[0].id && (newer > 0 || newerFinished > 0) ? `<div class="card card--soft stack-sm"><p class="small">Since this analysis: ${newer > 0 ? `${plural(newer, 'new student')}` : ''}${newer > 0 && newerFinished > 0 ? ', ' : ''}${newerFinished > 0 ? `${newerFinished} more finished` : ''}. A new analysis keeps this one.</p>${busy || askBtn(true)}</div>` : busy}
+    ${pass && a.id === S.analyses[0].id && (newer > 0 || newerFinished > 0) ? `<div class="card card--soft stack-sm"><p class="small">Since this analysis: ${newer > 0 ? `${plural(newer, 'new student')}` : ''}${newer > 0 && newerFinished > 0 ? ', ' : ''}${newerFinished > 0 ? `${newerFinished} more finished` : ''}. A new analysis keeps this one.</p>${busy || askBtn(true)}</div>` : busy}
   </section>`;
 }
 
@@ -842,12 +858,13 @@ function accountView() {
 }
 
 // ---- render -----------------------------------------------------------------------------------------------
-const VIEW = { sheets: sheetsView, new: newView, sheet: sheetView_, results: resultsView, account: accountView };
+const VIEW = { sheets: sheetsView, new: newView, sheet: sheetView_, results: resultsView, account: accountView, admin: () => (S.isAdmin ? adminView.view() : '<p class="muted">This page is for the admins of Mr. Andrew’s Hub.</p>') };
 function render() {
   if (user === undefined) { $app.innerHTML = `${header()}<main class="signin"><p class="muted">Loading</p></main>`; return; }
   keepFocus($app, () => {
     $app.innerHTML = !user ? signInView() : shell((VIEW[S.view] ?? sheetsView)()) + qrOverlay();
     if (user && S.view === 'sheet') mountSheet();
+    if (user && S.view === 'admin' && S.isAdmin) adminView.mount($app);
   });
 }
 
@@ -896,6 +913,7 @@ $app.addEventListener('click', (e) => {
   if (d.qr) { S.qr = d.qr; return render(); }
   if ('closeqr' in d) { S.qr = null; return render(); }
   if (d.copy) return copyLink(d.copy);
+  if (S.view === 'admin' && S.isAdmin && adminView.onClick(el)) return;
   if ('signout' in d) { closeEdition(); closeSheet(); S.view = 'sheets'; history.replaceState(null, '', location.pathname); return signOut(fb.auth); }
   if (S.busy) return;
   const c = S.cfg;
@@ -1073,6 +1091,7 @@ $app.addEventListener('submit', (e) => {
   e.preventDefault();
   const f = e.target;
   if ('email' in f.dataset) return step(() => emailSignIn(f.email.value.trim(), f.password.value));
+  if (S.view === 'admin' && S.isAdmin && adminView.onSubmit(f)) return;
   if (S.busy) return;
   const w = current();
   if ('titleform' in f.dataset && w) {

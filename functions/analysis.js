@@ -6,7 +6,7 @@
 // - wsFollowUp: 1 credit, a new worksheet of the teacher's own (origin 'follow-up', not in the pool, no version
 //   rules) whose blocks practise the chosen patterns; every block goes through the same checks as a pool block.
 import { defineSecret } from 'firebase-functions/params';
-import { callable, fail, fs, teacher, FieldValue, statsRef } from './common.js';
+import { callable, fail, fs, teacher, FieldValue, statsRef, hubPass } from './common.js';
 import { generateJson, prompt, isMock, isBrokenMock, MODEL } from './llm.js';
 import { withCredits, generateBlock, promptVersionOf } from './generate.js';
 import { ensureSeed } from './topics.js';
@@ -55,6 +55,8 @@ async function seedOf(topic, level, need) {
  */
 export const wsAnalyze = callable(async (req) => {
   const me = teacher(req);
+  // The mistake analysis (and the follow-up built on it) comes with the Hub pass (SPEC 9, 14/11).
+  if (!(await hubPass(me.uid))) fail('permission-denied', 'hub-pass');
   const { ref, data: e } = await ownEdition(req.data?.editionId, me.uid);
   const attempts = (await ref.collection('attempts').get()).docs.map((x) => x.data());
   const blocks = await blocksOf(e);
@@ -114,6 +116,7 @@ export const wsAnalyze = callable(async (req) => {
  */
 export const wsFollowUp = callable(async (req) => {
   const me = teacher(req);
+  if (!(await hubPass(me.uid))) fail('permission-denied', 'hub-pass');
   const d = req.data ?? {};
   const { ref, data: e } = await ownEdition(d.editionId, me.uid);
   if (!idOk(d.analysisId)) fail('invalid-argument', 'bad-request');

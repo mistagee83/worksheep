@@ -68,7 +68,8 @@ export async function earlierSentences(key) {
  */
 export async function generateBlock(req, taken, mockN = 1) {
   const { type, kind, level, topic } = req;
-  const chosen = pickSamples(samples(), req, 2);
+  const pool = await samples();
+  const chosen = pickSamples(pool, req, 2);
   const system = prompt('system').template;
   const base = {
     level, kind, topic, type, typeLabel: BLOCK_TYPES[type].label,
@@ -88,7 +89,7 @@ export async function generateBlock(req, taken, mockN = 1) {
     const text = fill(prompt(request).template, { ...base, repair: errors.length ? repairNote(errors) : '' }).trim();
     const { data, usage: raw } = await generateJson({
       system, text, schema: modelSchema(type, req.points), thinking: THINKING,
-      mock: () => (isBrokenMock() ? { instruction: 'Broken mock.', items: [] } : mockBlock(samples(), req, mockN)),
+      mock: () => (isBrokenMock() ? { instruction: 'Broken mock.', items: [] } : mockBlock(pool, req, mockN)),
     });
     const u = usageOf(raw);
     usage.push(u);
@@ -117,6 +118,8 @@ export const wsCreateWorksheet = callable(async (req) => {
   const look = checkLook(req.data?.look ?? {});
   if (!look.ok) fail('invalid-argument', 'bad-request', { errors: look.errors });
   const topic = await usableTopic(v.topicId, me.uid, v);
+  // A merged topic (SPEC 12) gives its target: the new sheet and its keys use the target's id.
+  v.topicId = topic.id;
   const sheetRef = fs().collection('wsWorksheets').doc();
   const seenRef = fs().doc(`wsSeen/${me.uid}`);
 

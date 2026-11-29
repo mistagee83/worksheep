@@ -165,7 +165,7 @@ export const wsSwapBlock = callable(async (req) => {
     // 2. Generate when the pool cannot serve. The topic must still be usable (approved or own).
     let made = null;
     if (plan.action === 'generate') {
-      const topic = await usableTopic(p.topicId, me.uid, { kind: p.kind, level: p.level });
+      const topic = await usableTopic(p.topicId, me.uid, { kind: p.kind, level: p.level }, { follow: false });
       const seed = await ensureSeed(topic, p.level);
       const types = blocks.map((b) => keyParts(b.key).type);
       const sub = subtopicFor(seed, p.kind, index, Math.floor(Math.random() * 6));
@@ -244,12 +244,13 @@ export const wsReport = callable(async (req) => {
     const v = await tx.get(vRef);
     if (!v.exists) fail('not-found', 'no-worksheet');
     const r = await tx.get(rRef);
-    const reports = (v.get('reports') ?? 0) + (r.exists ? 0 : 1);
+    const counted = r.exists && r.get('status') === 'open';
+    const reports = (v.get('reports') ?? 0) + (counted ? 0 : 1);
     const flag = reports >= FLAG_AT && v.get('status') === 'active';
     tx.set(rRef, {
-      blockKey: key, version, reporter: me.uid, note, status: 'open', ...(r.exists ? { updatedAt: now } : { createdAt: now }),
+      blockKey: key, version, reporter: me.uid, note, status: 'open', ...(counted ? { updatedAt: now } : { createdAt: now }),
     }, { merge: true });
-    if (!r.exists || flag) {
+    if (!counted || flag) {
       tx.update(vRef, { reports, ...(flag ? { status: 'flagged', flaggedAt: now } : {}) });
       if (flag) tx.set(fs().doc(`wsBlockKeys/${key}`), { activeCount: FieldValue.increment(-1), updatedAt: now }, { merge: true });
     }

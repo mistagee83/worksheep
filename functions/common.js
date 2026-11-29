@@ -2,6 +2,7 @@
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { hasAccess } from './engines/hub/entitlements.js';
 
 if (!getApps().length) initializeApp();
 let firestore = null;
@@ -55,6 +56,12 @@ export async function limit(id, max, windowMs) {
     return true;
   });
   if (!ok) fail('resource-exhausted', 'rate-limit', { max });
+}
+
+/** Whether the teacher has the Hub pass for Worksheep (entitlements 'worksheep' or 'all', SPEC 9, 14/11). */
+export async function hubPass(uid) {
+  const u = (await fs().doc(`users/${uid}`).get()).data();
+  return hasAccess(u?.entitlements, APP);
 }
 
 /** Today's stats document (wsStats/{YYYY-MM-DD}, UTC), for the admin pool overview (SPEC 12). */

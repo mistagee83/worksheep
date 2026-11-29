@@ -2,41 +2,142 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script>
+    // The Hub's "Open app" arrives here with #sso=<code>: hand it to the teacher page, which signs the teacher in.
+    if (location.hash.startsWith('#sso=')) location.replace('/teacher.html' + location.hash);
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Worksheep</title>
-  <meta name="description" content="Self-checking English worksheets you share with a link.">
+  <title>Worksheep: English worksheets that check themselves</title>
+  <meta name="description" content="Choose a level, a topic and the tasks, and get an interactive English worksheet that marks every answer. Share it with a code, and see each student's score and the mistakes the class made.">
+  <link rel="canonical" href="https://worksheep.mrandrewshub.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Worksheep · Mr. Andrew's Hub">
+  <meta property="og:title" content="Worksheep: English worksheets that check themselves">
+  <meta property="og:description" content="Interactive English worksheets in a minute: share them with a code, see each student's score and the mistakes the class made.">
+  <meta property="og:url" content="https://worksheep.mrandrewshub.com/">
+  <meta property="og:image" content="https://worksheep.mrandrewshub.com/img/brand/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Worksheep: English worksheets that check themselves.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#23423A">
   <link rel="icon" href="/img/brand/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/img/brand/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Fredoka:wght@500;600&family=Shantell+Sans:wght@400;600&display=swap">
   <link rel="stylesheet" href="/css/hub/tokens.css">
   <link rel="stylesheet" href="/css/hub/base.css">
-  <style>
-    /* Placeholder until the landing page (F8). */
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--c-bg); color: var(--c-text); font-family: var(--font); text-align: center; padding: 16px; box-sizing: border-box; }
-    img { width: min(260px, 70vw); height: auto; }
-    h1 { font: var(--text-h1); margin: 8px 0; }
-    .code-box { display: grid; gap: 8px; margin: 24px auto; max-width: 320px; text-align: left; }
-    .code-box label { font: var(--text-label); }
-    .code-box input { font: 600 22px/1.2 var(--font-display); letter-spacing: .12em; text-transform: uppercase; text-align: center; padding: 10px 14px; border: 1.5px solid var(--c-border); border-radius: var(--radius-pill); }
-    .code-box .msg { color: var(--danger-ink); font: var(--text-body-sm); margin: 0; }
-  </style>
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/sheet.css">
+  <link rel="stylesheet" href="/css/skins/hub.css">
+  <link rel="stylesheet" href="/css/landing.css">
 </head>
 <body>
+  <header class="topbar theme-board">
+    <a class="logo" href="/"><img src="/img/brand/mark.svg" alt="" width="36" height="36"><span class="logo-name">Worksheep</span><span class="logo-by">by Mr. Andrew's Hub</span></a>
+    <div class="topbar-right"><a class="btn btn--small" href="/teacher.html">Sign in</a></div>
+  </header>
+
   <main>
-    <img src="/img/brand/mascot-default.svg" alt="The Worksheep mascot">
-    <h1>Worksheep</h1>
-    <p>Self-checking English worksheets you share with a link. Coming soon to Mr. Andrew's Hub.</p>
-    <!-- Students: the code from the board opens /w/<code> (SPEC 8.1). -->
-    <form class="code-box" id="code-form" novalidate>
-      <label for="code">Got a code from your teacher?</label>
-      <input id="code" name="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="7" placeholder="ABC23">
-      <p class="msg" id="code-msg" role="alert" hidden>A code has 5 letters and numbers.</p>
-      <button class="btn btn--solid" type="submit">Open the worksheet</button>
-    </form>
-    <p><a class="btn" href="/teacher.html">Sign in as a teacher</a></p>
+    <section class="wrap hero">
+      <div class="hero-text">
+        <h1>English worksheets that <span class="hl">check themselves</span>.</h1>
+        <p class="sub">Choose a level, a topic and the tasks. In a minute you get an interactive worksheet that marks every answer, and a code for your class. You see each student’s score and the mistakes the class made.</p>
+        <p><a class="btn" href="/teacher.html" data-cta>Make a worksheet</a></p>
+        <p class="muted small">Students open it with a code and a nickname. They don’t need an account.</p>
+      </div>
+      <img class="hero-mascot" src="/img/brand/mascot-happy.svg" alt="" width="220" height="288">
+    </section>
+
+    <section class="wrap">
+      <!-- Students: the code from the board opens /w/<code> (SPEC 8.1). -->
+      <form class="card code-card" id="code-form" novalidate>
+        <label for="code">Got a code from your teacher?</label>
+        <div class="row">
+          <input id="code" name="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="7" placeholder="ABC23">
+          <button class="btn btn--solid" type="submit">Open the worksheet</button>
+        </div>
+        <p class="msg msg--error" id="code-msg" role="alert" hidden>A code has 5 letters and numbers.</p>
+      </form>
+    </section>
+
+    <section class="band">
+      <div class="wrap section">
+        <h2>Try a task</h2>
+        <p>This is how a worksheet looks on a student’s phone. Answer, check each answer, and open a lightbulb if you need the rule.</p>
+        <div id="demo" class="sheet-host" data-skin="hub"></div>
+      </div>
+    </section>
+
+    <section class="wrap section">
+      <h2>How it works</h2>
+      <ol class="steps-3">
+        <li class="card stack-sm"><span class="num">1</span><h3>Choose</h3><p>A level from A1 to C1, grammar or vocabulary, one of 79 topics or your own, and 3-6 tasks. Every task is checked by the app before you get it, and you can swap a task you don’t like.</p></li>
+        <li class="card stack-sm"><span class="num">2</span><h3>Share</h3><p>Open a room for the lesson (it stays open for 24 hours) or give it as homework for up to 30 days. Students type the code or scan the QR code on the board.</p></li>
+        <li class="card stack-sm"><span class="num">3</span><h3>See the results</h3><p>Each student’s first and best score, task by task, the items most students got wrong, and a CSV file. With the Hub pass, an analysis of the class’s typical mistakes and a follow-up worksheet made for them.</p></li>
+      </ol>
+    </section>
+
+    <section class="wrap section">
+      <h2>Seven task types</h2>
+      <ul class="plain types-grid">
+        <li class="card"><h3>Multiple choice</h3><p class="muted small">The right one of 4 options in each sentence.</p></li>
+        <li class="card"><h3>Word form</h3><p class="muted small">The given word in the right form.</p></li>
+        <li class="card"><h3>Open gap</h3><p class="muted small">The missing word, with no word given.</p></li>
+        <li class="card"><h3>Matching</h3><p class="muted small">Two halves or a word and its meaning.</p></li>
+        <li class="card"><h3>Word bank</h3><p class="muted small">10 gaps in a text, from a box of words.</p></li>
+        <li class="card"><h3>Highlight chips</h3><p class="muted small">The right one of 2 options in a text.</p></li>
+        <li class="card"><h3>Error hunt</h3><p class="muted small">Find the mistake in each sentence and correct it.</p></li>
+      </ul>
+    </section>
+
+    <section class="band">
+      <div class="wrap section">
+        <h2>Make it a game, if you like</h2>
+        <div class="cards-2">
+          <div class="card stack-sm"><h3>Streak with your reward</h3><p>Correct answers in a row open a reward you set: a message, a link or a picture.</p></div>
+          <div class="card stack-sm"><h3>Levels and trophies</h3><p>Points for every correct answer, five sheep levels, and trophies for a perfect task or a finished sheet.</p></div>
+          <div class="card stack-sm"><h3>Grammar and vocab vault</h3><p>The rules or the words of the topic on one page. A lightbulb next to each item opens the part it tests.</p></div>
+          <div class="card stack-sm"><h3>Six looks</h3><p>Hub, Notebook, Comic, Meadow, Night and Arcade. Change the look any time, even after sharing.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap section">
+      <h2>What it costs</h2>
+      <div class="cards-2">
+        <article class="card stack-sm"><h3>Free to start</h3><p>A worksheet uses 1 credit. You get welcome credits when you create your account. Sharing, results and changing the look are free, and the first 2 task swaps on each worksheet too.</p></article>
+        <article class="card stack-sm"><h3>Hub pass</h3><p>€9 a month with 100 credits, for every app in Mr. Andrew’s Hub. In Worksheep: the mistake analysis of a room or homework and a follow-up worksheet made from it (1 credit each).</p><p><a href="https://mrandrewshub.com/pricing">See the Hub pass</a></p></article>
+      </div>
+    </section>
+
+    <section class="wrap section faq">
+      <h2>Questions</h2>
+      <details class="card"><summary>Do my students need accounts?</summary><p>No. They type the code and a nickname. Their phone remembers them, so after a reload they go on where they stopped.</p></details>
+      <details class="card"><summary>What happens to student data?</summary><p>Worksheep stores the nickname and the answers. It doesn’t store names, e-mail addresses or files. The answers are deleted after 12 months.</p></details>
+      <details class="card"><summary>Do students use AI?</summary><p>No. AI works only for you: it writes the tasks and, if you ask for it, analyses the class’s mistakes. Students only answer and check.</p></details>
+      <details class="card"><summary>Can I use a worksheet again?</summary><p>Yes. Open a new room or homework any time. It is free, and each one keeps its own results.</p></details>
+      <details class="card"><summary>Who writes the tasks?</summary><p>AI writes them from sample tasks made by an English teacher, and the app checks every task before you get it: one right answer, the key matches the gaps. If you find a problem, report it and swap the task.</p></details>
+    </section>
+
+    <section class="wrap section closing">
+      <h2>Make your first <span class="hl">worksheet</span></h2>
+      <p><a class="btn" href="/teacher.html" data-cta>Make a worksheet</a></p>
+    </section>
   </main>
+
+  <footer class="wrap footer">
+    <p>Worksheep is part of <a href="https://mrandrewshub.com">Mr. Andrew's Hub</a> · <a href="https://mrandrewshub.com/privacy">Privacy</a> · <a href="https://mrandrewshub.com/terms">Terms</a> · <button class="link-btn" type="button" data-cookies hidden>Cookie settings</button></p>
+  </footer>
+
   <script type="module">
     import { isCode, normaliseCode, editionPath } from '/engines/editions.js';
+    import { renderSheet } from '/js/sheet/index.js';
+    import { initConsent, reopenConsent, track } from '/js/pixel.js';
+    import { PIXEL_ID } from '/js/config.js';
+    import { DEMO } from '/js/landing-demo.js';
+
     const form = document.getElementById('code-form');
     form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -44,6 +145,19 @@
       if (!isCode(code)) { document.getElementById('code-msg').hidden = false; return; }
       location.href = editionPath(code);
     });
+
+    renderSheet(document.getElementById('demo'), DEMO.sheet, {
+      seed: 'landing', vault: DEMO.vault,
+      game: { streak: true, levels: false, trophies: false, streakGoal: 3, reward: { kind: 'text', text: 'This is how a reward opens for your students.' } },
+    });
+
+    initConsent();
+    track('ViewContent', { content_name: 'Worksheep landing' });
+    if (PIXEL_ID) {
+      const b = document.querySelector('[data-cookies]');
+      b.hidden = false; b.addEventListener('click', reopenConsent);
+    }
+    for (const a of document.querySelectorAll('[data-cta]')) a.addEventListener('click', () => track('InitiateCheckout', { content_name: 'Worksheep: make a worksheet' }));
   </script>
 </body>
 </html>

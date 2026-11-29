@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex">
+  <title>Worksheep OG image</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Shantell+Sans:wght@400;600&display=swap">
+  <link rel="stylesheet" href="/css/hub/tokens.css">
+  <style>
+    /* The source of img/brand/og-image.png (1200×630): node scripts/build-og.mjs renders it with headless Edge or Chrome. */
+    html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+    body { background: var(--board-green); color: var(--cream); font-family: var(--font-body); display: grid; grid-template-columns: 1fr 380px; align-items: center; padding: 0 70px; box-sizing: border-box; gap: 40px; }
+    h1 { font: 600 76px/1.04 var(--font-display); margin: 0 0 22px; }
+    h1 span { color: var(--yellow); }
+    p { font-size: 30px; line-height: 1.35; margin: 0 0 26px; color: var(--yellow-pale); }
+    .by { font: 600 26px/1 var(--font-display); color: var(--cream); display: flex; align-items: center; gap: 14px; }
+    .by img { width: 56px; height: 56px; }
+    .sheep { width: 360px; height: auto; background: var(--cream); border-radius: 48px; padding: 20px; box-sizing: border-box; }
+  </style>
+</head>
+<body>
+  <div>
+    <h1>English worksheets that <span>check themselves</span></h1>
+    <p>Share with a code. See every student’s score and the mistakes the class made.</p>
+    <div class="by"><img src="/img/brand/mark.svg" alt="">Worksheep · Mr. Andrew’s Hub</div>
+  </div>
+  <img class="sheep" src="/img/brand/mascot-happy.svg" alt="">
+</body>
+</html>
