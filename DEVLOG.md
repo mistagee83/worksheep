@@ -632,3 +632,7 @@ Indítás előtt (2026-11-28 és 29): `git fetch` + `git status -sb` – mindké
 - András élesben végigtesztelte (a `docs/release.md` F pontja: belépés a hubról, lap, kiadás, kitöltés telefonon, eredmények, Hub pass nélkül és vele elemzés és follow-up, fiókadat-export, OG-kép), és rendben találta; az F8 lezárva.
 - Élesben: hub (`440767d`: sso, user-data, árlista, adatvédelem, TTL), functions (`worksheep`, 19 callable), a felület (`main`), a minták a `wsSamples`-ban, a `worksheep` termék a hubban.
 - Továbbvitt pontok: a TTL „Serving” állapota a Firebase consoleban; a `PIXEL_ID`, amikor a hubnak lesz; a hub `account.js` szövegéből és az `APP_NAMES`-ből hiányzó Potluck és WordNerd (hub-ügy).
+
+## 2026-11-29 – F6 lezárva
+
+- Az F8 élesben végzett tesztjében András kipróbálta a hibaelemzést és a follow-upot Hub pass-szal, a valódi modellel, és rendben találta; az F6 lezárva. Ezzel minden fázis (F0–F8) lezárva.
