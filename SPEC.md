@@ -369,7 +369,7 @@ A készletből épülő feladatlap nem másolja a blokkok tartalmát, csak hivat
 
 ### 11.1 Tanári felület
 
-A tanári felület (belépés, konfigurátor, saját lapok, eredmények, admin) **a hub arculatát** kapja: a hub `shared/tokens.css` és `base.css` másolata (`npm run sync:hub`), Fredoka / Caveat Brush / Shantell Sans, cream háttér, board-green fejléc, sárga fő gomb, pirula gombok, árnyék és színátmenet nélkül, Tabler Icons outline. A hub logójele helyén a Worksheep kabala-logó áll; a fejlécben „Worksheep” felirat, mellette kis „by Mr. Andrew's Hub” utalás.
+A tanári felület (belépés, konfigurátor, saját lapok, eredmények, admin) **a hub arculatát** kapja: a hub `shared/tokens.css` és `base.css` másolata (`npm run sync:hub`), Fredoka / Caveat Brush / Shantell Sans, cream háttér, board-green fejléc, sárga fő gomb, pirula gombok, árnyék és színátmenet nélkül, Tabler Icons outline. A hub logójele helyén a Worksheep kabala-logó áll; a fejlécben „Worksheep” felirat, mellette kis „by Mr. Andrew's Hub” utalás. A fejléc jobb felső sarkában a hub közös fiókmenüje (`public/js/hub/account-menu.js`, a hub `shared/account-menu.js`-ének másolata, `npm run sync:hub`): az avatár, rajta a „Your account” / „Settings” (hub) és az egyetlen „Sign out”, amely a landingre (`/`) visz vissza.
 
 ### 11.2 Kinézetek a feladatlapon (6)
 

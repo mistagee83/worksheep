@@ -9,7 +9,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js';
 import { ONE_ACCOUNT_TEXT, redeemSso, takeSsoCode } from './hub/sso.js';
 import { createAuthModal } from './hub/auth-modal.js';
-import { HUB_ORIGIN, avatarSrc, initialOf } from './hub/avatar.js';
+import { mountAccountMenu } from './hub/account-menu.js';
 import { firebase, USE_EMULATORS } from './firebase.js';
 import { HUB_ACCOUNT_URL, HUB_PRICING_URL, publicBaseUrl } from './config.js';
 import { esc, t, plural, header, drafts, keepFocus, fmtDate, millis, errorText } from './ui.js';
@@ -160,7 +160,7 @@ function watchAccount() {
   subs.account.forEach((u) => u());
   const quiet = () => {};
   subs.account = [
-    onSnapshot(doc(fb.db, 'users', user.uid), (s) => { S.credits = s.data()?.credits ?? {}; S.avatar = s.data()?.avatar ?? null; S.entitlements = s.data()?.entitlements ?? {}; render(); }, quiet),
+    onSnapshot(doc(fb.db, 'users', user.uid), (s) => { S.credits = s.data()?.credits ?? {}; if ((s.data()?.avatar ?? null) !== S.avatar) { S.avatar = s.data()?.avatar ?? null; menu?.setAvatar(S.avatar); } S.entitlements = s.data()?.entitlements ?? {}; render(); }, quiet),
     onSnapshot(doc(fb.db, 'settings', 'credits'), (s) => { S.prices = s.data()?.prices ?? {}; render(); }, quiet),
     // Only admins may read settings/admins (Hub rules): a successful read shows the Admin menu.
     onSnapshot(doc(fb.db, 'settings', 'admins'), () => { const was = S.isAdmin; S.isAdmin = true; render(); if (!was && S.view === 'admin') adminView.enter(); }, () => { S.isAdmin = false; render(); }),
@@ -281,13 +281,20 @@ const creditLine = () => {
 };
 const price = (action) => costFor(S.prices, 'worksheep', action) ?? 1;
 
-function avatarHtml() {
-  const src = avatarSrc(S.avatar, HUB_ORIGIN);
-  return src
-    ? `<img class="avatar" src="${esc(src)}" alt="" width="28" height="28">`
-    : `<span class="avatar avatar-initial" aria-hidden="true">${esc(initialOf(user.displayName, user.email))}</span>`;
+// The Hub's shared account menu top right (public/js/hub/account-menu.js, a copy): the avatar, the Hub account
+// links and the only Sign out, which leads to the landing page. It lives in its own element that every render
+// puts back into the header slot, so a live update does not close it.
+let menu = null;
+const menuHost = Object.assign(document.createElement('div'), { className: 'account-slot' });
+function mountMenu() {
+  menu?.destroy();
+  menu = mountAccountMenu(menuHost, {
+    user, avatar: S.avatar, landingUrl: '/',
+    signOut: () => { subs.account.forEach((x) => x()); subs.account = []; closeEdition(); closeSheet(); return signOut(fb.auth); },
+  });
 }
-const topbar = () => header(`${avatarHtml()}<span class="who">${esc(user.email ?? user.displayName ?? '')}</span>`);
+function unmountMenu() { menu?.destroy(); menu = null; }
+const topbar = () => header('<div class="account-slot" data-account-slot></div>');
 
 const NAV = [['sheets', 'My worksheets'], ['new', 'New worksheet'], ['account', 'Account']];
 function nav() {
@@ -945,8 +952,7 @@ function accountView() {
   return `${errorLine()}<h1>Your account</h1>
     <div class="card stack-sm"><h2>Signed in</h2>
       <p>${esc(user.displayName ? `${user.displayName} · ${user.email ?? ''}` : user.email ?? '')}</p>
-      <p class="muted small">${esc(ONE_ACCOUNT_TEXT)}</p>
-      <p><button class="btn btn--ghost" type="button" data-signout>Sign out</button></p></div>
+      <p class="muted small">${esc(ONE_ACCOUNT_TEXT)}</p></div>
     <div class="card stack-sm"><h2>Credits</h2>
       <p><strong>${b ? (b.unlimited ? 'Unlimited credits' : plural(b.total, 'credit')) : '…'}</strong></p>
       <p class="muted">A worksheet uses ${plural(price('worksheet'), 'credit')}. On each worksheet the first 2 block swaps are free, then a swap uses ${plural(price('regenerate'), 'credit')}. Sharing, results and changing the look are free. A mistake analysis of a room or homework uses ${plural(price('analysis'), 'credit')}, and a follow-up worksheet made from it ${plural(price('follow-up'), 'credit')}. A worksheet from your own material (a coursebook page) uses ${plural(sourcePrice(), 'credit')}; these three come with the Hub pass.</p>
@@ -957,8 +963,11 @@ function accountView() {
 const VIEW = { sheets: sheetsView, new: newView, sheet: sheetView_, results: resultsView, account: accountView, admin: () => (S.isAdmin ? adminView.view() : '<p class="muted">This page is for the admins of Mr. Andrew’s Hub.</p>') };
 function render() {
   if (user === undefined) { $app.innerHTML = `${header()}<main class="signin"><p class="muted">Loading</p></main>`; return; }
+  const menuFocus = menuHost.contains(document.activeElement) ? document.activeElement : null;
   keepFocus($app, () => {
     $app.innerHTML = !user ? signInView() : shell((VIEW[S.view] ?? sheetsView)()) + qrOverlay();
+    $app.querySelector('[data-account-slot]')?.replaceWith(menuHost);
+    menuFocus?.focus({ preventScroll: true });
     if (user && S.view === 'sheet') mountSheet();
     if (user && S.view === 'admin' && S.isAdmin) adminView.mount($app);
   });
@@ -1065,7 +1074,6 @@ $app.addEventListener('click', (e) => {
   if ('closeqr' in d) { S.qr = null; return render(); }
   if (d.copy) return copyLink(d.copy);
   if (S.view === 'admin' && S.isAdmin && adminView.onClick(el)) return;
-  if ('signout' in d) { closeEdition(); closeSheet(); S.view = 'sheets'; history.replaceState(null, '', location.pathname); return signOut(fb.auth); }
   if (S.busy) return;
   const c = S.cfg;
 
@@ -1336,11 +1344,14 @@ onAuthStateChanged(fb.auth, async (u) => {
   subs.account.forEach((x) => x()); subs.account = [];
   closeSheet(); closeEdition();
   if (!user) {
+    unmountMenu();
     S.view = 'sheets'; render();
     if (!autoOpened && !authModal.isOpen) { autoOpened = true; openAuth('signin'); }
     return;
   }
   S.sheetsLoaded = false;
+  S.avatar = null;
+  mountMenu();
   watchAccount();
   applyRoute(parseRoute());
 });

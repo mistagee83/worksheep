@@ -1,6 +1,6 @@
 // Copies the Hub's shared modules into this repo (Hub docs/payments.md "Appok bekötése"):
 // credits.js and entitlements.js into engines/hub/ (server side, via sync-engines), sso.js, avatar.js,
-// consent-texts.js and auth-modal.js into public/js/hub/ (one Hub account, one click from the Hub, the shared
+// account-menu.js (the account menu top right; it imports ./avatar.js), consent-texts.js and auth-modal.js into public/js/hub/ (one Hub account, one click from the Hub, the shared
 // sign-in modal with the consent step; auth-modal.js imports ./sso.js and ./consent-texts.js), tokens.css and base.css into
 // public/css/hub/ (the teacher UI uses the Hub design system). The source is D:\dev\Edtechhub\shared;
 // change them only there, then run `npm run sync:hub`. With --check it only reports (exit 1 if stale).
@@ -13,6 +13,7 @@ const FILES = [
   ['credits.js', 'engines/hub'],
   ['sso.js', 'public/js/hub'],
   ['avatar.js', 'public/js/hub'],
+  ['account-menu.js', 'public/js/hub'],
   ['consent-texts.js', 'public/js/hub'],
   ['auth-modal.js', 'public/js/hub'],
   ['tokens.css', 'public/css/hub'],
