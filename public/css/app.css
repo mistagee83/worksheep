@@ -74,7 +74,6 @@ input:focus-visible, textarea:focus-visible { outline: 3px solid var(--c-focus);
 .btn:disabled { opacity: .5; cursor: default; filter: none; }
 .btn--small { min-height: 40px; padding: 6px 14px; font-size: 14px; }
 .btn svg { width: 18px; height: 18px; }
-.link-btn { background: none; border: 0; padding: 4px; color: var(--c-link); font: inherit; text-decoration: underline; cursor: pointer; }
 .icon-btn {
   display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; cursor: pointer;
   background: var(--white); color: var(--c-text); border: 1.5px solid var(--sand); border-radius: 50%;
@@ -93,9 +92,6 @@ input:focus-visible, textarea:focus-visible { outline: 3px solid var(--c-focus);
 .signin { max-width: 440px; margin: 0 auto; padding: var(--space-5) var(--gutter) var(--space-7); display: grid; gap: var(--space-4); justify-items: stretch; }
 .signin-mascot { justify-self: center; width: 140px; height: auto; }
 .signin-card { display: grid; gap: var(--space-3); }
-.signin-or { display: flex; align-items: center; gap: 10px; color: var(--c-muted); font: var(--text-caption); }
-.signin-or::before, .signin-or::after { content: ''; flex: 1; border-top: 1px solid var(--c-border); }
-.signin-form { display: grid; gap: var(--space-3); }
 .signin-links { text-align: center; font: var(--text-body-sm); }
 
 /* my worksheets */

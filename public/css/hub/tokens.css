@@ -3,8 +3,7 @@
 /* Mr. Andrew's EdTech Hub – design-tokenek
    Forrás: Design System artifact (project/tokens.json, 2026-11-14).
    Egy téma van (világos oldal, board-green sávokkal); sötét téma nincs.
-   Betűk Google Fontsról:
-   https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Fredoka:wght@500;600&family=Shantell+Sans:wght@400;600&display=swap
+   Betűk saját tárhelyről (2026-11-29, GDPR): hub/fonts/fonts.css – minden oldal ezt tölti be a tokens.css előtt.
    A shared/base.css ezekre a nyers tokenekre épít szerepalapú (--c-*) változókat;
    minden oldal előbb ezt, utána a base.css-t tölti be. */
 

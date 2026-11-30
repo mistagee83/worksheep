@@ -59,6 +59,8 @@ A Worksheep a Mr. Andrew's Hub feladatlap-appja: a tanár szintet, típust, tém
 
 A tanár hét lépésben jut el a megosztható linkig; a kredit a 6. lépésnél vonódik le.
 
+**Belépés (2026-11-30):** a hub-fiókkal, a hub közös belépő-modáljával (`public/js/hub/auth-modal.js`, a hub `shared/auth-modal.js`-ének másolata, `npm run sync:hub`): Sign in és Create account fül (Google vagy e-mail; az e-mailes regisztráció is itt megy, a megerősítő levél a `teacher.html?verified=1`-re hoz vissza, ott jár az ajándékkredit). Belépés után a modál a `users/{uid}.consent`-et a `settings/legal` verzióihoz méri, és hiány esetén a hozzájárulást kéri (a hub `acceptConsent` callable-je írja); elutasításnál nincs tanári felület. A hubról egy kattintással (`#sso=`) továbbra is a modál előtt lép be. A diákot (anonim) nem érinti.
+
 1. **Szint:** A1, A2, B1, B2 vagy C1.
 2. **Típus:** grammar vagy vocab.
 3. **Téma:** gépelésre szűkülő lista a szinthez és típushoz tartozó témákkal. Saját beírásnál a rendszer először meglévő témát ajánl („Did you mean: Present perfect simple?”) – lásd 5.3. Hub pass-szal a téma helyett saját anyag is feltölthető (képernyőkép, fotó, PDF); ilyenkor a szintet és a fajtát a rendszer javasolja az anyagból, a tanár jóváhagyja (5.5).

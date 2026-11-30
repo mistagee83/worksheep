@@ -1,16 +1,14 @@
-// Worksheep teacher page (SPEC 3, 3.1, 3.2, 6.4, 11.1): sign-in with the Mr. Andrew's Hub account (Google or
-// e-mail; one click from the Hub with #sso=<code>), the configurator (level, kind, topic, blocks, look, make),
+// Worksheep teacher page (SPEC 3, 3.1, 3.2, 6.4, 11.1): sign-in with the Mr. Andrew's Hub account through the
+// Hub's shared sign-in modal (Google or e-mail, sign-up, the consent step; one click from the Hub with #sso=<code>), the configurator (level, kind, topic, blocks, look, make),
 // the preview with block swap and problem reports, the teacher's own worksheets, sharing (editions with a link,
 // a code and a QR code) and the results of an edition (SPEC 8.1, 8.3).
 // Reads are live Firestore listeners (rules: own sheets, the catalogue, the pool); every write is a ws* callable.
-import {
-  onAuthStateChanged, signInWithPopup, signInWithRedirect, GoogleAuthProvider, signOut,
-  signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithCustomToken,
-} from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js';
+import * as fa from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js';
 import {
   collection, doc, getDoc, onSnapshot, query, where,
 } from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js';
-import { ONE_ACCOUNT_TEXT, authErrorText, isEmail, hubAccountUrl, redeemSso, takeSsoCode } from './hub/sso.js';
+import { ONE_ACCOUNT_TEXT, redeemSso, takeSsoCode } from './hub/sso.js';
+import { createAuthModal } from './hub/auth-modal.js';
 import { HUB_ORIGIN, avatarSrc, initialOf } from './hub/avatar.js';
 import { firebase, USE_EMULATORS } from './firebase.js';
 import { HUB_ACCOUNT_URL, HUB_PRICING_URL, publicBaseUrl } from './config.js';
@@ -54,8 +52,10 @@ const TYPE_NOTE = {
 };
 const GEN_TIMEOUT = 330e3; // the functions stop at 300 s; the page waits a little longer
 
+const {
+  onAuthStateChanged, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithCustomToken,
+} = fa;
 let user; // undefined: not known yet, null: signed out
-const SI = { email: '', note: '', error: '', busy: false };
 const blankLook = () => ({
   skin: 'hub', vault: false,
   game: { streak: false, levels: false, trophies: false, streakGoal: STREAK_GOAL.default, reward: { kind: 'text', text: '', url: '' } },
@@ -85,37 +85,19 @@ const versions = new Map(); // "key/version" -> block (a stored version never ch
 let sheetView = null; // { sig, node }: the rendered preview, kept across re-renders
 
 // ---- sign-in: one Hub account for every app (Hub spec "Egy fiók, közös belépés") -------------------------
-const REDIRECT_INSTEAD = ['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment'];
-async function googleSignIn() {
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: 'select_account' });
-  try {
-    return await signInWithPopup(fb.auth, provider);
-  } catch (err) {
-    if (REDIRECT_INSTEAD.includes(err.code)) return signInWithRedirect(fb.auth, provider);
-    if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') return null;
-    throw err;
-  }
-}
-async function step(fn) {
-  SI.busy = true; SI.note = ''; SI.error = ''; render();
-  try { await fn(); } catch (err) { SI.error = authErrorText(err); }
-  SI.busy = false; render();
-}
-async function emailSignIn(email, password) {
-  SI.email = email;
-  if (!isEmail(email)) throw { code: 'auth/invalid-email' };
-  if (!password) throw { code: 'auth/missing-password' };
-  await signInWithEmailAndPassword(fb.auth, email, password);
-}
-async function resetPassword(email) {
-  SI.email = email;
-  if (!isEmail(email)) { SI.error = 'Type your e-mail above, then click “Forgot your password?” again.'; return; }
-  try { await sendPasswordResetEmail(fb.auth, email); } catch (err) {
-    if (err?.code !== 'auth/user-not-found') throw err;
-  }
-  SI.note = `If there is an account for ${email}, we have sent a link to reset the password.`;
-}
+// The Hub's shared modal (public/js/hub/auth-modal.js, a copy): sign-in, sign-up and the consent step. It calls
+// the Hub's callables (acceptConsent, declineConsent, claimSignupBonus, setNewsletter) in the same project.
+const readDoc = async (path) => {
+  const s = await getDoc(doc(fb.db, path));
+  return s.exists() ? s.data() : null;
+};
+const authModal = createAuthModal({
+  app: 'worksheep', auth: fb.auth, fa, call: fb.call,
+  readUser: (uid) => readDoc(`users/${uid}`),
+  readLegal: () => readDoc('settings/legal'),
+});
+const openAuth = (mode) => authModal.open({ mode });
+let autoOpened = false; // the modal opens by itself once, when the page loads signed out
 let ssoPending = null;
 {
   const code = takeSsoCode();
@@ -133,6 +115,8 @@ async function testTeacherSignIn() {
     await createUserWithEmailAndPassword(fb.auth, TEST_TEACHER.email, TEST_TEACHER.password);
   }
 }
+// The emulators run only this app's functions (no Hub acceptConsent), so the test teacher skips the consent step.
+const passes = (u) => (USE_EMULATORS && u.email === TEST_TEACHER.email ? Promise.resolve(true) : authModal.guard(u));
 
 // ---- actions ----------------------------------------------------------------------------------------------
 async function act(key, fn) {
@@ -315,28 +299,15 @@ const shell = (body) => `${topbar()}<div class="shell">${nav()}<main class="page
 
 // ---- sign-in view -----------------------------------------------------------------------------------------
 function signInView() {
-  const dis = SI.busy ? 'disabled' : '';
-  const signup = hubAccountUrl({ signup: true, returnTo: `${location.origin}${location.pathname}${location.hash}` });
   return `${header()}<main class="signin">
     <img class="signin-mascot" src="/img/brand/mascot-default.svg" alt="" width="140" height="140">
     <div class="card signin-card">
-      <h1>Sign in</h1>
+      <h1>Worksheep for teachers</h1>
       <p class="muted">${esc(ONE_ACCOUNT_TEXT)}</p>
-      ${SI.error ? `<p class="msg msg--error" role="alert">${esc(SI.error)}</p>` : ''}
-      ${SI.note ? `<p class="msg msg--ok" role="status">${esc(SI.note)}</p>` : ''}
-      <button class="btn" type="button" data-google ${dis}>Continue with Google</button>
-      <p class="signin-or">or with e-mail</p>
-      <form class="signin-form" data-email novalidate>
-        <div class="field"><label for="si-email">E-mail</label>
-          <input id="si-email" type="email" name="email" autocomplete="email" inputmode="email" required value="${esc(SI.email)}"></div>
-        <div class="field"><label for="si-password">Password</label>
-          <input id="si-password" type="password" name="password" autocomplete="current-password" required></div>
-        <button class="btn btn--solid" type="submit" ${dis}>Sign in</button>
-      </form>
-      <p class="signin-links"><button class="link-btn" type="button" data-reset ${dis}>Forgot your password?</button></p>
-      <p class="signin-links">New here? <a href="${esc(signup)}">Create your account</a></p>
+      <button class="btn btn--solid" type="button" data-signin>Sign in</button>
+      <button class="btn" type="button" data-signup>Create account</button>
     </div>
-    ${USE_EMULATORS ? `<button class="btn btn--ghost" type="button" data-testteacher ${dis}>Emulator: sign in as the test teacher</button>` : ''}
+    ${USE_EMULATORS ? `<button class="btn btn--ghost" type="button" data-testteacher>Emulator: sign in as the test teacher</button>` : ''}
     <p class="signin-links"><a href="/">About Worksheep</a></p>
   </main>`;
 }
@@ -1087,9 +1058,9 @@ $app.addEventListener('click', (e) => {
   const el = e.target.closest('button');
   if (!el || el.disabled) return;
   const d = el.dataset;
-  if ('google' in d) return step(googleSignIn);
-  if ('reset' in d) return step(() => resetPassword($app.querySelector('[data-email]').email.value.trim()));
-  if ('testteacher' in d) return step(testTeacherSignIn);
+  if ('signin' in d) return openAuth('signin');
+  if ('signup' in d) return openAuth('signup');
+  if ('testteacher' in d) return testTeacherSignIn().catch((err) => console.warn('test teacher', err?.code));
   if (d.qr) { S.qr = d.qr; return render(); }
   if ('closeqr' in d) { S.qr = null; return render(); }
   if (d.copy) return copyLink(d.copy);
@@ -1313,7 +1284,6 @@ $app.addEventListener('input', (e) => {
 $app.addEventListener('submit', (e) => {
   e.preventDefault();
   const f = e.target;
-  if ('email' in f.dataset) return step(() => emailSignIn(f.email.value.trim(), f.password.value));
   if (S.view === 'admin' && S.isAdmin && adminView.onSubmit(f)) return;
   if (S.busy) return;
   const w = current();
@@ -1353,13 +1323,23 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.qr) { 
 setInterval(() => { if (user && !S.busy && (S.view === 'sheet' || S.view === 'results')) render(); }, 60e3);
 render();
 onAuthStateChanged(fb.auth, async (u) => {
-  const next = u && !u.isAnonymous ? u : null;
+  let next = u && !u.isAnonymous ? u : null;
   if (!next && ssoPending && await ssoPending) return;
+  // The consent step (Hub modal) before the teacher UI; refused or signed out: the signed-out view.
+  if (next && (!(await passes(next)) || fb.auth.currentUser?.uid !== next.uid)) {
+    // refused: the modal signs out (the next call shows the view); another account: its own call goes on
+    if (fb.auth.currentUser) return;
+    next = null;
+  }
+  if (next && user?.uid === next.uid) return; // the same account again (a parallel call already set it up)
   user = next;
   subs.account.forEach((x) => x()); subs.account = [];
   closeSheet(); closeEdition();
-  if (!user) { S.view = 'sheets'; render(); return; }
-  SI.email = ''; SI.note = ''; SI.error = '';
+  if (!user) {
+    S.view = 'sheets'; render();
+    if (!autoOpened && !authModal.isOpen) { autoOpened = true; openAuth('signin'); }
+    return;
+  }
   S.sheetsLoaded = false;
   watchAccount();
   applyRoute(parseRoute());
