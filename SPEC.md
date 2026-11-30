@@ -61,7 +61,7 @@ A tanár hét lépésben jut el a megosztható linkig; a kredit a 6. lépésnél
 
 1. **Szint:** A1, A2, B1, B2 vagy C1.
 2. **Típus:** grammar vagy vocab.
-3. **Téma:** gépelésre szűkülő lista a szinthez és típushoz tartozó témákkal. Saját beírásnál a rendszer először meglévő témát ajánl („Did you mean: Present perfect simple?”) – lásd 5.3.
+3. **Téma:** gépelésre szűkülő lista a szinthez és típushoz tartozó témákkal. Saját beírásnál a rendszer először meglévő témát ajánl („Did you mean: Present perfect simple?”) – lásd 5.3. Hub pass-szal a téma helyett saját anyag is feltölthető (képernyőkép, fotó, PDF); ilyenkor a szintet és a fajtát a rendszer javasolja az anyagból, a tanár jóváhagyja (5.5).
 4. **Feladattípusok:** a tanár blokkokat tesz a feladatlapra, és sorrendbe rakja őket. Keret: 3–6 blokk feladatlaponként.
 5. **Megjelenés:** kinézet (6 közül), a gamifikáció jelölőnégyzetekkel (streak, szintlépés, trófeák; bármelyik együtt), streaknél a cél hossza és a jutalom, valamint a vault be- vagy kikapcsolása (7.2).
 6. **Generálás:** `wsCreateWorksheet` callable – kreditlevonás, blokkonként készlet vagy generálás, mentés, majd előnézet. Az előnézetben a tanár egy-egy blokkot lecserélhet („Swap this block”, `wsSwapBlock`); laponként az első 2 csere ingyenes, utána cserénként 1 kredit (3.2, 9.).
@@ -169,6 +169,25 @@ Minden téma szintenként egy egyszer generált, eltárolt témamagot kap (`wsTo
 - **Grammar:** rövid hatókör-leírás, mit fed a szerkezet az adott szinten (például B1 present perfect: for, since, already, yet, folyamatos alak nélkül), és 3–8 számozott pont: `title`, `rule` (1–2 mondat, **félkövér** kulcsszavakkal), `examples` (1–3 mondat).
 
 A témamag egyben a vault tartalma (7.2), ezért egy elmentett témamag nem változik (a blokkok elemei a számaira hivatkoznak). A v1 témamag (pontok és szavak sima szövegként, a vault előtt) nem megy át a mai ellenőrzésen; ilyen csak emulátoradatban van, és az első igénynél újragenerálódik.
+
+### 5.5 Saját anyagból (eldőlt 2026-11-30, F9)
+
+A tanár egy tankönyvoldal képernyőképéből, fotójából vagy PDF-ből kér feladatlapot. A lap az anyag tartalmát gyakoroltatja, **új mondatokkal**: a tankönyv mondatai, szövegei és feladatai nem kerülnek a lapra (szerzői jog, és a diák ne a könyvből másolja a választ).
+
+- **Ki kérheti:** csak Hub pass-szal (entitlements `worksheep` vagy `all`, a function is ellenőrzi). Hub pass nélkül a feltöltés helyén egy sor a Hub passról, link a hub árlistájára (mint 9.).
+- **Feltöltés:** egyszerre legfeljebb 3 kép (PNG, JPEG, WebP) vagy 1 PDF legfeljebb 4 oldallal, összesen legfeljebb 8 MB; a böngésző a képet feltöltés előtt kicsinyíti (hosszabbik oldal 2000 px). Beillesztés vágólapról (Ctrl+V), behúzás vagy fájlválasztás; telefonon fénykép. (Javaslat, egy sorban visszafordítható.)
+- **A fájlt nem tároljuk:** a böngésző a callable hívással küldi el, a function a modellnek adja tovább, és eldobja. Storage-ba, Firestore-ba, naplóba nem kerül; Storage-szabály és fióktörlési bejegyzés nem kell hozzá.
+- **1. lépés – beolvasás** (`wsReadSource` callable, prompt `source.md`): egy modellhívás az anyaggal. Kimenete:
+  - `kind` (grammar vagy vocab), javasolt `level`, `title`;
+  - egy témamag ugyanabban az alakban, mint az 5.4: grammarnál hatókör és 3–8 szabálypont, vocabnál 12–16 szókártya és 4–6 altéma;
+  - `pageSentences`: az anyag mondatai, csak a függvényen belül, a másolás kiszűrésére (lásd lent); nem kerül mentésre és a böngészőbe sem.
+  Ha az anyag nem angol nyelvtanulási tartalom, vagy iskolába nem való, a hívás elutasítja („This material does not look like an English lesson.”). A beolvasás ingyenes, sebességkorláttal (tanáronként óránként 10), mint a témaillesztés (5.3); a modellköltsége kicsi (egy oldal kb. 500–1100 bemeneti token).
+- **Jóváhagyás:** a tanár látja, mit olvasott ki a rendszer: szint, fajta, cím, a pontok vagy a szavak. Ezeket javíthatja (szöveg átírása, pont vagy szó törlése, hozzáadása); a javított témamag ugyanazon az ellenőrzésen megy át, mint a generált. Utána a konfigurátor a 4. lépéstől ugyanúgy megy tovább.
+- **Piszkozat:** a beolvasott és jóváhagyott témamag `wsSources/{id}` piszkozatként él (owner, kind, level, title, seed, sentenceHashes, deleteAt: 24 óra), hogy a böngésző ne küldhessen tetszőleges témamagot. A `sentenceHashes` az anyag mondatainak normalizált ujjlenyomata, nem a szövegük.
+- **2. lépés – generálás** (`wsCreateWorksheet` `sourceId`-vel, 2 kredit, `worksheep/source`): minden blokk frissen készül a piszkozat témamagjából, a megszokott úton (6.2: prompt, 1–2 mintablokk, `check()`, egy javító kör). Plusz ellenőrzés: egy blokk egyik mondata sem egyezhet az anyag egyik mondatával (ujjlenyomat alapján); egyezésnél javító kör. Sikertelen generálásnál a kredit visszaíródik.
+- **A lap:** `origin: 'source'`; a témamag a lapra mentődik (`seed`), a blokkok a lapon élnek, mint a follow-upnál (8.5). Nem kerül a közös készletbe, a `wsTopics`-ba és a `wsSeen`-be; a verziószabályok nem vonatkoznak rá. A vault (7.2), a megosztás, az eredmények, a hibaelemzés és a follow-up ugyanúgy működik, a lap témamagjából.
+- **Blokkcsere és hibajelentés:** a csere a lap témamagjából generál újat, ára ugyanaz, mint a 3.2 (laponként 2 ingyen, utána cserénként 1 kredit; 14/15); „Report a problem” nincs (nincs a készletben).
+- **Modell:** `gemini-3.8-flash`, kép- és dokumentumrész az Interactions API-n (2026-11-30-án kipróbálva: PNG és PDF is működik). Egy beolvasás kb. 30 másodperc; a felirat közben „Reading your material…”.
 
 ## 6. Generálás és minőség
 
@@ -306,6 +325,8 @@ Egy feladatlap 1 kredit, akár készletből jön, akár frissen készül; a tan�
 | Hibaelemzés egy kiadásra | `worksheep/analysis` | 1 kredit |
 | Follow-up feladatlap | `worksheep/follow-up` | 1 kredit |
 | Blokkcsere az előnézetben (3.2) | `worksheep/regenerate` | laponként 2 ingyen, utána cserénként 1 kredit |
+| Feladatlap saját anyagból (5.5, csak Hub pass-szal) | `worksheep/source` | 2 kredit |
+| Saját anyag beolvasása (5.5) | – | ingyenes (sebességkorláttal) |
 | Témaillesztés (saját téma) | – | ingyenes |
 | Új kiadás, kinézet vagy gamifikáció módosítása, eredmények, export | – | ingyenes |
 | Sikertelen generálás vagy elemzés | – | visszaírva, nettó 0 |
@@ -327,10 +348,11 @@ Firestore a közös `mrashub` projektben, `ws`-előtaggal (a Hubbaloo/Potluck mi
 | `wsBlockKeys/{key}` | Blokk-kulcsok | level, kind, topicId, type, activeCount | function ír; tanár olvassa |
 | `wsBlockKeys/{key}/versions/{v}` | Blokkverziók | block, status (active, retired, flagged, banned), reports, createdAt, model, promptVersion | function ír; tanár és a kiadás diákja olvassa |
 | `wsSeen/{uid}` | Mit kapott már a tanár | keys{<key>: [verzióazonosítók]} | function ír; nem olvassa kliens |
-| `wsWorksheets/{id}` | A tanár feladatlapjai | owner, title, level, kind, topicId, topic, blocks[] (key + version + from, vagy follow-upnál maga a blokk), skin, game{streak, levels, trophies (mind logikai), streakGoal, reward{kind: text|link|image, text, url (linknél), image (képnél: a function által tárolt letöltési link)} – a cél és a jutalom csak bekapcsolt streaknél}, vault (logikai, 7.2), origin (pool, follow-up), source (follow-upnál: worksheetId, editionId, analysisId, patterns[] – a gyakoroltatott minták neve), swaps (elvégzett blokkcserék száma, 3.2), swapLock (a futó csere zárja: id + at – laponként egyszerre egy csere fut, a generálás előtt foglalva; 6 perc után magától felold; 2026-11-29), editions (kiadások száma, F5 tartja karban), lastAttemptAt (F5), createdAt, updatedAt | function hozza létre; a tulajdonos olvassa; címet, kinézetet, játékot `wsUpdateWorksheet`, törlést `wsDeleteWorksheet` |
+| `wsWorksheets/{id}` | A tanár feladatlapjai | owner, title, level, kind, topicId, topic, blocks[] (key + version + from, vagy follow-upnál maga a blokk), skin, game{streak, levels, trophies (mind logikai), streakGoal, reward{kind: text|link|image, text, url (linknél), image (képnél: a function által tárolt letöltési link)} – a cél és a jutalom csak bekapcsolt streaknél}, vault (logikai, 7.2), origin (pool, follow-up, source), source (follow-upnál: worksheetId, editionId, analysisId, patterns[] – a gyakoroltatott minták neve), seed (saját anyagnál: a jóváhagyott témamag, 5.5), swaps (elvégzett blokkcserék száma, 3.2), swapLock (a futó csere zárja: id + at – laponként egyszerre egy csere fut, a generálás előtt foglalva; 6 perc után magától felold; 2026-11-29), editions (kiadások száma, F5 tartja karban), lastAttemptAt (F5), createdAt, updatedAt | function hozza létre; a tulajdonos olvassa; címet, kinézetet, játékot `wsUpdateWorksheet`, törlést `wsDeleteWorksheet` |
 | `wsEditions/{id}` | Kiadások (szoba vagy házi) | worksheetId, owner, label, code, mode (room, homework), days (házinál), openedAt, closesAt, closedAt, status (open, closed; nyitott csak `closesAt` előtt), blocks[] (a lap blokklistája a kiadáskor), max, vault (a témamag vault-részének másolata, ha a lapon be van kapcsolva, 7.2), analyses, lastAnalysisAt (F6), attempts (indított kitöltések, a 200-as korláthoz), finished, nicks{<deviceUid>: becenév}, lastAttemptAt, createdAt | function ír (`wsCreateEdition`, `wsUpdateEdition`, `wsDeleteAttempt`); tulajdonos olvassa; diák a `wsOpenEdition`-ön át |
 | `wsEditions/{id}/attempts/{deviceUid}_{n}` | Kitöltések | nickname, deviceUid, try (n), blocks{<i>: score, max, answers, wrong[], savedAt}, total, max, startedAt, finishedAt, deleteAt | function ír; tulajdonos olvassa |
 | `wsEditions/{id}/analysis/{a}` | Hibaelemzés (kiadásonként több is) | patterns[] (name, tip, points[], students, nicknames[], devices[], examples[]{block, item, text, answer, key, students}, items[]{block, item}), tries, finished, groups, createdAt, createdBy, model, promptVersion, usage, creditLedgerId | function ír (`wsAnalyze`; sortörlésnél `wsDeleteAttempt` kiveszi a becenevet); tulajdonos olvassa |
+| `wsSources/{id}` | Saját anyag piszkozata (5.5) | owner, kind, level, title, seed, sentenceHashes, deleteAt (24 óra, TTL) | csak function (`wsReadSource` írja, `wsCreateWorksheet` olvassa); kliens nem olvassa |
 | `wsCodes/{code}` | Rövid kód → kiadás (a legutóbbi, amelyik megkapta) | editionId, status, closesAt | function ír; bárki olvashat egy kódot |
 | `wsReports/{key}__{version}__{uid}` | Hibajelentések (tanáronként és verziónként egy) | blockKey, version, reporter, note, status | function ír (`wsReport`); admin olvassa (F8) |
 | `wsLimits/{id}` | Sebességkorlátok | count, deleteAt | csak function, TTL |
@@ -381,7 +403,7 @@ A készletből teljesített kérések aránya az app legfontosabb mutatója: ez 
 
 ## 13. Fejlesztési fázisok
 
-Kilenc fázis, mindegyik végén STOP-kapu a tulajdonos jóváhagyásával. A sorrend a legnagyobb kockázatot veszi előre: előbb a megjelenítő és a generálás minősége, utána a készlet és a többi funkció.
+Tíz fázis, mindegyik végén STOP-kapu a tulajdonos jóváhagyásával. A sorrend a legnagyobb kockázatot veszi előre: előbb a megjelenítő és a generálás minősége, utána a készlet és a többi funkció.
 
 | Fázis | Mi készül el | STOP-kapu |
 | --- | --- | --- |
@@ -394,6 +416,7 @@ Kilenc fázis, mindegyik végén STOP-kapu a tulajdonos jóváhagyásával. A so
 | F6 Hibaelemzés és follow-up | `wsAnalyze`, `wsFollowUp` | Egy valódi kiadás elemzését és follow-upját átnézed |
 | F7 Gamifikáció és kinézetek | Streak jutalommal (képfeltöltés), szintlépés, trófeák (kombinálhatók), a vault-aloldal és a lightbulb (7.2), az alternatív kinézetek (végül 5) | Kiválasztod a kinézeteket látható variációkból |
 | F8 Publikálás | Admin felület; a hubban: rules-blokk, storage-szabály, TTL, `sso.js` `APP_ORIGINS`/`APP_NAMES`/`APP_PATHS`, `user-data.js`, `settings/credits` árlistasorok + `hub/js/pricing.js` címkék, hub-termék (`type: app`), Privacy-kiegészítés (diákbecenevek, Gemini, 12 hónap); aldomain (Cloudflare Pages + Auth Authorized domains); landing oldal (Pixel, OG-tagek); végigteszt mobilon és asztalon, nem-admin és diákfiókkal | Jóváhagyod az élesítést |
+| F9 Saját anyagból | `wsReadSource` (kép- és PDF-bemenet a `llm.js`-ben, `source.md` prompt, másolásszűrés), `wsSources` piszkozat, `wsCreateWorksheet` `sourceId`-vel, `origin: source` lapok (csere, vault, elemzés, follow-up), feltöltés és jóváhagyó lépés a konfigurátorban, Hub pass-kapu; a hubban: `worksheep/source` árlistasor + `pricing.js` címke, `wsSources` a rules-blokkban (zárt) és TTL | Saját tankönyvoldalaidból (grammar és vocab, kép és PDF) készült lapokat átnézel |
 
 Az F2 végére derül ki, hogy a minták elég jó minőséget adnak-e; ha nem, itt még olcsó változtatni a mintákon és a prompton.
 
@@ -419,3 +442,4 @@ Mindegyikhez javaslat tartozik; az első kettő költséget érint, a többi rá
 | 12 | Melyik 4 alternatív kinézet legyen? | Eldőlt (2026-11-28): mind az 5 jelölt (11.2) |
 | 13 | Kabala: SVG-ben itt, vagy ChatGPT-képgenerálással? | Eldőlt: ChatGPT-kép, SVG-be átrajzolva (11.3) |
 | 14 | Landing oldal szövege | Az F8-ban, a Potluck landing szerkezetével; a szöveget Claude írja, a tulajdonos átnézi (eldőlt 2026-11-28) |
+| 15 | Mennyibe kerül a blokkcsere egy saját anyagból készült lapon? | Eldőlt (2026-11-30): ugyanaz, mint a 3.2 (laponként 2 ingyen, utána cserénként 1 kredit, `worksheep/regenerate`); itt minden csere friss generálás |

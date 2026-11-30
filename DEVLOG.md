@@ -636,3 +636,14 @@ Indítás előtt (2026-11-28 és 29): `git fetch` + `git status -sb` – mindké
 ## 2026-11-29 – F6 lezárva
 
 - Az F8 élesben végzett tesztjében András kipróbálta a hibaelemzést és a follow-upot Hub pass-szal, a valódi modellel, és rendben találta; az F6 lezárva. Ezzel minden fázis (F0–F8) lezárva.
+- A TTL a Firebase consoleban: az `attempts.deleteAt` és a `wsLimits.deleteAt` „Serving” (András ellenőrizte, 2026-11-29). Az F8 utáni teendőkből csak a `PIXEL_ID` maradt.
+
+## 2026-11-30 – F9 tervezés: feladatlap saját anyagból (spec)
+
+**András döntései:** a tanár képernyőképet, fotót vagy PDF-et tölt fel egy tankönyvoldalról, és abból kér lapot. Csak új mondatok (a könyv mondatai, szövegei nem kerülnek a lapra); a feltöltött fájlt nem tároljuk; ára 2 kredit (`worksheep/source`); csak Hub pass-szal.
+
+**Saját javaslatok a specben (egy sorban visszafordíthatók):** legfeljebb 3 kép vagy 1 PDF 4 oldallal, 8 MB; a beolvasás (`wsReadSource`) ingyenes, óránként 10-es korláttal, a kredit a generálásnál vonódik; a jóváhagyott témamag 24 órás `wsSources` piszkozatban él (az anyag mondatai csak ujjlenyomatként, a másolásszűréshez); a blokkcsere ára: mint a 3.2, laponként 2 ingyen, utána cserénként 1 kredit (14/15, András döntése 2026-11-30).
+
+**Kipróbálva:** a `gemini-3.8-flash` az Interactions API-n képet (`type: image`) és PDF-et (`type: document`) is elfogad. Egy kitalált „used to” Grammar Bank-oldallal PNG-ként és PDF-ként is helyesen ismerte fel (grammar, B1, a három szabálypont), és új mondatokat írt; bemenet kb. 1100 token (kép) és 540 token (egyoldalas PDF), válaszidő kb. 30 mp. Valódi tankönyvoldallal, fotóval és vocab-anyaggal még nem próbáltam.
+
+SPEC: 3. (3. lépés), új 5.5, 9. (árlista), 10. (`origin: source`, `seed`, `wsSources`), 13. (F9), 14/15.
