@@ -56,7 +56,9 @@ export async function blocksOf(edition) {
 
 /** The vault copy for an edition (SPEC 7.2): the topic seed's points or word cards at the sheet's level. */
 async function vaultCopy(sheet) {
-  if (sheet.vault !== true || !sheet.topicId) return null;
+  if (sheet.vault !== true) return null;
+  if (sheet.seed) return vaultOf(sheet.kind, sheet.seed); // a sheet from the teacher's material has its own (SPEC 5.5)
+  if (!sheet.topicId) return null;
   const snap = await fs().doc(`wsTopics/${sheet.topicId}`).get();
   if (!snap.exists) return null;
   const topic = { id: snap.id, ref: snap.ref, ...snap.data() };

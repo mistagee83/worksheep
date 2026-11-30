@@ -1,5 +1,5 @@
 // Gets the running emulators ready for trying the teacher page by hand (never the real project): the price
-// rows the Hub will hold (worksheep/worksheet, worksheep/regenerate, worksheep/analysis, worksheep/follow-up), an admin, the starting topic
+// rows the Hub will hold (worksheep/worksheet, worksheep/regenerate, worksheep/analysis, worksheep/follow-up, worksheep/source), an admin, the starting topic
 // catalogue in wsTopics, and 100 credits for the emulator test teacher (the sign-in page's emulator button).
 // Usage: npm run emulators (in one terminal), then npm run dev:seed.
 import { call, setDoc, newUser, callFn, PROJECT } from './lib/emu.mjs';
@@ -17,7 +17,7 @@ async function testTeacher() {
 }
 
 const admin = await newUser('admin', { verified: true });
-await setDoc('settings/credits', { prices: { 'worksheep/worksheet': 1, 'worksheep/regenerate': 1, 'worksheep/analysis': 1, 'worksheep/follow-up': 1 }, lowBalancePercent: 20 });
+await setDoc('settings/credits', { prices: { 'worksheep/worksheet': 1, 'worksheep/regenerate': 1, 'worksheep/analysis': 1, 'worksheep/follow-up': 1, 'worksheep/source': 2 }, lowBalancePercent: 20 });
 await setDoc('settings/admins', { emails: [admin.email] });
 const sync = await callFn('wsSyncTopics', admin, {});
 if (!sync.ok) throw new Error(`wsSyncTopics: ${JSON.stringify(sync.error)}`);

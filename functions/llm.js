@@ -31,11 +31,15 @@ export function prompt(id) {
 }
 
 // ---- the call -------------------------------------------------------------------------------------------------
+/** The file types the model takes next to the text (SPEC 5.5): images and PDF documents. */
+const FILE_PART = { 'image/png': 'image', 'image/jpeg': 'image', 'image/webp': 'image', 'application/pdf': 'document' };
+
 /**
  * One call: system + user text, answer bound to `schema` (our schema, converted for the API).
+ * `files`: [{ mime, data (base64) }] sent with the text (a teacher's own material, SPEC 5.5); never stored.
  * Returns { data, usage }. Throws ModelUnavailableError for a missing model, ModelError otherwise.
  */
-export async function generateJson({ system, text, schema, thinking = 'low', mock }) {
+export async function generateJson({ system, text, schema, thinking = 'low', mock, files = [] }) {
   if (isMock()) return { data: await mock(), usage: { mock: true } };
   const key = process.env.WS_GEMINI_API_KEY;
   if (!key) throw new ModelError('WS_GEMINI_API_KEY is missing');
@@ -45,7 +49,13 @@ export async function generateJson({ system, text, schema, thinking = 'low', moc
     body: JSON.stringify({
       model: MODEL,
       system_instruction: system,
-      input: [{ type: 'text', text }],
+      input: [
+        ...files.map((f) => {
+          if (!FILE_PART[f.mime]) throw new ModelError(`file type ${f.mime} is not taken`);
+          return { type: FILE_PART[f.mime], data: f.data, mime_type: f.mime };
+        }),
+        { type: 'text', text },
+      ],
       generation_config: { thinking_level: thinking },
       response_format: { type: 'text', mime_type: 'application/json', schema: toModelSchema(schema) },
     }),

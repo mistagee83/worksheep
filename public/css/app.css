@@ -222,6 +222,24 @@ table.results { border-collapse: collapse; width: 100%; font: var(--text-body-sm
 .reward-thumb { display: flex; gap: var(--space-3); align-items: center; margin: var(--space-2) 0 0; }
 .reward-thumb img { width: 96px; height: 96px; object-fit: cover; border-radius: var(--radius); border: 1.5px solid var(--sand); }
 
+/* a worksheet from the teacher's own material (SPEC 5.5) */
+.drop { display: grid; gap: var(--space-2); justify-items: center; text-align: center; padding: var(--space-5) var(--space-4); border: 2px dashed var(--sand); border-radius: var(--radius); background: var(--cream); }
+.drop p { margin: 0; }
+.drop--over { border-color: var(--board-green); border-style: solid; }
+.src-files { display: grid; gap: var(--space-2); }
+.src-file { display: flex; align-items: center; gap: var(--space-3); padding: 6px; border: 1px solid var(--sand); border-radius: var(--radius-sm); }
+.src-file img, .src-pdf { width: 56px; height: 56px; flex: none; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--sand); }
+.src-pdf { display: grid; place-items: center; font: var(--text-label); background: var(--cream); }
+.src-file-name { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.reading { display: flex; gap: var(--space-3); align-items: center; }
+.reading p { margin: 0; }
+.seed-list { display: grid; gap: var(--space-3); }
+.seed-list textarea, .seed-list input, .seed-sub input, .step textarea { width: 100%; }
+.seed-word { display: grid; gap: var(--space-2); grid-template-columns: minmax(0, 1fr) auto; }
+.seed-word > .icon-btn { grid-column: 2; grid-row: 1; align-self: end; }
+.seed-word > .field { grid-column: 1; }
+.seed-sub input { flex: 1; min-width: 0; }
+
 /* ---- admin (SPEC 12) ---- */
 .admin-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-3); }
 .admin-stat p { margin: 0; }

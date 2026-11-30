@@ -18,6 +18,7 @@ import {
   fill, avoidList, repairNote, mockBlock, usageOf, sumUsage, TEXT_FORMS, textFormLine,
 } from './engines/generate.js';
 import { checkLook } from './engines/worksheet.js';
+import { createFromSource } from './source.js';
 
 const GEMINI_KEY = defineSecret('WS_GEMINI_API_KEY');
 const AI = { secrets: [GEMINI_KEY], timeoutSeconds: 300, memory: '512MiB' };
@@ -64,9 +65,10 @@ export async function earlierSentences(key) {
  * Generates one checked block. `taken` = sentences the block must not repeat. Throws when both attempts fail.
  * req: { type, kind, level, topicId, topic (name), textForm, seed (prompt lines), points (seed entry count),
  *   request? ('block', or 'follow-up' with focus: the mistakes to practise, SPEC 8.5) }.
+ * `extraCheck(block)` → more errors for the repair round (the copy check of the teacher's material, SPEC 5.5).
  * Returns { block, usage, attempts }.
  */
-export async function generateBlock(req, taken, mockN = 1) {
+export async function generateBlock(req, taken, mockN = 1, extraCheck = null) {
   const { type, kind, level, topic } = req;
   const pool = await samples();
   const chosen = pickSamples(pool, req, 2);
@@ -95,6 +97,7 @@ export async function generateBlock(req, taken, mockN = 1) {
     usage.push(u);
     const block = stamp(data, req);
     ({ errors } = checkGenerated(block, taken, req.points));
+    if (!errors.length && extraCheck) errors = extraCheck(block);
     console.log('ws-model', JSON.stringify({
       step: 'block', type, kind, level, attempt, ok: !errors.length, errors: errors.slice(0, 5),
       model: isMock() ? 'mock' : MODEL, promptVersion: promptVersionOf(type, kind, request), usage: u,
@@ -112,6 +115,8 @@ const noImageYet = (game) => (game?.reward?.kind === 'image' ? { ...game, reward
 
 export const wsCreateWorksheet = callable(async (req) => {
   const me = teacher(req);
+  // A worksheet from the teacher's own material (SPEC 5.5): its own path, with the Hub pass and 2 credits.
+  if (req.data?.sourceId !== undefined) return createFromSource(req, me);
   const r = checkRequest(req.data);
   if (!r.ok) fail('invalid-argument', 'bad-request', { errors: r.errors });
   const v = r.value;

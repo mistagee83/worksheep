@@ -32,6 +32,8 @@ import { ANALYSIS_MIN, typesOf, checkFollowUp } from '/engines/analysis.js';
 import { vaultOf } from '/engines/editions.js';
 import { hasAccess } from '/engines/hub/entitlements.js';
 import { toWebp, uploadReward, IMAGE_ERRORS } from './reward-image.js';
+import { SOURCE_LIMITS, checkFiles, checkSourceSeed } from '/engines/source.js';
+import { toPart, dropParts } from './source-files.js';
 
 const $app = document.getElementById('app');
 const fb = firebase();
@@ -61,6 +63,8 @@ const blankLook = () => ({
 const newCfg = () => ({
   level: 'B1', kind: 'grammar', topic: null, match: null, exclude: [], blocks: [],
   look: blankLook(),
+  // From the teacher's own material (SPEC 5.5): the files (kept here only), the reading, a refusal note.
+  mode: 'topic', files: [], src: null, reject: '',
 });
 const S = {
   view: 'sheets', busy: '', error: '', flash: '', fieldErrors: [],
@@ -248,6 +252,7 @@ function openEdition(id) {
 /** A block of a sheet or an edition: a follow-up keeps its own block, a pool sheet points to a version. */
 const blockOf = (b) => b.block ?? versions.get(`${b.key}/${b.version}`) ?? null;
 const isFollowUp = (w) => w?.origin === 'follow-up';
+const isSource = (w) => w?.origin === 'source';
 async function loadVersions(w) {
   const missing = (w.blocks ?? []).filter((b) => b.key && !versions.has(`${b.key}/${b.version}`));
   if (!missing.length) return;
@@ -342,7 +347,7 @@ function sheetCard(w) {
   const last = w.lastAttemptAt ? ` · Last answered ${fmtDate(w.lastAttemptAt)}` : '';
   return `<li><a class="card sheet-card" href="${sheetHash(w.id)}">
     <span class="sheet-card-title">${esc(w.title)}</span>
-    <span class="tags"><span class="badge">${esc(w.level)}</span><span class="badge">${esc(KIND_LABEL[w.kind] ?? w.kind)}</span>${w.title !== w.topic ? `<span class="badge">${esc(w.topic)}</span>` : ''}${isFollowUp(w) ? '<span class="badge badge--ok">Follow-up</span>' : ''}</span>
+    <span class="tags"><span class="badge">${esc(w.level)}</span><span class="badge">${esc(KIND_LABEL[w.kind] ?? w.kind)}</span>${w.title !== w.topic ? `<span class="badge">${esc(w.topic)}</span>` : ''}${isFollowUp(w) ? '<span class="badge badge--ok">Follow-up</span>' : ''}${isSource(w) ? '<span class="badge">Own material</span>' : ''}</span>
     <span class="muted small">${plural(w.blocks?.length ?? 0, 'block')} · ${esc(shared)}${esc(last)} · Made ${esc(fmtDate(w.createdAt))}</span>
   </a></li>`;
 }
@@ -491,17 +496,133 @@ const LOOK_ERRORS = {
 const NO_IMAGE = 'Choose a picture for the reward.';
 const lookErrors = (errors) => [...new Set(errors.map((e) => LOOK_ERRORS[e.split(':')[0]] ?? 'Check the look settings.'))];
 
+// ---- from the teacher's own material (SPEC 5.5) -----------------------------------------------------------
+const sourcePrice = () => costFor(S.prices, 'worksheep', 'source') ?? 2;
+const fmtSize = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+/** Step 1 of the material path: the upload, or what was read from it. */
+function materialStep() {
+  const c = S.cfg;
+  if (S.busy === 'read') {
+    return `<div class="reading" role="status"><img src="/img/brand/mascot-default.svg" alt="" width="72" height="72">
+      <div><p><strong>Reading your material…</strong></p><p class="muted small">This takes about half a minute. Keep this page open.</p></div></div>`;
+  }
+  const files = c.files.length ? `<ul class="plain src-files">${c.files.map((f, i) => `<li class="src-file">
+      ${f.thumb ? `<img src="${esc(f.thumb)}" alt="">` : '<span class="src-pdf" aria-hidden="true">PDF</span>'}
+      <span class="src-file-name">${esc(f.name)}<span class="muted small">${esc(fmtSize(f.size))}</span></span>
+      ${c.src ? '' : `<button class="icon-btn" type="button" data-srcremove="${i}" aria-label="Remove ${esc(f.name)}" ${off()}>${ICON.x}</button>`}</li>`).join('')}</ul>` : '';
+  if (c.src) {
+    return `${files}<div class="row"><button class="btn btn--ghost btn--small" type="button" data-srcreset ${off()}>Use other material</button></div>`;
+  }
+  const total = c.files.reduce((n, f) => n + f.size, 0);
+  return `<div class="drop" data-drop>
+      <p>Paste a screenshot here (Ctrl+V), drop files on this box, or choose them.</p>
+      <p><label class="btn btn--solid btn--small" for="src-file">Choose files</label>
+        <input id="src-file" class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/*,application/pdf" multiple data-srcfile ${off()}></p>
+      <p class="muted small">Up to ${SOURCE_LIMITS.images} pictures or 1 PDF of up to ${SOURCE_LIMITS.pdfPages} pages, ${SOURCE_LIMITS.bytes / 1024 / 1024} MB together. On a phone you can take a photo. We do not keep your files.</p>
+    </div>
+    ${files}
+    ${S.busy === 'files' ? '<p class="muted small" role="status">Preparing the files…</p>' : ''}
+    ${c.reject ? `<p class="msg msg--error" role="alert">This material does not look like an English lesson.${c.reject === true ? '' : ` ${esc(c.reject)}`}</p>` : ''}
+    <div class="row"><button class="btn" type="button" data-readsrc ${c.files.length ? off() : 'disabled'}>Read the material</button>
+      ${c.files.length ? `<span class="muted small">${plural(c.files.length, 'file')}, ${esc(fmtSize(total))}. Reading is free.</span>` : ''}</div>`;
+}
+
+/** Step 2 of the material path: level, kind, title and the seed, all editable (SPEC 5.5 "Jóváhagyás"). */
+function checkStep() {
+  const c = S.cfg;
+  const s = c.src;
+  const other = s.kind === 'grammar' ? 'vocab' : 'grammar';
+  const input = (id, path, value, attrs = '') => `<input id="${id}" type="text" data-src="${path}" value="${esc(value ?? '')}" ${attrs} ${off()}>`;
+  const area = (id, path, value, rows = 2, attrs = '') => `<textarea id="${id}" data-src="${path}" rows="${rows}" ${attrs} ${off()}>${esc(value ?? '')}</textarea>`;
+  const del = (path, label) => `<button class="icon-btn" type="button" data-srcdel="${path}" aria-label="${esc(label)}" ${off()}>${ICON.x}</button>`;
+  let body;
+  if (s.kind === 'grammar') {
+    const pts = s.seed.points;
+    body = `<div class="field"><label for="src-scope">What the worksheet covers</label>${area('src-scope', 'scope', s.seed.scope, 3, 'maxlength="400"')}</div>
+      <p class="label">Points (${pts.length}; 3-8). Use **bold** for the key words.</p>
+      <ol class="plain seed-list">${pts.map((p, i) => `<li class="card card--soft stack-sm">
+        <div class="row head"><span class="label">Point ${i + 1}</span>${del(`points.${i}`, `Delete point ${i + 1}`)}</div>
+        <div class="field"><label for="src-p${i}-t">Title</label>${input(`src-p${i}-t`, `points.${i}.title`, p.title, 'maxlength="80"')}</div>
+        <div class="field"><label for="src-p${i}-r">Rule</label>${area(`src-p${i}-r`, `points.${i}.rule`, p.rule, 2, 'maxlength="300"')}</div>
+        <div class="field"><label for="src-p${i}-e">Examples (one per line, 1-3)</label>${area(`src-p${i}-e`, `points.${i}.examples`, (p.examples ?? []).join('\n'), 3)}</div>
+      </li>`).join('')}</ol>
+      <button class="btn btn--ghost btn--small" type="button" data-srcadd="points" ${pts.length >= 8 ? 'disabled' : off()}>Add a point</button>`;
+  } else {
+    const ws = s.seed.words;
+    const subs = s.seed.subtopics;
+    body = `<p class="label">Words (${ws.length}; 12-16)</p>
+      <ol class="plain seed-list">${ws.map((w, i) => `<li class="card card--soft seed-word">
+        <div class="field"><label for="src-w${i}-w">Word ${i + 1}</label>${input(`src-w${i}-w`, `words.${i}.word`, w.word, 'maxlength="40"')}</div>
+        <div class="field"><label for="src-w${i}-m">Meaning</label>${input(`src-w${i}-m`, `words.${i}.meaning`, w.meaning, 'maxlength="160"')}</div>
+        <div class="field"><label for="src-w${i}-e">Example</label>${input(`src-w${i}-e`, `words.${i}.example`, w.example, 'maxlength="160"')}</div>
+        ${del(`words.${i}`, `Delete word ${i + 1}`)}</li>`).join('')}</ol>
+      <button class="btn btn--ghost btn--small" type="button" data-srcadd="words" ${ws.length >= 16 ? 'disabled' : off()}>Add a word</button>
+      <p class="label">Situations for the texts (${subs.length}; 4-6)</p>
+      <ul class="plain stack-sm">${subs.map((x, i) => `<li class="row tight seed-sub"><label class="visually-hidden" for="src-s${i}">Situation ${i + 1}</label>${input(`src-s${i}`, `subtopics.${i}`, x, 'maxlength="80"')}${del(`subtopics.${i}`, `Delete situation ${i + 1}`)}</li>`).join('')}</ul>
+      <button class="btn btn--ghost btn--small" type="button" data-srcadd="subtopics" ${subs.length >= 6 ? 'disabled' : off()}>Add a situation</button>`;
+  }
+  return `<p class="muted small">This is what the exercises will practise, and what the ${s.kind === 'grammar' ? 'grammar' : 'vocab'} vault shows. Change anything you like. The worksheet uses new sentences, not the ones in your material.</p>
+    <p class="label">Level</p>${seg('level', LEVELS.map((l) => [l, l]), c.level)}
+    <div class="row"><p>${esc(KIND_LABEL[s.kind])}</p>
+      ${c.files.length ? `<button class="btn btn--ghost btn--small" type="button" data-reread="${other}" ${off()}>Read it as ${other === 'vocab' ? 'vocabulary' : 'grammar'} instead</button>` : ''}</div>
+    <div class="field"><label for="src-title">Title</label>${input('src-title', 'title', s.title, `maxlength="${TITLE_MAX}"`)}</div>
+    ${body}`;
+}
+
+/** The new-worksheet page from the teacher's material: material, check, blocks, look, make. */
+function sourceSteps(cost, enough) {
+  const c = S.cfg;
+  if (!hasAccess(S.entitlements, 'worksheep')) {
+    return `<p class="card card--soft">A worksheet from your own coursebook page comes with the Hub pass. It uses ${plural(cost, 'credit')}. <a href="${esc(HUB_PRICING_URL)}" target="_blank" rel="noopener">See the Hub pass</a>.</p>`;
+  }
+  const missing = [!c.src && 'your material, read', c.blocks.length < SHEET_BLOCKS[0] && `at least ${SHEET_BLOCKS[0]} blocks`].filter(Boolean);
+  const head = c.src ? `${esc(c.level)} · ${esc(KIND_LABEL[c.src.kind])} · ${esc(c.src.title)} · ${plural(c.blocks.length, 'block')}` : '';
+  return `<section class="card step">${stepHead(1, 'Your material', 'A screenshot, a photo or a PDF of a coursebook page. The worksheet practises it with new sentences.')}${materialStep()}</section>
+    ${c.src ? `<section class="card step">${stepHead(2, 'Check what we read')}${checkStep()}</section>` : ''}
+    <section class="card step">${stepHead(c.src ? 3 : 2, 'Blocks', `Put ${SHEET_BLOCKS[0]}-${SHEET_BLOCKS[1]} tasks on the sheet, in the order you want.`)}${blocksStep()}</section>
+    <section class="card step">${stepHead(c.src ? 4 : 3, 'Look, game and help', 'You can change these later for free.')}${lookFields(c.look, 'cfg', c.src?.kind ?? c.kind)}</section>
+    <section class="card step make">${stepHead(c.src ? 5 : 4, 'Make the worksheet')}
+      ${S.fieldErrors.length ? `<ul class="msg msg--error">${S.fieldErrors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
+      <p>${missing.length ? `Still needed: ${esc(missing.join(' and '))}.` : head}</p>
+      <p class="muted small">This uses ${plural(cost, 'credit')}. ${esc(creditLine())}</p>
+      ${enough ? '' : `<p class="msg msg--error">Not enough credits. <a href="${esc(HUB_ACCOUNT_URL)}" target="_blank" rel="noopener">Get credits on your Hub account</a>.</p>`}
+      <button class="btn" type="button" data-make ${missing.length || !enough ? 'disabled' : off()}>Make worksheet</button>
+    </section>`;
+}
+
+/** The checks of an edited seed, as the teacher reads them. */
+function seedErrorText(errors) {
+  const out = new Set();
+  for (const e of errors) {
+    if (/copies the material|sentence of the material/.test(e)) out.add('An example is a sentence of your material. Write a new one.');
+    else if (/^points: 3-8|points: (fewer|more)/.test(e)) out.add('Keep 3-8 points.');
+    else if (/^words: 12-16|words: (fewer|more)/.test(e)) out.add('Keep 12-16 words.');
+    else if (/^subtopics: 4-6|subtopics: (fewer|more)/.test(e)) out.add('Keep 4-6 situations.');
+    else if (/repeated item/.test(e)) out.add('Two rows are the same. Change or delete one.');
+    else if (/an example missing|examples: fewer/.test(e)) out.add('Every point needs at least one example.');
+    else if (/examples: more/.test(e)) out.add('A point has at most 3 examples.');
+    else if (/longer than (\d+)/.test(e)) out.add(`A text is too long (at most ${e.match(/longer than (\d+)/)[1]} characters).`);
+    else if (/^scope/.test(e)) out.add('Write what the worksheet covers (at least a short sentence).');
+    else out.add('Fill in every field, or delete the empty row.');
+  }
+  return [...out];
+}
+
 function newView() {
   const c = S.cfg;
   const b = credits();
-  const cost = price('worksheet');
+  const own = c.mode === 'source';
+  const cost = own ? sourcePrice() : price('worksheet');
   const enough = !b || b.unlimited || b.total >= cost;
   const missing = [!c.topic && 'a topic', c.blocks.length < SHEET_BLOCKS[0] && `at least ${SHEET_BLOCKS[0]} blocks`].filter(Boolean);
   if (S.busy === 'make') {
     return `<div class="making card" role="status"><img src="/img/brand/mascot-happy.svg" alt="" width="140" height="140">
       <h1>Making your worksheet…</h1><p class="muted">This can take up to two minutes. Keep this page open.</p></div>`;
   }
-  return `${errorLine()}<h1>New worksheet</h1>
+  const start = `<div class="stack-sm"><p class="label">Start from</p>${seg('mode', [['topic', 'A topic'], ['source', 'My own material']], c.mode)}</div>`;
+  if (own) return `${errorLine()}<h1>New worksheet</h1>${start}${sourceSteps(cost, enough)}`;
+  return `${errorLine()}<h1>New worksheet</h1>${start}
     <section class="card step">${stepHead(1, 'Level')}${seg('level', LEVELS.map((l) => [l, l]), c.level)}</section>
     <section class="card step">${stepHead(2, 'Grammar or vocabulary')}${seg('kind', [['grammar', 'Grammar'], ['vocab', 'Vocabulary']], c.kind)}</section>
     <section class="card step">${stepHead(3, 'Topic', 'Choose from the list, or type your own.')}${topicStep()}</section>
@@ -526,7 +647,8 @@ function sheetHead(w) {
     : `<div class="row"><h1 class="sheet-name">${esc(w.title)}</h1><button class="icon-btn" type="button" data-edittitle aria-label="Rename" ${off()}>${ICON.pencil}</button></div>`;
   const src = isFollowUp(w) && w.source ? S.sheets.find((x) => x.id === w.source.worksheetId) : null;
   const from = isFollowUp(w) ? `<p class="muted small">Follow-up${src ? ` of <a href="${sheetHash(src.id)}">${esc(src.title)}</a>` : ''}. It practises: ${esc((w.source?.patterns ?? []).join('; '))}.</p>` : '';
-  return `${title}<p class="muted">${esc(w.level)} · ${esc(KIND_LABEL[w.kind] ?? w.kind)} · ${esc(w.topic)} · Made ${esc(fmtDate(w.createdAt))}</p>${from}`;
+  const mine = isSource(w) ? '<p class="muted small">Made from your own material, with new sentences.</p>' : '';
+  return `${title}<p class="muted">${esc(w.level)} · ${esc(KIND_LABEL[w.kind] ?? w.kind)} · ${esc(w.topic)} · Made ${esc(fmtDate(w.createdAt))}</p>${from}${mine}`;
 }
 function swapNote(w) {
   if (isFollowUp(w)) return 'This follow-up was made for your class from its mistakes, so its blocks cannot be swapped.';
@@ -569,8 +691,9 @@ function mountSheet() {
   const blocks = (w.blocks ?? []).map(blockOf);
   if (blocks.some((b) => !b)) return;
   // The preview plays like the student's sheet: the game and the vault (from the topic seed, as an edition copies it).
-  const vault = w.vault === true ? vaultOf(w.kind, topicById(w.topicId)?.seeds?.[w.level]) : null;
-  const sig = `${w.id}|${w.skin}|${w.title}|${(w.blocks ?? []).map((b, i) => b.version ?? `own${i}`).join(',')}|${JSON.stringify(w.game ?? {})}|${Boolean(vault)}`;
+  // A sheet from the teacher's material (and its follow-ups) has a seed of its own (SPEC 5.5).
+  const vault = w.vault === true ? vaultOf(w.kind, w.seed ?? topicById(w.topicId)?.seeds?.[w.level]) : null;
+  const sig = `${w.id}|${w.skin}|${w.title}|${(w.blocks ?? []).map((b, i) => b.version ?? b.id ?? `own${i}`).join(',')}|${JSON.stringify(w.game ?? {})}|${Boolean(vault)}`;
   if (!sheetView || sheetView.sig !== sig) {
     const node = document.createElement('div');
     renderSheet(node, { title: w.title, level: w.level, kind: w.kind, blocks }, { skin: w.skin, seed: `preview:${w.id}`, game: w.game, vault });
@@ -589,11 +712,13 @@ function mountSheet() {
   sheetView.node.querySelectorAll('[data-tools]').forEach((tools) => {
     const i = Number(tools.dataset.tools);
     if (own) { tools.hidden = true; return; }
+    if (isSource(w) && !canSwap) { tools.hidden = true; return; }
+    tools.hidden = false;
     const cost = swapCost(w.swaps, price('regenerate'));
     const r = S.report?.index === i ? S.report : null;
     tools.innerHTML = `<div class="row tight">
       ${canSwap ? `<button class="btn btn--ghost btn--small" type="button" data-swap="${i}" ${off()}>${ICON.swap} Swap this block${cost ? ` · ${plural(cost, 'credit')}` : ''}</button>` : ''}
-      <button class="btn btn--ghost btn--small" type="button" data-report="${i}" ${off()} aria-expanded="${Boolean(r)}">${ICON.flag} Report a problem</button></div>
+      ${isSource(w) ? '' : `<button class="btn btn--ghost btn--small" type="button" data-report="${i}" ${off()} aria-expanded="${Boolean(r)}">${ICON.flag} Report a problem</button>`}</div>
       ${r ? (r.sent ? '<p class="msg msg--ok" role="status">Thank you. We look at every report.</p>'
         : `<form class="stack-sm report-form" data-reportform="${i}"><label for="rep-${i}">What is wrong with this block? (optional)</label>
           <textarea id="rep-${i}" data-k="rep-${i}" rows="3" maxlength="500" placeholder="For example: item 4 has two right answers.">${esc(val(`rep-${i}`, ''))}</textarea>
@@ -853,7 +978,7 @@ function accountView() {
       <p><button class="btn btn--ghost" type="button" data-signout>Sign out</button></p></div>
     <div class="card stack-sm"><h2>Credits</h2>
       <p><strong>${b ? (b.unlimited ? 'Unlimited credits' : plural(b.total, 'credit')) : '…'}</strong></p>
-      <p class="muted">A worksheet uses ${plural(price('worksheet'), 'credit')}. On each worksheet the first 2 block swaps are free, then a swap uses ${plural(price('regenerate'), 'credit')}. Sharing, results and changing the look are free. A mistake analysis of a room or homework uses ${plural(price('analysis'), 'credit')}, and a follow-up worksheet made from it ${plural(price('follow-up'), 'credit')}.</p>
+      <p class="muted">A worksheet uses ${plural(price('worksheet'), 'credit')}. On each worksheet the first 2 block swaps are free, then a swap uses ${plural(price('regenerate'), 'credit')}. Sharing, results and changing the look are free. A mistake analysis of a room or homework uses ${plural(price('analysis'), 'credit')}, and a follow-up worksheet made from it ${plural(price('follow-up'), 'credit')}. A worksheet from your own material (a coursebook page) uses ${plural(sourcePrice(), 'credit')}; these three come with the Hub pass.</p>
       <p><a class="btn btn--solid" href="${esc(HUB_ACCOUNT_URL)}" target="_blank" rel="noopener">Open your Hub account</a></p></div>`;
 }
 
@@ -884,9 +1009,64 @@ async function checkOwnTopic() {
   if (r.verdict === 'new') { c.topic = r.topic.id; c.match = null; S.ownTopics = [...S.ownTopics.filter((x) => x.id !== r.topic.id), { ...r.topic, kind: c.kind, owner: user.uid }]; return; }
   c.match = r;
 }
+// From the teacher's material (SPEC 5.5): add files, read them (free), make the sheet from the approved seed.
+async function addFiles(list) {
+  const c = S.cfg;
+  const parts = [];
+  for (const f of list) parts.push(await toPart(f));
+  const next = [...c.files, ...parts];
+  const chk = checkFiles(next);
+  if (!chk.ok) { dropParts(parts); throw Object.assign(new Error(chk.errors[0]), { reason: chk.errors[0] }); }
+  c.files = next; c.reject = '';
+}
+async function readSource(kind = null) {
+  const c = S.cfg;
+  c.reject = '';
+  try {
+    const r = await fb.call('wsReadSource', { files: c.files.map(({ mime, data }) => ({ mime, data })), ...(kind ? { kind } : {}) }, { timeout: 200e3 });
+    c.src = { sourceId: r.sourceId, kind: r.kind, title: r.title, seed: r.seed };
+    c.level = r.level; c.kind = r.kind; c.topic = null;
+    S.fieldErrors = [];
+  } catch (e) {
+    if (e.reason === 'not-a-lesson') { c.reject = e.details?.note || true; return; }
+    if (e.reason === 'hub-pass') e.reason = 'source-hub-pass';
+    throw e;
+  }
+}
+function resetSource() {
+  const c = S.cfg;
+  dropParts(c.files);
+  c.files = []; c.src = null; c.reject = '';
+}
+/** Sets a field of the reading from an edit box: "title", "scope", "points.2.rule", "points.2.examples", "words.4.word", "subtopics.1". */
+function setSourceField(path, value) {
+  const s = S.cfg.src;
+  if (!s) return;
+  if (path === 'title') { s.title = value; return; }
+  const parts = path.split('.');
+  let o = s.seed;
+  for (const k of parts.slice(0, -1)) o = o?.[/^\d+$/.test(k) ? Number(k) : k];
+  const last = parts.at(-1);
+  if (!o) return;
+  o[/^\d+$/.test(last) ? Number(last) : last] = last === 'examples' ? value.split('\n') : value;
+}
+
 async function make(look) {
   const c = S.cfg;
-  const r = await fb.call('wsCreateWorksheet', { level: c.level, kind: c.kind, topicId: c.topic, blocks: c.blocks, look: look.value }, { timeout: GEN_TIMEOUT });
+  let r;
+  if (c.mode === 'source') {
+    try {
+      r = await fb.call('wsCreateWorksheet', { sourceId: c.src.sourceId, level: c.level, title: c.src.title, seed: c.src.seed, blocks: c.blocks, look: look.value }, { timeout: GEN_TIMEOUT });
+    } catch (e) {
+      if (e.reason === 'generation-failed') e.reason = 'source-failed';
+      if (e.reason === 'hub-pass') e.reason = 'source-hub-pass';
+      if (e.reason === 'bad-seed') S.fieldErrors = seedErrorText(e.details?.errors ?? []);
+      throw e;
+    }
+    resetSource();
+  } else {
+    r = await fb.call('wsCreateWorksheet', { level: c.level, kind: c.kind, topicId: c.topic, blocks: c.blocks, look: look.value }, { timeout: GEN_TIMEOUT });
+  }
   // The image reward goes up once the sheet exists (its path has the worksheet id, SPEC 7.1).
   let imageFailed = false;
   try { await saveRewardImage('cfg', r.worksheetId, look.value); } catch (e) { imageFailed = true; console.warn('reward image', e.code, e.reason ?? e.message); }
@@ -919,6 +1099,25 @@ $app.addEventListener('click', (e) => {
   const c = S.cfg;
 
   // configurator
+  if (d.mode) { c.mode = d.mode; S.fieldErrors = []; return render(); }
+  if (d.srcremove) { const [f] = c.files.splice(Number(d.srcremove), 1); dropParts([f]); c.reject = ''; return render(); }
+  if ('srcreset' in d) {
+    if (!confirm('Use other material? What was read from this material is dropped.')) return;
+    resetSource(); return render();
+  }
+  if ('readsrc' in d) return act('read', () => readSource());
+  if (d.reread) return act('read', () => readSource(d.reread));
+  if (d.srcdel && c.src) {
+    const [list, i] = d.srcdel.split('.');
+    c.src.seed[list]?.splice(Number(i), 1); S.fieldErrors = []; return render();
+  }
+  if (d.srcadd && c.src) {
+    const blank = { points: { title: '', rule: '', examples: [''] }, words: { word: '', meaning: '', example: '' }, subtopics: '' }[d.srcadd];
+    if (blank === undefined) return;
+    c.src.seed[d.srcadd].push(typeof blank === 'string' ? blank : structuredClone(blank)); S.fieldErrors = [];
+    render();
+    return document.getElementById({ points: `src-p${c.src.seed.points?.length - 1}-t`, words: `src-w${c.src.seed.words?.length - 1}-w`, subtopics: `src-s${c.src.seed.subtopics?.length - 1}` }[d.srcadd])?.focus();
+  }
   if (d.level) { c.level = d.level; fitTopic(); return render(); }
   if (d.kind) { c.kind = d.kind; fitTopic(); return render(); }
   if (d.picktopic) { c.topic = d.picktopic; c.match = null; return render(); }
@@ -944,6 +1143,15 @@ $app.addEventListener('click', (e) => {
     const look = checkLook(lookFrom(c.look, 'cfg'));
     if (!look.ok) { S.fieldErrors = lookErrors(look.errors); return render(); }
     if (imageMissing('cfg', look.value)) { S.fieldErrors = [NO_IMAGE]; return render(); }
+    if (c.mode === 'source') {
+      const s = checkSourceSeed(c.src.kind, c.src.seed);
+      const title = checkTitle(c.src.title);
+      const errs = [...(title.ok ? [] : ['A title has 1-80 characters.']), ...(s.ok ? [] : seedErrorText(s.errors))];
+      if (errs.length) { S.fieldErrors = errs; return render(); }
+      const cost = sourcePrice();
+      if (!confirm(`Make a worksheet from your material with ${plural(c.blocks.length, 'block')}? This uses ${plural(cost, 'credit')}.`)) return;
+      return act('make', () => make(look));
+    }
     return act('make', () => make(look));
   }
 
@@ -974,7 +1182,7 @@ $app.addEventListener('click', (e) => {
     S.report = null;
     return act('swap', async () => {
       const r = await fb.call('wsSwapBlock', { worksheetId: w.id, index: i, swaps: w.swaps ?? 0 }, { timeout: GEN_TIMEOUT });
-      versions.set(`${r.key}/${r.version}`, r.block);
+      if (r.key) versions.set(`${r.key}/${r.version}`, r.block);
       S.flash = `Block ${i + 1} is new.${r.cost ? ` It used ${plural(r.cost, 'credit')}.` : ''}`;
     });
   }
@@ -1054,7 +1262,20 @@ $app.addEventListener('click', (e) => {
   }
 });
 
+// The teacher's material (SPEC 5.5): chosen, dropped or pasted files.
+const takeFiles = (list) => {
+  const files = [...(list ?? [])].filter((f) => f && f.size);
+  if (!files.length || S.busy || S.view !== 'new' || S.cfg.mode !== 'source' || S.cfg.src) return false;
+  act('files', () => addFiles(files));
+  return true;
+};
+document.addEventListener('paste', (e) => { if (takeFiles(e.clipboardData?.files)) e.preventDefault(); });
+$app.addEventListener('dragover', (e) => { if (e.target.closest?.('[data-drop]')) { e.preventDefault(); e.target.closest('[data-drop]').classList.add('drop--over'); } });
+$app.addEventListener('dragleave', (e) => { e.target.closest?.('[data-drop]')?.classList.remove('drop--over'); });
+$app.addEventListener('drop', (e) => { if (e.target.closest?.('[data-drop]')) { e.preventDefault(); takeFiles(e.dataTransfer?.files); } });
+
 $app.addEventListener('change', (e) => {
+  if ('srcfile' in (e.target.dataset ?? {})) { takeFiles(e.target.files); e.target.value = ''; return; }
   // The reward picture: made WebP here at once, uploaded when the worksheet is made or the look is saved.
   const rf = e.target.dataset?.rewardfile;
   if (rf && e.target.files?.[0] && !S.busy) {
@@ -1083,6 +1304,8 @@ $app.addEventListener('change', (e) => {
 });
 
 $app.addEventListener('input', (e) => {
+  // An edit of the reading (SPEC 5.5): kept in the state; it is checked when the worksheet is made.
+  if (e.target.dataset?.src) { setSourceField(e.target.dataset.src, e.target.value); return; }
   // The topic list narrows as the teacher types (SPEC 3 step 3); an earlier suggestion no longer applies.
   if (e.target.dataset?.k === 'topic') { S.cfg.match = null; S.cfg.exclude = []; render(); }
 });

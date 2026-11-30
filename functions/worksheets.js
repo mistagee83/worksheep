@@ -10,6 +10,7 @@ import { decide, retirees } from './engines/pool.js';
 import { subtopicFor, seedLines, seedEntries } from './engines/topics.js';
 import { TEXT_FORMS, textFormLine } from './engines/generate.js';
 import { checkLook, checkTitle, swapCost, rewardPath, REWARD_IMAGE_MAX, REWARD_IMAGE_TYPE } from './engines/worksheet.js';
+import { swapSourceBlock } from './source.js';
 import { getStorage } from 'firebase-admin/storage';
 import { randomUUID } from 'node:crypto';
 import { TYPE_IDS } from './engines/blocks/index.js';
@@ -151,7 +152,10 @@ export const wsSwapBlock = callable(async (req) => {
   if (!Number.isInteger(index) || index < 0 || index >= blocks.length) fail('invalid-argument', 'bad-request');
   const old = blocks[index];
   const p = keyParts(old?.key);
-  if (!old?.version || !LEVELS.includes(p.level) || !KINDS.includes(p.kind) || !TYPE_IDS.includes(p.type)) fail('failed-precondition', 'no-swap');
+  // A sheet from the teacher's material keeps its blocks on the sheet and a seed of its own (SPEC 5.5).
+  const isSource = sheet.origin === 'source';
+  if (isSource ? !old?.block || !TYPE_IDS.includes(old.block.type) || !sheet.seed
+    : !old?.version || !LEVELS.includes(p.level) || !KINDS.includes(p.kind) || !TYPE_IDS.includes(p.type)) fail('failed-precondition', 'no-swap');
   const swaps = sheet.swaps ?? 0;
   if (d.swaps !== swaps) fail('failed-precondition', 'busy');
   if (await hasEditions(ref.id)) fail('failed-precondition', 'has-editions');
@@ -235,8 +239,23 @@ export const wsSwapBlock = callable(async (req) => {
     });
   };
 
+  // The swap on a sheet from the material: always a fresh block from the sheet's seed; no pool, no wsSeen.
+  const runSource = async () => {
+    const entry = await swapSourceBlock(sheet, index);
+    const now = FieldValue.serverTimestamp();
+    return fs().runTransaction(async (tx) => {
+      const sNow = await tx.get(ref);
+      if (!sNow.exists || (sNow.get('swaps') ?? 0) !== swaps || sNow.get('swapLock')?.id !== lockId) fail('failed-precondition', 'busy');
+      const next = (sNow.get('blocks') ?? []).map((b, i) => (i === index ? entry : b));
+      tx.update(ref, { blocks: next, swaps: swaps + 1, updatedAt: now, swapLock: FieldValue.delete() });
+      tx.set(statsRef(), { swaps: FieldValue.increment(1), blocksSource: FieldValue.increment(1), updatedAt: now }, { merge: true });
+      return { index, block: entry.block, swaps: swaps + 1 };
+    });
+  };
+  const job = isSource ? runSource : run;
+
   try {
-    return await (swapCost(swaps) ? withCredits(me.uid, 'regenerate', `${ref.id}:swap${swaps + 1}`, run) : free(run));
+    return await (swapCost(swaps) ? withCredits(me.uid, 'regenerate', `${ref.id}:swap${swaps + 1}`, job) : free(job));
   } catch (e) {
     await release(); // a failed swap frees the sheet at once (a successful one cleared the lock in its transaction)
     throw e;

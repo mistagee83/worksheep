@@ -647,3 +647,44 @@ Indítás előtt (2026-11-28 és 29): `git fetch` + `git status -sb` – mindké
 **Kipróbálva:** a `gemini-3.8-flash` az Interactions API-n képet (`type: image`) és PDF-et (`type: document`) is elfogad. Egy kitalált „used to” Grammar Bank-oldallal PNG-ként és PDF-ként is helyesen ismerte fel (grammar, B1, a három szabálypont), és új mondatokat írt; bemenet kb. 1100 token (kép) és 540 token (egyoldalas PDF), válaszidő kb. 30 mp. Valódi tankönyvoldallal, fotóval és vocab-anyaggal még nem próbáltam.
 
 SPEC: 3. (3. lépés), új 5.5, 9. (árlista), 10. (`origin: source`, `seed`, `wsSources`), 13. (F9), 14/15.
+
+## 2026-11-30 – F9: feladatlap saját anyagból (megvalósítás, emulátorban kipróbálva)
+
+Indítás: `git fetch` + `git status -sb` – naprakész volt; a commitolatlan F9-specet András kérésére külön commitban élesítettem (`3d3f0c7`, csak doksi).
+
+**Mi készült:**
+- `functions/llm.js`: a `generateJson()` `files`-t is fogad (`[{ mime, data }]`); képnél `type: image`, PDF-nél `type: document` elem megy a szöveg elé. A mock marad az emulátor alapja.
+- `engines/source.js` (tiszta, böngésző és functions): feltöltési korlátok és `checkFiles()` (1–3 kép PNG/JPEG/WebP vagy 1 PDF ≤ 4 oldal, ≤ 8 MB; PDF-oldalszám a `/Type /Page` objektumokból vagy a lapfa `/Count`-jából), a beolvasás sémája (`readSchema`: egy alak mindkét fajtára, a modell a fajtájának mezőit tölti) és ellenőrzése (`checkReadAnswer`: 5.4-es témamag-szabályok + a témamag példamondatai nem lehetnek az anyag mondatai), a szerkesztett témamag ellenőrzése (`checkSourceSeed`, `checkSourceRequest`), és a másolásszűrés: `sentenceKey` (kisbetű, írásjel, gap, zárójeles súgó, sorszám nélkül; 4 szónál rövidebb mondat nem számít) → SHA-256 első 16 hexa jegye; `copyErrors()` a blokk mondataira.
+- `functions/prompts/source.md` v1: fajta, szint, cím, témamag (saját szavakkal, ÚJ példamondatokkal), `pageSentences` (az anyag mondatai, csak a szűréshez); nem angolórai vagy iskolába nem való anyagnál `reject`.
+- `functions/source.js`:
+  - `wsReadSource` (Hub pass, óránként 10, ingyenes; 180 s, 1 GiB): fájlellenőrzés → modellhívás egy javító körrel → `wsSources/{id}` piszkozat (owner, kind, level, title, seed, sentenceHashes, deleteAt 24 óra, model, promptVersion, usage). A fájl és az anyag mondatai sehová nem mentődnek, a naplóba csak a fájltípus, a darabszám és a hibák kerülnek (idézet nélkül).
+  - `createFromSource` (a `wsCreateWorksheet` `sourceId`-vel): Hub pass, a piszkozat a hívóé és él, a szerkesztett témamag és cím ellenőrzése (egy átírt példa sem lehet az anyag mondata), 2 kredit (`worksheep/source`), minden blokk frissen a 6.2 szerint, plusz a másolásszűrés a javító körben (`generateBlock` új `extraCheck` paramétere); a lap `origin: 'source'`, `topicId: null`, `topic` = cím, `seed`, `sourceHashes`, a blokkok a lapon (`from: 'source'`, saját `id`-vel, hogy az előnézet lássa a cserét); a blokkok `topicId`-je `<kind>-own-material`.
+  - Csere (`wsSwapBlock`): saját anyagú lapon a lap témamagjából friss blokk, ugyanazzal a zárral és árral (3.2), készlet és `wsSeen` nélkül.
+- Kiadás és elemzés: a vault-másolat (`wsCreateEdition`), a hibaelemzés és a follow-up a lap saját `seed`-jéből dolgozik, ha van; a saját anyagú lap follow-upja örökli a `seed`-et és a `sourceHashes`-t (így annak cseréje és további follow-upja is szűr).
+- Tanári felület (`teacher.js`, `js/source-files.js`, `css/app.css`, `ui.js`): az új lap tetején „Start from: A topic / My own material”. Saját anyagnál: feltöltés (Ctrl+V, behúzás, fájlválasztás; a kép a böngészőben legfeljebb 2000 px, JPEG 0.9, a kis PNG/JPEG/WebP képernyőkép marad), „Read the material” (ingyenes, „Reading your material…”), utána „Check what we read”: szint, fajta („Read it as vocabulary/grammar instead” – újraolvasás a kért fajtával, ugyanazokkal a fájlokkal), cím, a pontok (cím, szabály, példák soronként) vagy a szavak és a helyzetek, törlés és hozzáadás; utána blokkok, kinézet, generálás 2 kreditért megerősítéssel. Hub pass nélkül a helyén egy sor a Hub passról, link a hub árlistájára. A lapokon „Own material” címke, a lap fejlécében „Made from your own material, with new sentences.”, az előnézetben csere van, „Report a problem” nincs. A fiókoldal szövege említi az árat.
+- Emulátor: `firestore.rules` (csak az emulátor másolata) `wsSources` zárva; `npm run dev:seed` árlistájában `worksheep/source: 2`.
+- Tesztek: `tests/source.test.mjs` (13 teszt: korlátok, PDF-oldalszám, séma, mock, elutasítás, szerkesztett témamag, ujjlenyomat, másolásszűrés, kérés). `npm test`: 112/112.
+
+**Eltérés a spectől, egy sorban visszafordítható:** a lap a `seed` mellett a `sourceHashes`-t is tárolja (csak ujjlenyomat, nem szöveg), mert a csere és a follow-up a 24 órás piszkozat lejárta után is szűrni akar; SPEC 10. ennek megfelelően pontosítva. A fajta javítása a jóváhagyó lépésben újraolvasással megy (a két fajta témamagja más alakú, kézzel nem fordítható át).
+
+**Hogyan ellenőriztem (emulátor, valódi modellel – a `functions/.env.local`-ban `WS_MOCK_MODEL=false` volt):**
+- Kitalált, vászonra rajzolt „used to” kép (3000×1500 PNG → a böngésző 2000 px-es JPEG-re kicsinyítette, 22 KB) a felületen: grammar, B1, „Used to”, 4 pont, új példamondatokkal; 2267 bemeneti token, 41 mp. Cím átírva, 3 blokk (mcq, word-form, error-hunt): mind első próbára átment, 69 mp, 2 kredit. Csere: új mcq-blokk 60 mp alatt, az ingyenes csere fogyott. Vault be → az előnézetben megjelent a lap témamagjából; szoba nyitva → a kiadás vault-másolata a lap 4 pontja.
+- Kézzel írt egyoldalas vocab-PDF („Shopping”: szólista, 5 gap-fill mondat, 3 mondatos olvasmány), közvetlen hívással: vocab, A2, „Shopping”, 12 szó a lapról, 5 helyzet, új példák; 4 blokk (text-gap, mcq, open-gap, match) első próbára, másolás nélkül; 9 ujjlenyomat a lapon.
+- Magyar nyelvű süteményrecept PDF-ben: elutasítva („…written in Hungarian and does not teach English.”).
+- Szerveroldali korlátok: 7,9 MB-os kérés átmegy a callable-ön (a törzs nem túl nagy), 8,5 MB → `too-large`, 5 oldalas PDF → `too-many-pages`.
+- Mobil (375 px): a feltöltő lépés vízszintes görgetés nélkül; konzolhiba nincs.
+
+**Nem ellenőriztem:**
+- Valódi tankönyvoldallal (képernyőkép, telefonfotó, szkennelt PDF) még nem – ehhez András anyaga kell; ez a STOP-kapu tárgya.
+- A másolásszűrés javító körét valódi modellel nem láttam működni (egyik próbában sem másolt a modell); egységteszt fedi.
+- Hibaelemzés és follow-up saját anyagú lapon (3 befejezett diákpróba kell hozzá) – a kód a meglévő utat használja a lap `seed`-jével, élőben nem futott.
+- A PDF-oldalszám tömörített objektumfolyamú PDF-nél nem mindig olvasható ki; ilyenkor átengedjük (a 8 MB-os korlát marad).
+- A Cloud Run kéréskorlátja élesben (32 MB) elvileg elég; élesben nem próbáltam.
+
+**Élesítés előtt kell (a hub repóban, András jóváhagyásával):** `settings/credits.prices` `worksheep/source: 2`, `hub/js/pricing.js` címke, `wsSources` a rules Worksheep-blokkjában (`allow read, write: if false`), TTL a `wsSources.deleteAt`-ra a Firebase consoleban; és kérdés: kell-e a `wsSources` a `functions/user-data.js` fióktörlésébe (24 óra után úgyis törlődik). Utána functions-deploy (`wsReadSource` új), majd `main`-push.
+
+**Valódi tankönyvoldal (2026-11-30, András anyaga):** egy Grammar Bank-oldal („6A used to, be used to, get used to”, magyarázat és két gyakorlat) WebP képernyőképként (194 KB), emulátorban, valódi modellel, 5 blokkal (mcq, word-form, error-hunt, text-gap, open-gap).
+- Beolvasás 34 mp (2259 bemeneti token): grammar, **B2** (a tanár átállíthatja), cím „Used to, be used to, get used to”, 4 pont: used to + infinitive (benne a „usually + present simple” a jelenre), would csak cselekvő igével, be used to + -ing, get used to + -ing. A könyv „past simple + gyakoriságot jelző határozószó” megjegyzése nem lett külön pont.
+- Generálás 162 mp, mind az 5 blokk első próbára átment, másolásszűrés-hiba nem volt. A word-form-blokk 20 600, a text-gap 14 400 gondolkodási tokent használt; ezért lassabb, mint a készletből vagy témából készült lap (~70 mp). Egy 6 blokkos lapnál két javító körrel ez közel kerülhet a 300 mp-es időkorláthoz (akkor a kredit visszaíródik).
+- Tartalom: a mondatok helyesek, a rossz opciók valós hibák (get used to sleep, uses to catch), a javítások egyértelműek. Szó szerinti könyvmondat nincs a lapon, de néhány mondat a könyv helyzeteire emlékeztet: „There used to be a cinema / post office …, but it closed down …”, „Nathan has lived in Spain for years, so he is used to eating dinner late”, „driving on the left”, a vaultban „you will soon get used to …”. A generáló hívás nem látja a könyvet, tehát ez a modell saját emlékezete egy ismert tankönyvről (a cím pontosan a könyv címe); az ujjlenyomat csak a szó szerinti egyezést fogja meg.
+- András döntése (2026-11-30): a könyvre emlékeztető, de nem szó szerinti mondatok maradhatnak; a másolásszűrés marad szó szerinti egyezés (ujjlenyomat), a prompt nem változik.

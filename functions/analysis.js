@@ -10,6 +10,7 @@ import { callable, fail, fs, teacher, FieldValue, statsRef, hubPass } from './co
 import { generateJson, prompt, isMock, isBrokenMock, MODEL } from './llm.js';
 import { withCredits, generateBlock, promptVersionOf } from './generate.js';
 import { ensureSeed } from './topics.js';
+import { sourceBlocks } from './source.js';
 import { ownEdition, blocksOf } from './editions.js';
 import { seedLines, seedEntries, subtopicFor } from './engines/topics.js';
 import { sentencesOf, fill, usageOf, sumUsage, TEXT_FORMS, textFormLine } from './engines/generate.js';
@@ -32,8 +33,13 @@ async function sheetAndTopic(e) {
   return { sheet, topic };
 }
 
-/** The topic seed at the sheet's level (made once, free, SPEC 5.4), or null when there is none to be had. */
-async function seedOf(topic, level, need) {
+/**
+ * The seed of a sheet: its own (a sheet from the teacher's material and its follow-ups, SPEC 5.5), or the topic
+ * seed at the sheet's level (made once, free, SPEC 5.4); null when there is none to be had.
+ */
+async function seedOf(sheet, topic, need) {
+  if (sheet.seed) return sheet.seed;
+  const level = sheet.level;
   if (!topic) {
     if (need) fail('failed-precondition', 'topic-unavailable');
     return null;
@@ -67,7 +73,7 @@ export const wsAnalyze = callable(async (req) => {
   const aRef = ref.collection('analysis').doc();
 
   return withCredits(me.uid, 'analysis', `${ref.id}:${aRef.id}`, async (spend) => {
-    const seed = await seedOf(topic, sheet.level, false);
+    const seed = await seedOf(sheet, topic, false);
     const points = seed ? seedEntries(sheet.kind, seed).length : 0;
     const p = prompt('analysis');
     const base = {
@@ -131,16 +137,21 @@ export const wsFollowUp = callable(async (req) => {
   const sheetRef = fs().collection('wsWorksheets').doc();
 
   return withCredits(me.uid, 'follow-up', sheetRef.id, async (spend) => {
-    const seed = await seedOf(topic, sheet.level, true);
+    const seed = await seedOf(sheet, topic, true);
     const v = { level: sheet.level, kind: sheet.kind, topicId: sheet.topicId };
     const focus = focusLines(chosen);
+    // A follow-up of a sheet from the teacher's material: its seed and the copy check go with it (SPEC 5.5).
+    const own = sheet.seed ? { seed: sheet.seed, sourceHashes: sheet.sourceHashes ?? [] } : {};
     const offset = Math.floor(Math.random() * TEXT_FORMS.length);
     const subOffset = Math.floor(Math.random() * 6);
     const tag = Date.now().toString(36);
     // Blocks of the same type one after the other (no repeats between them), different types at once.
     const chains = new Map();
     const start = { taken: first.flatMap(sentencesOf) };
-    const made = await Promise.all(types.map((type, i) => {
+    const made = sheet.seed ? await sourceBlocks({
+      kind: sheet.kind, level: sheet.level, title: sheet.topic ?? sheet.title, seed: sheet.seed, hashes: own.sourceHashes,
+      types, taken: start.taken, request: 'follow-up', focus,
+    }) : await Promise.all(types.map((type, i) => {
       const breq = {
         ...v, type, topic: topic.name, request: 'follow-up', focus,
         textForm: textFormLine(types, i, offset), seed: seedLines(sheet.kind, seed, subtopicFor(seed, sheet.kind, i, subOffset)), points: seedEntries(sheet.kind, seed).length,
@@ -162,7 +173,7 @@ export const wsFollowUp = callable(async (req) => {
         block: m.block, from: 'follow-up', model: isMock() ? 'mock' : MODEL,
         promptVersion: promptVersionOf(types[i], sheet.kind, 'follow-up'), usage: m.usage, attempts: m.attempts,
       })),
-      skin: sheet.skin ?? 'hub', game: sheet.game ?? null, vault: sheet.vault === true, origin: 'follow-up',
+      ...own, skin: sheet.skin ?? 'hub', game: sheet.game ?? null, vault: sheet.vault === true, origin: 'follow-up',
       source: { worksheetId: e.worksheetId, editionId: ref.id, analysisId: d.analysisId, patterns: chosen.map((p) => p.name) },
       swaps: 0, editions: 0, creditLedgerId: spend.ledgerId, createdAt: now, updatedAt: now,
     });

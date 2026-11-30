@@ -12,3 +12,4 @@ the files it was made with (`promptVersion`, for example `system@1+block@1+kind-
 - `match-topic.md` – the teacher's own topic: match a catalogue topic, open a new one or refuse (SPEC 5.3).
 - `system-analysis.md`, `analysis.md` – the mistake analysis of an edition (SPEC 8.4): the students' wrong answers as data, the patterns back as group ids.
 - `follow-up.md` – a follow-up block (SPEC 8.5): the `block.md` request with the mistakes to practise; it uses `system.md`, the kind and type rules and the samples like every block.
+- `source.md` – the teacher's own material (SPEC 5.5): kind, level, title, a topic seed and the material's sentences (only for the copy check), read from the uploaded images or PDF. It uses `system.md`.
