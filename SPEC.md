@@ -40,7 +40,7 @@ A Worksheep a Mr. Andrew's Hub feladatlap-appja: a tanár szintet, típust, tém
 ### Fogalmak
 
 - **Blokk:** egy feladat a feladatlapon (például 8 mondatos gap-fill), megoldókulccsal.
-- **Blokk-kulcs:** szint + típus (grammar vagy vocab) + téma + feladattípus. Ehhez tartozik a legfeljebb 10 verzió.
+- **Blokk-kulcs:** szint + típus (grammar vagy vocab) + téma + feladattípus. Ehhez tartozik a legfeljebb 10 verzió. Mixed lap grammar blokkjánál a kulcshoz a kontextus-téma (a vocab téma) is hozzátartozik (5.6).
 - **Blokkverzió:** egy kulcs egy kész, ellenőrzött, megváltoztathatatlan tartalma.
 - **Feladatlap:** a tanár saját példánya, amely blokkverziókra hivatkozik, és hozzáadja a kinézetet és a gamifikációt.
 - **Kiadás:** egy megosztott link, amelyre a diákok kitöltései gyűlnek.
@@ -62,7 +62,7 @@ A tanár hét lépésben jut el a megosztható linkig; a kredit a 6. lépésnél
 **Belépés (2026-11-30):** a hub-fiókkal, a hub közös belépő-modáljával (`public/js/hub/auth-modal.js`, a hub `shared/auth-modal.js`-ének másolata, `npm run sync:hub`): Sign in és Create account fül (Google vagy e-mail; az e-mailes regisztráció is itt megy, a megerősítő levél a `teacher.html?verified=1`-re hoz vissza, ott jár az ajándékkredit). Belépés után a modál a `users/{uid}.consent`-et a `settings/legal` verzióihoz méri, és hiány esetén a hozzájárulást kéri (a hub `acceptConsent` callable-je írja); elutasításnál nincs tanári felület. A hubról egy kattintással (`#sso=`) továbbra is a modál előtt lép be. A diákot (anonim) nem érinti.
 
 1. **Szint:** A1, A2, B1, B2 vagy C1.
-2. **Típus:** grammar vagy vocab.
+2. **Típus:** grammar, vocab vagy mixed (5.6; mixednél két téma: egy grammar és egy vocab).
 3. **Téma:** gépelésre szűkülő lista a szinthez és típushoz tartozó témákkal. Saját beírásnál a rendszer először meglévő témát ajánl („Did you mean: Present perfect simple?”) – lásd 5.3. Hub pass-szal a téma helyett saját anyag is feltölthető (képernyőkép, fotó, PDF); ilyenkor a szintet és a fajtát a rendszer javasolja az anyagból, a tanár jóváhagyja (5.5).
 4. **Feladattípusok:** a tanár blokkokat tesz a feladatlapra, és sorrendbe rakja őket. Keret: 3–6 blokk feladatlaponként.
 5. **Megjelenés:** kinézet (6 közül), a gamifikáció jelölőnégyzetekkel (streak, szintlépés, trófeák; bármelyik együtt), streaknél a cél hossza és a jutalom, valamint a vault be- vagy kikapcsolása (7.2).
@@ -74,6 +74,10 @@ Felirat generálás alatt: „Making your worksheet…” – semleges, így a k
 ### 3.1 Saját feladatlapok
 
 A tanár listában látja a feladatlapjait (cím, szint, téma, kiadások száma, utolsó kitöltés), innen nyit előnézetet, hoz létre új kiadást, állít kinézetet vagy gamifikációt (ingyenes), és innen ér el az eredményekhez. A lap címe (alapból a téma neve) átírható, ingyen; a lap törölhető, amíg nincs kiadása (eldőlt 2026-11-28); a blokkverziók a készletben maradnak. Az 5. lépés beállításai (kinézet, játékmód, streak-cél, szöveges vagy linkes jutalom) az F4-től mentődnek a lapra, a diák oldali hatásuk és a képes jutalom az F7 (eldőlt 2026-11-28).
+
+**Mappák (eldőlt 2026-12-02, F10):** a My worksheets szintmappákat mutat (A1–C1), mindegyiken csak a darabszám („B1 · 12 worksheets”); üres szintnek nincs mappája. A lap a szintje szerint kerül a mappába, kézi rendezés nincs; a mixed lap is a saját szintjéhez tartozik. Mappán belül (`#/sheets/<szint>`) a kártyalista, legújabb elöl, keresővel (cím és téma). A főnézet keresője minden szinten keres.
+
+**Rooms (eldőlt 2026-12-02, F10):** külön menüpont (My worksheets · Rooms · New worksheet · Account) a tanár minden nyitott kiadásával: a szobák és a még nyitott házik együtt, lejárat szerint (a leghamarabb záródó elöl). A kártyán: a lap címe, a kiadás címkéje, room vagy homework, a kód, a hátralévő idő és a kitöltések száma; kattintásra a kiadás eredménynézete. A lezárt és lejárt kiadások a lapnál maradnak (8.1). Új adat nem kell: a tanár a saját `wsEditions` dokumentumait olvassa.
 
 ### 3.2 Blokkcsere (eldőlt 2026-11-28, 14/1)
 
@@ -191,6 +195,20 @@ A tanár egy tankönyvoldal képernyőképéből, fotójából vagy PDF-ből ké
 - **Blokkcsere és hibajelentés:** a csere a lap témamagjából generál újat, ára ugyanaz, mint a 3.2 (laponként 2 ingyen, utána cserénként 1 kredit; 14/15); „Report a problem” nincs (nincs a készletben).
 - **Modell:** `gemini-3.8-flash`, kép- és dokumentumrész az Interactions API-n (2026-11-30-án kipróbálva: PNG és PDF is működik). Egy beolvasás kb. 30 másodperc; a felirat közben „Reading your material…”.
 
+### 5.6 Mixed lap (eldőlt 2026-12-02, F10)
+
+Nyelvtan és szókincs egy lapon, a nyelvtan a szókincs témájában.
+
+- **Témák:** a tanár egy grammar és egy vocab témát választ ugyanazon a szinten (pl. B1 present perfect + travel). A lap címe alapból „<grammar téma>: <vocab téma>”.
+- **Blokkok:** a 4. lépésben blokkonként a tanár dönti el, grammar vagy vocab legyen (3–6 blokk, mint máskor).
+  - A **vocab blokk** a sima vocab kulcs (5.1), a meglévő készletből.
+  - A **mixed grammar blokk** a nyelvtani témát gyakoroltatja, de a mondatai a vocab téma témamagjának szavaira és helyzeteire épülnek. Kulcsa: szint + grammar + nyelvtani téma + feladattípus + kontextus-téma; saját készlete van (5.1 szabályai, legfeljebb 10 verzió), a sima grammar blokkokkal nem keveredik.
+- **Prompt:** a `block.md` új verziója; a mixed grammar blokk bemenete a nyelvtani témamag és a vocab témamag. A kimenet ugyanúgy `check()`-en megy át.
+- **Vault:** bekapcsolva mindkét vault elérhető (Grammar vault és Vocab vault); a lightbulb a blokk fajtája szerinti vaultba mutat (7.2).
+- **Ár, csere:** változatlan (9., 3.2).
+- **Hibaelemzés és follow-up:** ugyanúgy működik; a follow-up mixed lap, és örökli a két témát.
+- **Saját anyag (5.5):** egyfajtájú marad, mixed lap belőle nem készül.
+
 ## 6. Generálás és minőség
 
 A minőséget a tulajdonos mintablokkjai adják: minden generáláshoz a rendszer kikeresi a feladattípushoz és szinthez legjobban illő 1–2 mintát, és a promptba teszi. Ez a tényleges RAG, a készlet gyorsítótárként működik.
@@ -249,7 +267,7 @@ A streak-jutalom a tanár feladatlapjához tartozik. Képes jutalom: kliensoldal
 
 ### 7.2 Grammar és Vocab vault (eldőlt 2026-11-28)
 
-A tanár bekapcsolhatja a lapon (ingyenes, mint a többi megjelenési beállítás). Grammar lapnál Grammar vault, vocab lapnál Vocab vault; a minta az `interactive-grammar-game` skill (teacher-skills repó).
+A tanár bekapcsolhatja a lapon (ingyenes, mint a többi megjelenési beállítás). Grammar lapnál Grammar vault, vocab lapnál Vocab vault, mixed lapnál mindkettő (5.6); a minta az `interactive-grammar-game` skill (teacher-skills repó).
 
 - **Tartalom:** a lap témájának és szintjének témamagja (5.4) – grammarnál a számozott pontok (cím, szabály, példák), vocabnál a szókártyák (szó, jelentés, példamondat). Témánként és szintenként egyszer generálódik, közös, kredit nélkül; nem blokkonként.
 - **Kötés:** minden feladatelem `points` mezője (4.2) megmondja, mely bejegyzés(eke)t teszteli; a lightbulb az elem mellett ezt nyitja meg. A vault-aloldal a teljes témamagot mutatja.
@@ -350,7 +368,7 @@ Firestore a közös `mrashub` projektben, `ws`-előtaggal (a Hubbaloo/Potluck mi
 | `wsBlockKeys/{key}` | Blokk-kulcsok | level, kind, topicId, type, activeCount | function ír; tanár olvassa |
 | `wsBlockKeys/{key}/versions/{v}` | Blokkverziók | block, status (active, retired, flagged, banned), reports, createdAt, model, promptVersion | function ír; tanár és a kiadás diákja olvassa |
 | `wsSeen/{uid}` | Mit kapott már a tanár | keys{<key>: [verzióazonosítók]} | function ír; nem olvassa kliens |
-| `wsWorksheets/{id}` | A tanár feladatlapjai | owner, title, level, kind, topicId, topic, blocks[] (key + version + from, vagy follow-upnál és saját anyagnál maga a blokk), skin, game{streak, levels, trophies (mind logikai), streakGoal, reward{kind: text|link|image, text, url (linknél), image (képnél: a function által tárolt letöltési link)} – a cél és a jutalom csak bekapcsolt streaknél}, vault (logikai, 7.2), origin (pool, follow-up, source), source (follow-upnál: worksheetId, editionId, analysisId, patterns[] – a gyakoroltatott minták neve), seed (saját anyagnál és annak follow-upjánál: a jóváhagyott témamag, 5.5), sourceHashes (ugyanott: az anyag mondatainak ujjlenyomata a piszkozatból, hogy a csere és a follow-up is szűrje a másolást a 24 órás piszkozat után; szöveg nem; 2026-11-30), swaps (elvégzett blokkcserék száma, 3.2), swapLock (a futó csere zárja: id + at – laponként egyszerre egy csere fut, a generálás előtt foglalva; 6 perc után magától felold; 2026-11-29), editions (kiadások száma, F5 tartja karban), lastAttemptAt (F5), createdAt, updatedAt | function hozza létre; a tulajdonos olvassa; címet, kinézetet, játékot `wsUpdateWorksheet`, törlést `wsDeleteWorksheet` |
+| `wsWorksheets/{id}` | A tanár feladatlapjai | owner, title, level, kind (grammar, vocab, mixed), topicId, topic, contextTopicId és contextTopic (mixednél a vocab téma, 5.6), blocks[] (key + version + from, vagy follow-upnál és saját anyagnál maga a blokk), skin, game{streak, levels, trophies (mind logikai), streakGoal, reward{kind: text|link|image, text, url (linknél), image (képnél: a function által tárolt letöltési link)} – a cél és a jutalom csak bekapcsolt streaknél}, vault (logikai, 7.2), origin (pool, follow-up, source), source (follow-upnál: worksheetId, editionId, analysisId, patterns[] – a gyakoroltatott minták neve), seed (saját anyagnál és annak follow-upjánál: a jóváhagyott témamag, 5.5), sourceHashes (ugyanott: az anyag mondatainak ujjlenyomata a piszkozatból, hogy a csere és a follow-up is szűrje a másolást a 24 órás piszkozat után; szöveg nem; 2026-11-30), swaps (elvégzett blokkcserék száma, 3.2), swapLock (a futó csere zárja: id + at – laponként egyszerre egy csere fut, a generálás előtt foglalva; 6 perc után magától felold; 2026-11-29), editions (kiadások száma, F5 tartja karban), lastAttemptAt (F5), createdAt, updatedAt | function hozza létre; a tulajdonos olvassa; címet, kinézetet, játékot `wsUpdateWorksheet`, törlést `wsDeleteWorksheet` |
 | `wsEditions/{id}` | Kiadások (szoba vagy házi) | worksheetId, owner, label, code, mode (room, homework), days (házinál), openedAt, closesAt, closedAt, status (open, closed; nyitott csak `closesAt` előtt), blocks[] (a lap blokklistája a kiadáskor), max, vault (a témamag vault-részének másolata, ha a lapon be van kapcsolva, 7.2), analyses, lastAnalysisAt (F6), attempts (indított kitöltések, a 200-as korláthoz), finished, nicks{<deviceUid>: becenév}, lastAttemptAt, createdAt | function ír (`wsCreateEdition`, `wsUpdateEdition`, `wsDeleteAttempt`); tulajdonos olvassa; diák a `wsOpenEdition`-ön át |
 | `wsEditions/{id}/attempts/{deviceUid}_{n}` | Kitöltések | nickname, deviceUid, try (n), blocks{<i>: score, max, answers, wrong[], savedAt}, total, max, startedAt, finishedAt, deleteAt | function ír; tulajdonos olvassa |
 | `wsEditions/{id}/analysis/{a}` | Hibaelemzés (kiadásonként több is) | patterns[] (name, tip, points[], students, nicknames[], devices[], examples[]{block, item, text, answer, key, students}, items[]{block, item}), tries, finished, groups, createdAt, createdBy, model, promptVersion, usage, creditLedgerId | function ír (`wsAnalyze`; sortörlésnél `wsDeleteAttempt` kiveszi a becenevet); tulajdonos olvassa |
@@ -405,7 +423,7 @@ A készletből teljesített kérések aránya az app legfontosabb mutatója: ez 
 
 ## 13. Fejlesztési fázisok
 
-Tíz fázis, mindegyik végén STOP-kapu a tulajdonos jóváhagyásával. A sorrend a legnagyobb kockázatot veszi előre: előbb a megjelenítő és a generálás minősége, utána a készlet és a többi funkció.
+Tizenegy fázis, mindegyik végén STOP-kapu a tulajdonos jóváhagyásával. A sorrend a legnagyobb kockázatot veszi előre: előbb a megjelenítő és a generálás minősége, utána a készlet és a többi funkció.
 
 | Fázis | Mi készül el | STOP-kapu |
 | --- | --- | --- |
@@ -419,6 +437,7 @@ Tíz fázis, mindegyik végén STOP-kapu a tulajdonos jóváhagyásával. A sorr
 | F7 Gamifikáció és kinézetek | Streak jutalommal (képfeltöltés), szintlépés, trófeák (kombinálhatók), a vault-aloldal és a lightbulb (7.2), az alternatív kinézetek (végül 5) | Kiválasztod a kinézeteket látható variációkból |
 | F8 Publikálás | Admin felület; a hubban: rules-blokk, storage-szabály, TTL, `sso.js` `APP_ORIGINS`/`APP_NAMES`/`APP_PATHS`, `user-data.js`, `settings/credits` árlistasorok + `hub/js/pricing.js` címkék, hub-termék (`type: app`), Privacy-kiegészítés (diákbecenevek, Gemini, 12 hónap); aldomain (Cloudflare Pages + Auth Authorized domains); landing oldal (Pixel, OG-tagek); végigteszt mobilon és asztalon, nem-admin és diákfiókkal | Jóváhagyod az élesítést |
 | F9 Saját anyagból | `wsReadSource` (kép- és PDF-bemenet a `llm.js`-ben, `source.md` prompt, másolásszűrés), `wsSources` piszkozat, `wsCreateWorksheet` `sourceId`-vel, `origin: source` lapok (csere, vault, elemzés, follow-up), feltöltés és jóváhagyó lépés a konfigurátorban, Hub pass-kapu; a hubban: `worksheep/source` árlistasor + `pricing.js` címke, `wsSources` a rules-blokkban (zárt) és TTL | Saját tankönyvoldalaidból (grammar és vocab, kép és PDF) készült lapokat átnézel |
+| F10 Rendezés és mixed lap | a) Szintmappák és kereső a My worksheetsben, Rooms menüpont a nyitott kiadásokkal (3.1), csak front end. b) Mixed lap (5.6): konfigurátor két témával, blokkonként grammar vagy vocab, mixed grammar blokk saját kulccsal és a `block.md` új verziójával, mindkét vault, elemzés és follow-up | a) Átnézed a mappákat és a Rooms-ot a saját lapjaiddal; b) mixed lapokat átnézel |
 
 Az F2 végére derül ki, hogy a minták elég jó minőséget adnak-e; ha nem, itt még olcsó változtatni a mintákon és a prompton.
 

@@ -71,6 +71,8 @@ const S = {
   rewardImg: {}, // the chosen reward picture per look form ("cfg", "look"): { blob, url } | { busy } | { error }
   credits: null, prices: {}, avatar: null,
   approved: [], ownTopics: [], sheets: [], sheetsLoaded: false,
+  folder: null, // the level folder on show in My worksheets (SPEC 3.1)
+  rooms: [], roomsLoaded: false, // the teacher's open editions (SPEC 3.1, Rooms)
   cfg: newCfg(),
   sid: null, editTitle: false, editLook: null, report: null, // report: { index, sent }
   editions: [], // the open sheet's editions
@@ -126,17 +128,20 @@ async function act(key, fn) {
 }
 const off = () => (S.busy ? 'disabled' : '');
 
-// ---- routing: #/sheets, #/new, #/w/<id>, #/account, #/admin ----------------------------------------------
-const VIEWS = ['sheets', 'new', 'account', 'admin'];
+// ---- routing: #/sheets, #/sheets/<level>, #/rooms, #/new, #/w/<id>, #/e/<id>, #/account, #/admin ---------
+const VIEWS = ['sheets', 'rooms', 'new', 'account', 'admin'];
 function parseRoute(hash = location.hash) {
   const [a = '', b = ''] = hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return ''; } });
   if (a === 'w' && b) return { view: 'sheet', sid: b };
   if (a === 'e' && b) return { view: 'results', eid: b };
+  if (a === 'sheets' && LEVELS.includes(b)) return { view: 'sheets', folder: b };
   return { view: VIEWS.includes(a) ? a : 'sheets' };
 }
 const sheetHash = (id) => `#/w/${encodeURIComponent(id)}`;
 const editionHash = (id) => `#/e/${encodeURIComponent(id)}`;
-const hashFor = () => (S.view === 'sheet' ? sheetHash(S.sid) : S.view === 'results' ? editionHash(S.eid) : `#/${S.view}`);
+const folderHash = (level) => (level ? `#/sheets/${encodeURIComponent(level)}` : '#/sheets');
+const hashFor = () => (S.view === 'sheet' ? sheetHash(S.sid) : S.view === 'results' ? editionHash(S.eid)
+  : S.view === 'sheets' ? folderHash(S.folder) : `#/${S.view}`);
 function setHash() {
   const h = hashFor();
   if (location.hash !== h) history.replaceState(null, '', `${location.pathname}${location.search}${h}`);
@@ -147,7 +152,11 @@ function go(hash) {
 function applyRoute(r) {
   S.error = S.nextError ?? ''; S.nextError = null; S.flash = ''; S.fieldErrors = [];
   S.qr = null;
-  if (r.view === 'sheet') { closeEdition(); openSheet(r.sid); } else if (r.view === 'results') { closeSheet(); openEdition(r.eid); } else { closeSheet(); closeEdition(); S.view = r.view; }
+  if (r.view === 'sheet') { closeEdition(); openSheet(r.sid); } else if (r.view === 'results') { closeSheet(); openEdition(r.eid); } else {
+    closeSheet(); closeEdition();
+    if (r.view !== 'sheets' || r.folder !== S.folder) clear('sheet-q'); // a new list starts with an empty search
+    S.view = r.view; S.folder = r.folder ?? null;
+  }
   setHash(); render();
   if (S.view === 'admin' && S.isAdmin) adminView.enter();
   window.scrollTo(0, 0);
@@ -171,6 +180,12 @@ function watchAccount() {
       S.sheetsLoaded = true;
       render();
     }, (e) => { S.error = errorText(e); render(); }),
+    // Rooms (SPEC 3.1): the teacher's editions not closed by hand; the expired ones drop out on the page.
+    onSnapshot(query(collection(fb.db, 'wsEditions'), where('owner', '==', user.uid), where('status', '==', 'open')), (s) => {
+      S.rooms = list(s);
+      S.roomsLoaded = true;
+      render();
+    }, (e) => { console.warn('rooms', e.code); S.roomsLoaded = true; render(); }),
   ];
 }
 /** The topics this teacher can choose: approved ones and their own private ones (SPEC 5.2, 5.3). */
@@ -257,6 +272,8 @@ const svg = (body) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="non
 const ICON = {
   sheets: svg('<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/><path d="M9 9h1M9 13h6M9 17h6"/>'),
   new: svg('<circle cx="12" cy="12" r="9"/><path d="M9 12h6M12 9v6"/>'),
+  rooms: svg('<path d="M3 21h18"/><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16"/><path d="M14 12v.01"/>'),
+  folder: svg('<path d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2"/>'),
   account: svg('<circle cx="12" cy="7" r="4"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/>'),
   admin: svg('<path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z"/><path d="M9 12l2 2 4-4"/>'),
   swap: svg('<path d="M18 4l3 3-3 3"/><path d="M18 20l3-3-3-3"/><path d="M3 7h3a5 5 0 0 1 5 5 5 5 0 0 0 5 5h5"/><path d="M21 7h-5a4.98 4.98 0 0 0-3 1m-4 8a4.98 4.98 0 0 1-3 1H3"/>'),
@@ -296,9 +313,9 @@ function mountMenu() {
 function unmountMenu() { menu?.destroy(); menu = null; }
 const topbar = () => header('<div class="account-slot" data-account-slot></div>');
 
-const NAV = [['sheets', 'My worksheets'], ['new', 'New worksheet'], ['account', 'Account']];
+const NAV = [['sheets', 'My worksheets'], ['rooms', 'Rooms'], ['new', 'New worksheet'], ['account', 'Account']];
 function nav() {
-  const cur = S.view === 'sheet' || S.view === 'results' ? 'sheets' : S.view;
+  const cur = S.view === 'sheet' ? 'sheets' : S.view === 'results' ? (S.edition && isOpen(S.edition) ? 'rooms' : 'sheets') : S.view;
   const items = S.isAdmin ? [...NAV, ['admin', 'Admin']] : NAV;
   return `<nav class="side" aria-label="Main"><ul>${items.map(([k, label]) => `<li><a href="#/${k}"${cur === k ? ' aria-current="page"' : ''}>${ICON[k]}<span>${label}</span></a></li>`).join('')}</ul></nav>`;
 }
@@ -329,8 +346,18 @@ function sheetCard(w) {
     <span class="muted small">${plural(w.blocks?.length ?? 0, 'block')} · ${esc(shared)}${esc(last)} · Made ${esc(fmtDate(w.createdAt))}</span>
   </a></li>`;
 }
+// Level folders (SPEC 3.1, F10): a sheet sits in the folder of its level; the search looks at title and topic.
+const sheetText = (w) => [w.title, w.topic, w.contextTopic].filter(Boolean).join(' ').toLowerCase();
+const searchField = (where) => `<div class="field sheet-search"><label for="sheet-q">Search ${esc(where)}</label>
+  <input id="sheet-q" type="search" data-k="sheet-q" value="${esc(val('sheet-q', ''))}" maxlength="80" autocomplete="off" placeholder="Title or topic"></div>`;
+function folderCard(level, n) {
+  return `<li><a class="card folder-card" href="${folderHash(level)}">${ICON.folder}
+    <span class="folder-name">${esc(level)}</span><span class="muted small">${esc(plural(n, 'worksheet'))}</span></a></li>`;
+}
 function sheetsView() {
-  const head = `<div class="row head"><h1>My worksheets</h1>${S.sheets.length ? '<a class="btn" href="#/new">Make a worksheet</a>' : ''}</div>`;
+  const inFolder = S.folder;
+  const title = inFolder ? `${inFolder} worksheets` : 'My worksheets';
+  const head = `<div class="row head"><h1>${esc(title)}</h1>${S.sheets.length ? '<a class="btn" href="#/new">Make a worksheet</a>' : ''}</div>`;
   if (!S.sheetsLoaded) return `${head}<p class="muted">Loading</p>`;
   if (!S.sheets.length) {
     return `${errorLine()}${flashLine()}${head}<div class="card empty">
@@ -338,7 +365,53 @@ function sheetsView() {
       <div><h2>No worksheets yet</h2><p>Choose a level, a topic and the tasks. You get a self-checking worksheet to share with a link.</p>
       <p><a class="btn" href="#/new">Make a worksheet</a></p></div></div>`;
   }
-  return `${errorLine()}${flashLine()}${head}<ul class="plain sheet-list">${S.sheets.map(sheetCard).join('')}</ul>`;
+  const q = String(val('sheet-q', '')).trim().toLowerCase();
+  const pool = inFolder ? S.sheets.filter((w) => w.level === inFolder) : S.sheets;
+  const found = q ? pool.filter((w) => sheetText(w).includes(q)) : pool;
+  const back = inFolder ? '<p><a href="#/sheets">Back to all levels</a></p>' : '';
+  const search = searchField(inFolder ? `${inFolder} worksheets` : 'all worksheets');
+  let body;
+  if (q) {
+    body = found.length
+      ? `<p class="muted small" role="status">${esc(plural(found.length, 'worksheet'))} match “${esc(q)}”.</p><ul class="plain sheet-list">${found.map(sheetCard).join('')}</ul>`
+      : `<p class="muted" role="status">No worksheet matches “${esc(q)}”.</p>`;
+  } else if (inFolder) {
+    body = found.length ? `<ul class="plain sheet-list">${found.map(sheetCard).join('')}</ul>`
+      : `<p class="muted">You have no ${esc(inFolder)} worksheets.</p>`;
+  } else {
+    const folders = LEVELS.map((l) => [l, S.sheets.filter((w) => w.level === l).length]).filter(([, n]) => n);
+    body = `<ul class="plain folder-grid">${folders.map(([l, n]) => folderCard(l, n)).join('')}</ul>`;
+  }
+  return `${errorLine()}${flashLine()}${back}${head}${search}${body}`;
+}
+
+// ---- rooms (SPEC 3.1, F10): every open room and homework, the one that closes first on top -----------------
+function timeLeft(v) {
+  const min = Math.ceil((millis(v) - Date.now()) / 60e3);
+  if (min <= 1) return 'Closes in a minute';
+  if (min < 60) return `Closes in ${min} minutes`;
+  const h = Math.floor(min / 60);
+  if (h < 48) return `Closes in ${h} h${min % 60 ? ` ${min % 60} min` : ''}`;
+  return `Closes in ${Math.floor(h / 24)} days`;
+}
+function roomCard(e) {
+  const w = S.sheets.find((x) => x.id === e.worksheetId);
+  return `<li><a class="card sheet-card" href="${editionHash(e.id)}">
+    <span class="sheet-card-title">${esc(w?.title ?? 'Worksheet')}</span>
+    <span class="tags">${modeBadge(e)}${e.label ? `<span class="badge">${esc(e.label)}</span>` : ''}${w ? `<span class="badge">${esc(w.level)}</span>` : ''}</span>
+    <span class="room-line"><span class="code">${esc(e.code)}</span><span class="muted small">${esc(timeLeft(e.closesAt))} · ${esc(answersLine(e))}</span></span>
+  </a></li>`;
+}
+function roomsView() {
+  const head = '<div class="row head"><h1>Rooms</h1></div>';
+  if (!S.roomsLoaded) return `${head}<p class="muted">Loading</p>`;
+  const open = S.rooms.filter((e) => isOpen(e)).sort((a, b) => millis(a.closesAt) - millis(b.closesAt));
+  if (!open.length) {
+    return `${errorLine()}${head}<p class="muted">No room or homework is open. Open one on a worksheet, in Share with students.</p>
+      <p><a class="btn" href="#/sheets">Go to my worksheets</a></p>`;
+  }
+  return `${errorLine()}${head}<p class="muted small">Your open rooms and homework, the one that closes first on top. Closed ones stay on their worksheet.</p>
+    <ul class="plain sheet-list">${open.map(roomCard).join('')}</ul>`;
 }
 
 // ---- configurator (SPEC 3, steps 1-6) ---------------------------------------------------------------------
@@ -649,7 +722,7 @@ function sheetView_() {
   const w = current();
   if (!w) return '<p class="muted">Loading</p>';
   const ready = (w.blocks ?? []).every((b) => blockOf(b));
-  return `${errorLine()}${flashLine()}<p><a href="#/sheets">Back to my worksheets</a></p>
+  return `${errorLine()}${flashLine()}<p><a href="${folderHash(w.level)}">Back to ${esc(w.level)} worksheets</a></p>
     ${sheetHead(w)}
     ${lookBox(w)}
     ${shareBox()}
@@ -960,7 +1033,7 @@ function accountView() {
 }
 
 // ---- render -----------------------------------------------------------------------------------------------
-const VIEW = { sheets: sheetsView, new: newView, sheet: sheetView_, results: resultsView, account: accountView, admin: () => (S.isAdmin ? adminView.view() : '<p class="muted">This page is for the admins of Mr. Andrew’s Hub.</p>') };
+const VIEW = { sheets: sheetsView, rooms: roomsView, new: newView, sheet: sheetView_, results: resultsView, account: accountView, admin: () => (S.isAdmin ? adminView.view() : '<p class="muted">This page is for the admins of Mr. Andrew’s Hub.</p>') };
 function render() {
   if (user === undefined) { $app.innerHTML = `${header()}<main class="signin"><p class="muted">Loading</p></main>`; return; }
   const menuFocus = menuHost.contains(document.activeElement) ? document.activeElement : null;
@@ -1287,6 +1360,8 @@ $app.addEventListener('input', (e) => {
   if (e.target.dataset?.src) { setSourceField(e.target.dataset.src, e.target.value); return; }
   // The topic list narrows as the teacher types (SPEC 3 step 3); an earlier suggestion no longer applies.
   if (e.target.dataset?.k === 'topic') { S.cfg.match = null; S.cfg.exclude = []; render(); }
+  // The search of My worksheets filters as the teacher types (SPEC 3.1).
+  if (e.target.dataset?.k === 'sheet-q') render();
 });
 
 $app.addEventListener('submit', (e) => {
@@ -1328,7 +1403,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.qr) { 
   document.head.appendChild(qs);
 }
 // Rooms and homework close by time: the lists and badges follow without a reload.
-setInterval(() => { if (user && !S.busy && (S.view === 'sheet' || S.view === 'results')) render(); }, 60e3);
+setInterval(() => { if (user && !S.busy && (S.view === 'sheet' || S.view === 'results' || S.view === 'rooms')) render(); }, 60e3);
 render();
 onAuthStateChanged(fb.auth, async (u) => {
   let next = u && !u.isAnonymous ? u : null;

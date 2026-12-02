@@ -690,3 +690,16 @@ Indítás: `git fetch` + `git status -sb` – naprakész volt; a commitolatlan F
 - András döntése (2026-11-30): a könyvre emlékeztető, de nem szó szerinti mondatok maradhatnak; a másolásszűrés marad szó szerinti egyezés (ujjlenyomat), a prompt nem változik.
 - Hub-oldal (2026-11-30, András jóváhagyásával): hub `30c0445` (push és deploy nélkül) – `wsSources` zárva a rules Worksheep-blokkjában, TTL a `firestore.indexes.json`-ban (`wsSources.deleteAt`), `functions/user-data.js`: a `wsSources` fióktörléskor törlődik (+ teszt), `pricing.js` címke és `FALLBACK` (`worksheep/source: 2`), `pricing.html` Hub pass-cella, `docs/spec-v1.md`. A hub tesztjei zöldek.
 - Élesítés (2026-11-30, András jóváhagyásával): András felvette a `worksheep/source: 2` árlistasort (Admin → Credits); hub: `firestore:rules,firestore:indexes` (wsSources zárva, TTL), `functions:hub`, hub `main`-push (Pricing); Worksheep: `functions:worksheep` (21 callable, új `wsReadSource`), utána `main`-push (felület).
+
+## 2026-12-02 – F10a: szintmappák, kereső, Rooms
+
+András kérése: sok lapnál a My worksheets átláthatatlan. Döntések (SPEC 3.1, 5.6, 13.): szintmappák szűrő helyett, külön Rooms menüpont a nyitott kiadásokkal, és mixed lap (nyelvtan a szókincs témájában, saját blokk-kulccsal). Az F10 két részben megy: a) rendezés (ez), b) mixed lap.
+
+**Mi készült (csak front end, functions és rules nem változott):**
+- `teacher.js`: a My worksheets szintmappákat mutat (A1–C1, „X worksheets”, üres szint nélkül); `#/sheets/<szint>` a mappa a kártyalistával, legújabb elöl. Kereső (cím, téma, és már a mixed lap `contextTopic`-ja is): a főnézetben minden szinten keres, a mappában csak abban; gépelés közben szűr, új lista üres keresővel indul. A lap „Back to <szint> worksheets” linkje a mappájába visz.
+- Rooms (`#/rooms`, menüpont a My worksheets után): a tanár `wsEditions`-ei `owner` + `status == 'open'` szerint, élő figyelővel; a lejártakat a `closesAt` alapján a lap szűri ki. Lejárat szerint rendezve; kártya: lap címe, room/homework, címke, szint, kód, „Closes in …”, kitöltések; kattintásra az eredménynézet. Nyitott kiadás eredménynézeténél a menüben a Rooms aktív. Percenként frissül (hátralévő idő).
+- `app.css`: mappacsempék, Rooms-sor; a `type="search"` mező is megkapja a közös inputstílust (a konfigurátor témakeresője eddig stílus nélkül jelent meg).
+
+**Hogyan ellenőriztem:** `npm test` 112/112. Emulátorban (`dev:seed` + kézzel írt próbaadat: 8 lap A2/B1/B2/C1 szinten, 5 kiadás: 3 nyitott, 1 lejárt, 1 bezárt): a mappák darabszáma helyes, a B1 mappa 4 lapot mutat, a „co” keresés 3 lapot talál három szintről, és a fókusz gépelés közben megmarad. A Rooms a 3 nyitott kiadást mutatja jó sorrendben (40 perc, 3 h 20 min, 5 nap), a lejárt és a bezárt nem látszik; kattintásra az eredménynézet nyílik. Telefonméretben (375 px) nincs vízszintes görgetés, az alsó menüben elfér az 5 pont. Konzolhiba nincs.
+
+**Nem ellenőriztem:** élesben a `owner + status` lekérdezést (két egyenlőségi feltétel, összetett index nem kell; a hub rules a tulajdonosnak engedi a listázást, az emulátor-másolatban működött); valódi, sok lapos fiókkal.
