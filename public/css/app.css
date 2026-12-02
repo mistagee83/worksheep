@@ -152,6 +152,31 @@ input:focus-visible, textarea:focus-visible { outline: 3px solid var(--c-focus);
 .streak { padding-top: var(--space-2); border-top: 1px dashed var(--sand); }
 .make .btn, .step > .btn { justify-self: start; }
 .making { display: grid; gap: var(--space-3); justify-items: center; text-align: center; padding: var(--space-6) var(--space-4); }
+/* progress per block while a worksheet is made (SPEC 3 step 6); the sheep hops meanwhile */
+.making-sheep { display: grid; justify-items: center; padding-top: 28px; }
+.making-sheep img { transform-origin: 50% 100%; animation: sheep-hop 1.1s cubic-bezier(.3, 0, .5, 1) infinite; }
+.making-shadow { width: 70px; height: 10px; margin-top: -6px; border-radius: 50%; background: rgba(35, 66, 58, .18); animation: sheep-shadow 1.1s cubic-bezier(.3, 0, .5, 1) infinite; }
+@keyframes sheep-hop {
+  0%, 100% { transform: translateY(0) scale(1.08, .9); }
+  15% { transform: translateY(0) scale(.95, 1.05); }
+  50% { transform: translateY(-28px) scale(1, 1); }
+  85% { transform: translateY(0) scale(.97, 1.03); }
+}
+@keyframes sheep-shadow { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.6); opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .making-sheep img, .making-shadow { animation: none; } }
+.making-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.making-list { display: grid; gap: var(--space-2); width: 100%; max-width: 420px; text-align: left; }
+.making-block { display: grid; grid-template-columns: 24px 1fr auto; gap: var(--space-2); align-items: center; padding: 10px 14px; border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--white); }
+.making-block.is-ready { background: var(--success-bg); border-color: var(--success-bg); }
+.making-mark { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--sand); color: var(--success-ink); }
+.making-block:not(.is-ready) .making-mark { border-top-color: var(--board-green); animation: making-spin 1s linear infinite; }
+.is-ready .making-mark { border-color: transparent; }
+@keyframes making-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .making-block:not(.is-ready) .making-mark { animation: none; } }
+.notice { margin-bottom: var(--space-4); padding: var(--space-3) var(--space-4); align-items: center; flex-wrap: wrap; }
+.notice p { margin: 0; }
+.notice--ok { background: var(--success-bg); border-color: var(--success-bg); }
+.notice--error { background: var(--danger-bg); border-color: var(--danger-bg); }
 
 /* preview */
 .sheet-name { overflow-wrap: anywhere; }

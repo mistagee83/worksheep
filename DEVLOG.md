@@ -703,3 +703,21 @@ András kérése: sok lapnál a My worksheets átláthatatlan. Döntések (SPEC 
 **Hogyan ellenőriztem:** `npm test` 112/112. Emulátorban (`dev:seed` + kézzel írt próbaadat: 8 lap A2/B1/B2/C1 szinten, 5 kiadás: 3 nyitott, 1 lejárt, 1 bezárt): a mappák darabszáma helyes, a B1 mappa 4 lapot mutat, a „co” keresés 3 lapot talál három szintről, és a fókusz gépelés közben megmarad. A Rooms a 3 nyitott kiadást mutatja jó sorrendben (40 perc, 3 h 20 min, 5 nap), a lejárt és a bezárt nem látszik; kattintásra az eredménynézet nyílik. Telefonméretben (375 px) nincs vízszintes görgetés, az alsó menüben elfér az 5 pont. Konzolhiba nincs.
 
 **Nem ellenőriztem:** élesben a `owner + status` lekérdezést (két egyenlőségi feltétel, összetett index nem kell; a hub rules a tulajdonosnak engedi a listázást, az emulátor-másolatban működött); valódi, sok lapos fiókkal.
+
+## 2026-12-02 – F10a: várakozás generálás közben
+
+András kérése: a „Making your worksheet…” nem nyugtat meg, és sokáig tart. Döntés (SPEC 3): blokkonkénti előrehaladás streaming callable-lel, a blokk forrása nélkül; a készletből jövő blokk is generáltnak tűnjön; ugráló birka.
+
+**Mi készült:**
+- `functions/generate.js`: `progress(req, res)` – streaming hívónál `res.sendChunk({ ready: i })`; a `wsCreateWorksheet` a készletből kiszolgált blokkokat a döntés után, a generáltakat elkészültükkor jelzi. Saját anyagnál ugyanez (`source.js`: `sourceBlocks` `onReady`, `createFromSource` `tell`). Új gyűjtemény és rules-változás nem kellett.
+- `functions/llm.js`: `WS_MOCK_DELAY_MS` (csak emulátor) – a mock válasz véletlen ideig tart (max/3 … max), hogy a várakozás kipróbálható legyen.
+- `public/js/firebase.js`: `callStream(fn, data, onChunk, options)` (`httpsCallable(...).stream()`); a hibakezelés közös a `call`-lal.
+- `teacher.js`: a generálás nem `act()`-ban fut, így nem zárja le a felületet (`S.making`); várakozóképernyő (birka, idő, blokklista pörgő jellel, Ready pipával; Ready legkorábban 8–25 mp után); sáv a többi nézet tetején; kész értesítés Open it gombbal (a lap megnyitásakor eltűnik); hiba máshol → sáv, a konfigurátorban hibaüzenet. Az óra render nélkül ketyeg.
+- `app.css`: birkaugrás (összenyomódással, árnyékkal), blokklista, sávok; `prefers-reduced-motion` mellett nincs mozgás.
+- Apróság: „You can add 2 mores.” → „You can add 2 more.”
+
+**Hogyan ellenőriztem:** `npm test` 112/112. Emulátorban mock modellel (`WS_MOCK_DELAY_MS=40000`): 4 blokkos lapnál a várakozóképernyő mutatja az időt és a blokkokat, a birka ugrál; Rooms-ra átlépve a sáv számol (0:37-kor 1, 0:47-kor 3 kész a 4-ből), a végén „Your worksheet is ready. Linking words”, Open it → a lap, az értesítés eltűnik. A várakozóképernyőn maradva a lap magától megnyílik. A streaming hívás 200, a lap rendben mentődik. A `functions/.env.local` a próba után visszaállítva (`WS_MOCK_MODEL=false`).
+
+**Nem ellenőriztem:** valódi modellel és élesben (Cloud Run streaming); hibás generálást (broken mock) a sávval; telefonon a várakozóképernyőt; zöld Ready-sort képernyőképen (a számlálót a sávban láttam nőni, ugyanabból az adatból).
+
+**Élesítés:** functions-deploy kell (`wsCreateWorksheet` streaming), utána `main`-push.

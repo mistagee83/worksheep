@@ -81,6 +81,9 @@ const S = {
   fu: null, // the follow-up form: { analysisId, patterns: [bool], blocks: [type] } (SPEC 8.5)
   qr: null, // the code whose QR code is shown large
   homework: false, // the homework fields are open in the share box
+  // A worksheet being made (SPEC 3 step 6): { started, blocks: [{ type, ready, showAt }] }; the teacher may use
+  // the rest of the app meanwhile. ready: { id, title } when it is done elsewhere; makeError: a failure elsewhere.
+  making: null, ready: null, makeError: '',
 };
 const subs = { account: [], sheet: null, editions: null, edition: [] };
 const versions = new Map(); // "key/version" -> block (a stored version never changes)
@@ -152,6 +155,9 @@ function go(hash) {
 function applyRoute(r) {
   S.error = S.nextError ?? ''; S.nextError = null; S.flash = ''; S.fieldErrors = [];
   S.qr = null;
+  // A failure while the teacher was elsewhere shows on the configurator, where the settings still are.
+  if (r.view === 'new' && S.makeError) { S.error = S.makeError; S.makeError = ''; }
+  if (r.view === 'sheet' && S.ready?.id === r.sid) S.ready = null;
   if (r.view === 'sheet') { closeEdition(); openSheet(r.sid); } else if (r.view === 'results') { closeSheet(); openEdition(r.eid); } else {
     closeSheet(); closeEdition();
     if (r.view !== 'sheets' || r.folder !== S.folder) clear('sheet-q'); // a new list starts with an empty search
@@ -319,7 +325,51 @@ function nav() {
   const items = S.isAdmin ? [...NAV, ['admin', 'Admin']] : NAV;
   return `<nav class="side" aria-label="Main"><ul>${items.map(([k, label]) => `<li><a href="#/${k}"${cur === k ? ' aria-current="page"' : ''}>${ICON[k]}<span>${label}</span></a></li>`).join('')}</ul></nav>`;
 }
-const shell = (body) => `${topbar()}<div class="shell">${nav()}<main class="page">${body}</main></div>`;
+const shell = (body) => `${topbar()}<div class="shell">${nav()}<main class="page">${makingNotice()}${body}</main></div>`;
+
+// ---- making a worksheet (SPEC 3 step 6): progress per block, the rest of the app stays usable ---------------
+// A block shows Ready no sooner than a few seconds after the start, so every block looks alike (SPEC 9).
+const SHOW_AFTER = [8e3, 25e3];
+const elapsed = (from) => { const s = Math.max(0, Math.floor((Date.now() - from) / 1e3)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const shownReady = (b) => b.ready && Date.now() >= b.showAt;
+function makingNotice() {
+  if (S.making && S.view !== 'new') {
+    const m = S.making;
+    const done = m.blocks.filter(shownReady).length;
+    return `<div class="card notice row head" role="status"><p><strong>Making your worksheet</strong> · ${done} of ${m.blocks.length} blocks ready · <span data-elapsed>${elapsed(m.started)}</span></p>
+      <a class="btn btn--ghost btn--small" href="#/new">See progress</a></div>`;
+  }
+  if (S.ready) {
+    return `<div class="card notice notice--ok row head" role="status"><p><strong>Your worksheet is ready.</strong> ${esc(S.ready.title)}</p>
+      <div class="row tight"><a class="btn btn--solid btn--small" href="${sheetHash(S.ready.id)}">Open it</a>
+      <button class="btn btn--ghost btn--small" type="button" data-dismissready aria-label="Close">${ICON.x}</button></div></div>`;
+  }
+  if (S.makeError && S.view !== 'new') {
+    return `<div class="card notice notice--error row head" role="alert"><p><strong>The worksheet was not made.</strong> ${esc(S.makeError)}</p>
+      <a class="btn btn--ghost btn--small" href="#/new">Back to the settings</a></div>`;
+  }
+  return '';
+}
+function makingView() {
+  const m = S.making;
+  const rows = m.blocks.map((b, i) => {
+    const ok = shownReady(b);
+    return `<li class="making-block${ok ? ' is-ready' : ''}"><span class="making-mark" aria-hidden="true">${ok ? svg('<path d="M5 12l5 5L20 7"/>') : ''}</span>
+      <span>${i + 1}. ${esc(BLOCK_TYPES[b.type]?.label ?? b.type)}</span><span class="muted small">${ok ? 'Ready' : 'Making…'}</span></li>`;
+  }).join('');
+  return `<div class="making card" role="status"><div class="making-sheep"><img src="/img/brand/mascot-happy.svg" alt="" width="120" height="120"><span class="making-shadow"></span></div>
+    <h1>Making your worksheet</h1>
+    <p class="muted">Each block is checked before it is saved. This usually takes one to three minutes. <span class="making-time">Time: <span data-elapsed>${elapsed(m.started)}</span></span></p>
+    <ol class="plain making-list">${rows}</ol>
+    <p class="muted small">You can use the rest of Worksheep meanwhile. We tell you when the worksheet is ready.</p></div>`;
+}
+// The clock ticks without a full render; a render comes only when a block may show Ready.
+setInterval(() => {
+  if (!S.making) return;
+  for (const el of $app.querySelectorAll('[data-elapsed]')) el.textContent = elapsed(S.making.started);
+  const shown = S.making.blocks.filter(shownReady).length;
+  if (shown !== S.making.shown) { S.making.shown = shown; render(); }
+}, 1e3);
 
 // ---- sign-in view -----------------------------------------------------------------------------------------
 function signInView() {
@@ -469,7 +519,7 @@ function blockPicker(blocks, list) {
       </span></li>`).join('')}</ol>`
     : '<p class="muted small">No blocks yet. Add them below.</p>';
   const full = n >= max;
-  return `${chosen}<p class="small ${n < min ? 'warn' : 'muted'}">${n < min ? `Add ${plural(min - n, 'more block')}.` : full ? `A worksheet has at most ${max} blocks.` : `${plural(n, 'block')}. You can add ${plural(max - n, 'more')}.`}</p>
+  return `${chosen}<p class="small ${n < min ? 'warn' : 'muted'}">${n < min ? `Add ${plural(min - n, 'more block')}.` : full ? `A worksheet has at most ${max} blocks.` : `${plural(n, 'block')}. You can add ${max - n} more.`}</p>
     <ul class="plain types">${TYPE_IDS.map((type) => `<li><button class="type-btn" type="button" data-list="${list}" data-addblock="${type}" ${full ? 'disabled' : off()}>
       <span class="type-name">${esc(BLOCK_TYPES[type].label)}</span><span class="muted small">${esc(TYPE_NOTE[type])}</span></button></li>`).join('')}</ul>`;
 }
@@ -667,10 +717,7 @@ function newView() {
   const cost = own ? sourcePrice() : price('worksheet');
   const enough = !b || b.unlimited || b.total >= cost;
   const missing = [!c.topic && 'a topic', c.blocks.length < SHEET_BLOCKS[0] && `at least ${SHEET_BLOCKS[0]} blocks`].filter(Boolean);
-  if (S.busy === 'make') {
-    return `<div class="making card" role="status"><img src="/img/brand/mascot-happy.svg" alt="" width="140" height="140">
-      <h1>Making your worksheet…</h1><p class="muted">This can take up to two minutes. Keep this page open.</p></div>`;
-  }
+  if (S.making) return makingView();
   const start = `<div class="stack-sm"><p class="label">Start from</p>${seg('mode', [['topic', 'A topic'], ['source', 'My own material']], c.mode)}</div>`;
   if (own) return `${errorLine()}<h1>New worksheet</h1>${start}${sourceSteps(cost, enough)}`;
   return `${errorLine()}<h1>New worksheet</h1>${start}
@@ -1104,12 +1151,36 @@ function setSourceField(path, value) {
   o[/^\d+$/.test(last) ? Number(last) : last] = last === 'examples' ? value.split('\n') : value;
 }
 
+/** Starts making the worksheet; the teacher may leave the configurator meanwhile (SPEC 3 step 6). */
+async function startMaking(look) {
+  const span = SHOW_AFTER[1] - SHOW_AFTER[0];
+  const started = Date.now();
+  const title = S.cfg.mode === 'source' ? S.cfg.src?.title : topicById(S.cfg.topic)?.name;
+  S.making = { started, shown: 0, blocks: S.cfg.blocks.map((type) => ({ type, ready: false, showAt: started + SHOW_AFTER[0] + Math.random() * span })) };
+  S.error = ''; S.makeError = ''; S.ready = null; S.fieldErrors = [];
+  render();
+  try {
+    const r = await make(look);
+    S.making = null;
+    if (S.view === 'new') go(sheetHash(r.worksheetId)); else { S.ready = { id: r.worksheetId, title: title ?? '' }; render(); }
+  } catch (e) {
+    S.making = null;
+    console.warn('make', e.code, e.reason, e.details?.errors ?? '');
+    if (S.view === 'new') S.error = errorText(e); else S.makeError = errorText(e);
+    render();
+  }
+}
+const markReady = (chunk) => {
+  const b = S.making?.blocks[chunk?.ready];
+  if (b) b.ready = true;
+};
+
 async function make(look) {
   const c = S.cfg;
   let r;
   if (c.mode === 'source') {
     try {
-      r = await fb.call('wsCreateWorksheet', { sourceId: c.src.sourceId, level: c.level, title: c.src.title, seed: c.src.seed, blocks: c.blocks, look: look.value }, { timeout: GEN_TIMEOUT });
+      r = await fb.callStream('wsCreateWorksheet', { sourceId: c.src.sourceId, level: c.level, title: c.src.title, seed: c.src.seed, blocks: c.blocks, look: look.value }, markReady, { timeout: GEN_TIMEOUT });
     } catch (e) {
       if (e.reason === 'generation-failed') e.reason = 'source-failed';
       if (e.reason === 'hub-pass') e.reason = 'source-hub-pass';
@@ -1118,7 +1189,7 @@ async function make(look) {
     }
     resetSource();
   } else {
-    r = await fb.call('wsCreateWorksheet', { level: c.level, kind: c.kind, topicId: c.topic, blocks: c.blocks, look: look.value }, { timeout: GEN_TIMEOUT });
+    r = await fb.callStream('wsCreateWorksheet', { level: c.level, kind: c.kind, topicId: c.topic, blocks: c.blocks, look: look.value }, markReady, { timeout: GEN_TIMEOUT });
   }
   // The image reward goes up once the sheet exists (its path has the worksheet id, SPEC 7.1).
   let imageFailed = false;
@@ -1126,7 +1197,7 @@ async function make(look) {
   S.cfg = newCfg(); clear('cfg-'); clear('topic'); delete S.rewardImg.cfg;
   // Shown on the preview (the route change clears S.error).
   if (imageFailed) S.nextError = 'The worksheet is ready, but the reward picture did not upload. Choose Change and add it again.';
-  go(sheetHash(r.worksheetId));
+  return r;
 }
 
 function setLookField(look, field, value) {
@@ -1145,6 +1216,7 @@ $app.addEventListener('click', (e) => {
   if ('testteacher' in d) return testTeacherSignIn().catch((err) => console.warn('test teacher', err?.code));
   if (d.qr) { S.qr = d.qr; return render(); }
   if ('closeqr' in d) { S.qr = null; return render(); }
+  if ('dismissready' in d) { S.ready = null; return render(); }
   if (d.copy) return copyLink(d.copy);
   if (S.view === 'admin' && S.isAdmin && adminView.onClick(el)) return;
   if (S.busy) return;
@@ -1202,9 +1274,9 @@ $app.addEventListener('click', (e) => {
       if (errs.length) { S.fieldErrors = errs; return render(); }
       const cost = sourcePrice();
       if (!confirm(`Make a worksheet from your material with ${plural(c.blocks.length, 'block')}? This uses ${plural(cost, 'credit')}.`)) return;
-      return act('make', () => make(look));
+      return startMaking(look);
     }
-    return act('make', () => make(look));
+    return startMaking(look);
   }
 
   // preview

@@ -30,18 +30,29 @@ export function firebase(name = '[DEFAULT]') {
     connectFunctionsEmulator(fns, emu, 5001);
     connectStorageEmulator(storage, emu, 9199);
   }
+  const callError = (e) => {
+    const err = new Error(e.message);
+    err.code = String(e.code ?? 'unknown').replace(/^functions\//, '');
+    err.details = e.details ?? null;
+    err.reason = e.details?.reason
+      ?? (err.code === 'deadline-exceeded' ? 'timeout' : err.code === 'unavailable' || err.code === 'internal' ? 'network' : 'unknown');
+    return err;
+  };
+  const fnOf = (fn, options) => httpsCallable(fns, fn, options.timeout ? { timeout: options.timeout } : undefined);
   /** Calls a Cloud Function; a refusal throws an Error with `reason` (from details) and a short `code`. */
   const call = async (fn, data, options = {}) => {
-    try {
-      return (await httpsCallable(fns, fn, options.timeout ? { timeout: options.timeout } : undefined)(data)).data;
-    } catch (e) {
-      const err = new Error(e.message);
-      err.code = String(e.code ?? 'unknown').replace(/^functions\//, '');
-      err.details = e.details ?? null;
-      err.reason = e.details?.reason
-        ?? (err.code === 'deadline-exceeded' ? 'timeout' : err.code === 'unavailable' || err.code === 'internal' ? 'network' : 'unknown');
-      throw err;
-    }
+    try { return (await fnOf(fn, options)(data)).data; } catch (e) { throw callError(e); }
   };
-  return { app, auth, db, storage, call };
+  /**
+   * Calls a streaming Cloud Function: `onChunk` gets each message the function sends on the way, the promise
+   * gives the result. A broken stream does not lose the result: the result promise decides.
+   */
+  const callStream = async (fn, data, onChunk, options = {}) => {
+    try {
+      const { stream, data: result } = await fnOf(fn, options).stream(data);
+      (async () => { try { for await (const c of stream) onChunk(c); } catch { /* the result promise reports it */ } })();
+      return await result;
+    } catch (e) { throw callError(e); }
+  };
+  return { app, auth, db, storage, call, callStream };
 }

@@ -69,7 +69,9 @@ A tanár hét lépésben jut el a megosztható linkig; a kredit a 6. lépésnél
 6. **Generálás:** `wsCreateWorksheet` callable – kreditlevonás, blokkonként készlet vagy generálás, mentés, majd előnézet. Az előnézetben a tanár egy-egy blokkot lecserélhet („Swap this block”, `wsSwapBlock`); laponként az első 2 csere ingyenes, utána cserénként 1 kredit (3.2, 9.).
 7. **Megosztás:** a tanár szobát nyit (órára, 24 óra) vagy házit ad (napokra), és megkapja a kódot, a linket és a QR-kódot (8.1).
 
-Felirat generálás alatt: „Making your worksheet…” – semleges, így a készletből kiszolgált lapnál sem állít valótlant. Minden UI-szöveg angol, a hub hangján (tanár beszél tanárhoz, mondatkezdő nagybetű, nincs felkiáltójel és emoji).
+Felirat generálás alatt: „Making your worksheet…” – semleges, így a készletből kiszolgált lapnál sem állít valótlant.
+
+**Várakozás (eldőlt 2026-12-02, F10):** a `wsCreateWorksheet` streaming callable: blokkonként `{ ready: i }` jelzést küld, amikor a blokk kész; azt soha, hogy honnan jött (9.). A várakozóképernyőn ugráló birka, eltelt idő és a blokkok listája („Making…” → „Ready”); egy blokk legkorábban 8–25 mp (véletlen) után mutat Ready-t, így a készletből jövő sem tűnik ki (András döntése). Közben a tanár szabadon használja az appot: a többi nézet tetején sáv („Making your worksheet · 2 of 4 blocks ready · 1:12”, See progress), a végén „Your worksheet is ready.” értesítés Open it gombbal; hibánál a konfigurátorhoz visz vissza, a beállítások megmaradnak. Ha a tanár bezárja a lapot, a generálás a szerveren befejeződik, a lap a My worksheetsben megjelenik. Minden UI-szöveg angol, a hub hangján (tanár beszél tanárhoz, mondatkezdő nagybetű, nincs felkiáltójel és emoji).
 
 ### 3.1 Saját feladatlapok
 

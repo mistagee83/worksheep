@@ -105,7 +105,7 @@ async function ownDraft(id, uid) {
  * one repair round), plus the copy check. Blocks of the same type one after the other (no repeats between
  * them); `taken`: sentences the blocks must not repeat. Returns [{ block, usage, attempts }].
  */
-export function sourceBlocks({ kind, level, title, seed, hashes, types, taken = [], indexes = null, allTypes = types, request = 'block', focus = '' }) {
+export function sourceBlocks({ kind, level, title, seed, hashes, types, taken = [], indexes = null, allTypes = types, request = 'block', focus = '', onReady = () => {} }) {
   const offset = Math.floor(Math.random() * TEXT_FORMS.length);
   const subOffset = Math.floor(Math.random() * 6);
   const tag = Date.now().toString(36);
@@ -120,6 +120,7 @@ export function sourceBlocks({ kind, level, title, seed, hashes, types, taken = 
     };
     const run = (chains.get(type) ?? Promise.resolve(start)).then(async ({ taken: t }) => {
       const out = await generateBlock(breq, t, `S${tag}-${i + 1}`, check);
+      onReady(i);
       return { taken: [...t, ...sentencesOf(out.block)], out };
     });
     chains.set(type, run);
@@ -134,7 +135,7 @@ export const sourceEntry = (m, type, kind, from = 'source', request = 'block') =
 });
 
 /** wsCreateWorksheet with a sourceId (SPEC 5.5). Returns { worksheetId, blocks, cost, balanceAfter }. */
-export async function createFromSource(req, me) {
+export async function createFromSource(req, me, tell = () => {}) {
   if (!(await hubPass(me.uid))) fail('permission-denied', 'hub-pass');
   const d = req.data ?? {};
   const draft = await ownDraft(d.sourceId, me.uid);
@@ -148,7 +149,7 @@ export async function createFromSource(req, me) {
   const sheetRef = fs().collection('wsWorksheets').doc();
 
   return withCredits(me.uid, 'source', sheetRef.id, async (spend) => {
-    const made = await sourceBlocks({ kind, level: v.level, title: v.title, seed: v.seed, hashes, types: v.blocks });
+    const made = await sourceBlocks({ kind, level: v.level, title: v.title, seed: v.seed, hashes, types: v.blocks, onReady: tell });
     const now = FieldValue.serverTimestamp();
     const game = look.value.game?.reward?.kind === 'image' ? { ...look.value.game, reward: { ...look.value.game.reward, image: null } } : look.value.game;
     const batch = fs().batch();

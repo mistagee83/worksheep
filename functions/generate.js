@@ -113,10 +113,20 @@ export const ms = (t) => (t?.toMillis ? t.toMillis() : t instanceof Date ? t.get
 /** A new sheet has no image file yet: the browser uploads it after this call, then saves the look again. */
 const noImageYet = (game) => (game?.reward?.kind === 'image' ? { ...game, reward: { ...game.reward, image: null } } : game);
 
-export const wsCreateWorksheet = callable(async (req) => {
+/**
+ * Progress for a streaming caller (SPEC 3 step 6): `{ ready: i }` when block i is done. It never says where a
+ * block came from (SPEC 9). A lost stream (the page closed) does not stop the work.
+ */
+export const progress = (req, res) => (i) => {
+  if (!req.acceptsStreaming) return;
+  try { res.sendChunk({ ready: i }); } catch (e) { console.warn('progress chunk', e?.message); }
+};
+
+export const wsCreateWorksheet = callable(async (req, res) => {
   const me = teacher(req);
+  const tell = progress(req, res);
   // A worksheet from the teacher's own material (SPEC 5.5): its own path, with the Hub pass and 2 credits.
-  if (req.data?.sourceId !== undefined) return createFromSource(req, me);
+  if (req.data?.sourceId !== undefined) return createFromSource(req, me, tell);
   const r = checkRequest(req.data);
   if (!r.ok) fail('invalid-argument', 'bad-request', { errors: r.errors });
   const v = r.value;
@@ -138,6 +148,7 @@ export const wsCreateWorksheet = callable(async (req) => {
       const mine = slots.filter((s) => s.key === k);
       decideAll({ active: actives.get(k), seen: seenKeys[k] ?? [] }, mine.length).forEach((d, j) => { mine[j].plan = d; });
     }
+    for (const s of slots) if (s.plan.action === 'serve') tell(s.i);
 
     // 2. Generate what the pool cannot serve. The seed is made once per topic and level, on first need.
     const toMake = slots.filter((s) => s.plan.action === 'generate');
@@ -151,6 +162,7 @@ export const wsCreateWorksheet = callable(async (req) => {
       const run = (chains.get(s.key) ?? earlierSentences(s.key)).then(async ({ taken, n }) => {
         const out = await generateBlock(breq, taken, n);
         Object.assign(s, out, { subtopic: sub || null, ref: fs().collection(`wsBlockKeys/${s.key}/versions`).doc() });
+        tell(s.i);
         return { taken: [...taken, ...sentencesOf(out.block)], n: n + 1 };
       });
       chains.set(s.key, run);

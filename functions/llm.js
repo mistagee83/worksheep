@@ -40,7 +40,13 @@ const FILE_PART = { 'image/png': 'image', 'image/jpeg': 'image', 'image/webp': '
  * Returns { data, usage }. Throws ModelUnavailableError for a missing model, ModelError otherwise.
  */
 export async function generateJson({ system, text, schema, thinking = 'low', mock, files = [] }) {
-  if (isMock()) return { data: await mock(), usage: { mock: true } };
+  if (isMock()) {
+    // Emulator only: WS_MOCK_DELAY_MS=<max> makes each mock answer take a random time up to <max>, to see the
+    // waiting screen as with the real model.
+    const max = process.env.FUNCTIONS_EMULATOR === 'true' ? Number(process.env.WS_MOCK_DELAY_MS) || 0 : 0;
+    if (max) await new Promise((r) => setTimeout(r, max / 3 + Math.random() * (max * 2 / 3)));
+    return { data: await mock(), usage: { mock: true } };
+  }
   const key = process.env.WS_GEMINI_API_KEY;
   if (!key) throw new ModelError('WS_GEMINI_API_KEY is missing');
   const res = await fetch(API_URL, {
