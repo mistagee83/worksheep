@@ -721,3 +721,13 @@ András kérése: a „Making your worksheet…” nem nyugtat meg, és sokáig 
 **Nem ellenőriztem:** valódi modellel és élesben (Cloud Run streaming); hibás generálást (broken mock) a sávval; telefonon a várakozóképernyőt; zöld Ready-sort képernyőképen (a számlálót a sávban láttam nőni, ugyanabból az adatból).
 
 **Élesítés:** functions-deploy kell (`wsCreateWorksheet` streaming), utána `main`-push.
+
+## 2026-12-06 – Javítás: ismétlődő elfogadott válasz miatt elbukó generálás
+
+**Hiba:** élesben (2026-12-06 18:59 UTC, A1 grammar, `grammar-possessives`) a `wsCreateWorksheet` elbukott: az `error-hunt` blokk első próbája a `wrong` mező miatt, a javító második próba `items[3].accepted[1]: duplicate answer "whose"` miatt nem ment át a `check()`-en. A kredit visszaíródott (nincs `refund failed` a naplóban). Ugyanez a „duplicate answer” 12-03-án (`word-form`) és 12-05-én (`open-gap`) is előfordult, ott a második próba átment. A modell kis- és nagybetűs változatot is felsorol, ami a `normalize()` után ugyanaz.
+
+**Mi készült:** `engines/generate.js` `dedupeAccepted()`; a `stamp()` az elemek és a példa `accepted` listájából kihagyja a normalizálás után ismétlődő válaszokat (az első marad, a sorrend nem változik), a `check()` előtt. A diák válaszát ugyanígy normalizáljuk, így a pontozás nem változik; a modell szerkezeti döntést nem hoz. A `checkUnique` szabálya marad (a mintákra és minden más útra).
+
+**Hogyan ellenőriztem:** `npm test` 113/113; új teszt: `open-gap`, `word-form`, `error-hunt` mintával az ismétlődő válasz `stamp()` nélkül elbukik, vele átmegy, az első válasz marad. Emulátorban és élesben nem próbáltam.
+
+**Élesítés:** functions-deploy kell; minden blokkgenerálás ezen megy át: `wsCreateWorksheet`, `wsSwapBlock`, `wsFollowUp`, és a saját anyagos generálás és csere.

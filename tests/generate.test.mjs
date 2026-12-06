@@ -8,7 +8,7 @@ import { LEVELS, KINDS } from '../engines/blocks/common.js';
 import {
   checkRequest, blockKeyOf, modelSchema, toModelSchema, pickSamples, sampleBlocks, sampleForPrompt,
   sentencesOf, stamp, checkGenerated, checkPoints, fill, parsePrompt, avoidList, mockBlock, usageOf, sumUsage, costOf, FUNCTION_FIELDS,
-  textFormLine, TEXT_FORMS,
+  textFormLine, TEXT_FORMS, dedupeAccepted,
 } from '../engines/generate.js';
 
 const dir = new URL('../samples/', import.meta.url);
@@ -117,6 +117,23 @@ test('stamp: the function sets type, level, kind and topic; the model cannot', (
   const b = stamp({ type: 'chips', level: 'C1', instruction: 'Do it.', items: [] }, { type: 'mcq', level: 'A2', kind: 'vocab', topicId: 'food' });
   assert.deepEqual([b.type, b.level, b.kind, b.topicId], ['mcq', 'A2', 'vocab', 'food']);
   assert.equal(b.instruction, 'Do it.');
+});
+
+test('stamp: repeated accepted answers are dropped, the first stays (live failure 2026-12-06)', () => {
+  assert.deepEqual(dedupeAccepted(['whose', 'Whose', ' WHOSE ', 'who’s', "who's"]), ['whose', 'who’s']);
+  assert.equal(dedupeAccepted('not a list'), 'not a list');
+  assert.deepEqual(dedupeAccepted([1, 1]), [1, 1], 'not strings: left for check() to report');
+  for (const type of ['open-gap', 'word-form', 'error-hunt']) {
+    const s = samples.find((x) => x.type === type);
+    const data = sampleForPrompt(structuredClone(s));
+    data.items[0].accepted = [data.items[0].accepted[0], data.items[0].accepted[0].toUpperCase()];
+    if (data.example) data.example.accepted = [...data.example.accepted, data.example.accepted[0]];
+    assert.match(checkGenerated({ ...s, ...data }).errors.join('\n'), /duplicate answer/, `${type} without stamp`);
+    const b = stamp(data, s);
+    assert.deepEqual(b.items[0].accepted, [s.items[0].accepted[0]], type);
+    if (b.example) assert.deepEqual(b.example.accepted, s.example.accepted, `${type} example`);
+    assert.deepEqual(checkGenerated(b).errors, [], type);
+  }
 });
 
 test('mock: every type and kind passes check(), and the next mock does not repeat the last one', () => {

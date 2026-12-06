@@ -121,10 +121,26 @@ export function sentencesOf(block) {
   }
 }
 
-/** A block with the function's fields set; the model's own values for them are dropped. */
+/**
+ * An accepted list without answers that are the same after normalize() ("whose" / "Whose"): the first one
+ * stays, so the key shows what the model put first. Anything that is not a list of strings is left as it is.
+ */
+export function dedupeAccepted(list) {
+  if (!Array.isArray(list) || !list.every((x) => typeof x === 'string')) return list;
+  const seen = new Set();
+  return list.filter((x) => { const n = normalize(x); if (seen.has(n)) return false; seen.add(n); return true; });
+}
+
+/**
+ * A block with the function's fields set; the model's own values for them are dropped. Repeated accepted
+ * answers are dropped too: a learner's answer is normalised the same way, so they change nothing.
+ */
 export function stamp(data, { type, level, kind, topicId }) {
   const out = { type, level, kind, topicId };
   for (const [k, v] of Object.entries(data ?? {})) if (!FUNCTION_FIELDS.includes(k)) out[k] = v;
+  const tidy = (item) => (item && typeof item === 'object' && 'accepted' in item ? { ...item, accepted: dedupeAccepted(item.accepted) } : item);
+  if (Array.isArray(out.items)) out.items = out.items.map(tidy);
+  if (out.example) out.example = tidy(out.example);
   return out;
 }
 
