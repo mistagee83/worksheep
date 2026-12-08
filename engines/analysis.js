@@ -191,7 +191,8 @@ export function buildAnalysis(answer, data) {
       students: devices.length,
       nicknames: devices.map((d) => nick.get(d) ?? ''),
       devices,
-      examples: p.examples.map((id) => byId.get(id)).map((g) => ({ block: g.block, item: g.item, text: g.context, answer: g.answer, key: g.key, students: g.devices.length })),
+      // The devices of an example let a row delete (and the 12-month clean-up) take out an answer nobody else gave.
+      examples: p.examples.map((id) => byId.get(id)).map((g) => ({ block: g.block, item: g.item, text: g.context, answer: g.answer, key: g.key, students: g.devices.length, devices: [...g.devices] })),
       items,
     };
   });
@@ -213,13 +214,29 @@ export function mockAnalysis(data, points = 0) {
   };
 }
 
-/** The patterns without one device's nickname (its results row was deleted, SPEC 8.3); the counts stay. */
+/**
+ * The patterns without one device (its results row was deleted, SPEC 8.3, or its attempts expired, SPEC 10):
+ * its nickname and device id go, and so does an example that only this device gave (the student's own wrong
+ * answer). An example stored before examples had devices (2026-12-08) goes when it had a single student and the
+ * pattern had this device: it may be this student's answer. The counts stay (the analysis was made with them).
+ */
 export function withoutDevice(patterns, deviceUid) {
   return (patterns ?? []).map((p) => {
+    const had = (p.devices ?? []).includes(deviceUid);
     const keep = (p.devices ?? []).map((d, i) => [d, p.nicknames?.[i]]).filter(([d]) => d !== deviceUid);
-    return { ...p, devices: keep.map(([d]) => d), nicknames: keep.map(([, n]) => n) };
+    const examples = (p.examples ?? []).flatMap((x) => {
+      if (Array.isArray(x.devices)) {
+        const left = x.devices.filter((d) => d !== deviceUid);
+        return left.length ? [{ ...x, devices: left }] : [];
+      }
+      return had && (x.students ?? 1) <= 1 ? [] : [x];
+    });
+    return { ...p, devices: keep.map(([d]) => d), nicknames: keep.map(([, n]) => n), examples };
   });
 }
+
+/** The patterns without several devices (withoutDevice for each). */
+export const withoutDevices = (patterns, deviceUids) => [...deviceUids].reduce((ps, d) => withoutDevice(ps, d), patterns ?? []);
 
 // ---- the follow-up worksheet (SPEC 8.5) ----------------------------------------------------------------------
 

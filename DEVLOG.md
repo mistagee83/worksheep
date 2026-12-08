@@ -731,3 +731,20 @@ András kérése: a „Making your worksheet…” nem nyugtat meg, és sokáig 
 **Hogyan ellenőriztem:** `npm test` 113/113; új teszt: `open-gap`, `word-form`, `error-hunt` mintával az ismétlődő válasz `stamp()` nélkül elbukik, vele átmegy, az első válasz marad. Emulátorban és élesben nem próbáltam.
 
 **Élesítés:** functions-deploy kell; minden blokkgenerálás ezen megy át: `wsCreateWorksheet`, `wsSwapBlock`, `wsFollowUp`, és a saját anyagos generálás és csere.
+
+## 2026-12-08 – Javítás: megőrzés a 12 hónap után is (audit X-3)
+
+**Hiba (hub `docs/security-audit-2026-11-29.md`, X-3):** a kitöltéseket a TTL 12 hónap után törli, de a kiadás `nicks` térképe és az elemzések (becenév, eszközazonosító, a diákok hibás válaszai a példákban) örökre maradtak. A sortörlés (`wsDeleteAttempt`) a becenevet kivette, de az elemzés példájában a diák saját válasza maradt.
+
+**Mi készült:**
+- `functions/cleanup.js`: `wsCleanup`, ütemezett, naponta 03:30 (Europe/Budapest, europe-west1, Potluck `plCleanup` mintája). `lastAttemptAt <= sweepBefore(now)` lekérdezés, lapozva (100); kiadásonként a `retentionPlan()` dönt. Ha egy eszköznek nem maradt kitöltése: `nicks.<uid>` törlés, az elemzésekből `withoutDevices()`; ha a kiadásnak egy sem: elemzések törlése, `nicks: {}`, `finished: 0`, `lastAttemptAt` törlés (többet nem olvassa), `purgedAt`. A lejárt, de a TTL-től még meg nem kapott kitöltést is törli.
+- `engines/editions.js`: `sweepBefore`, `expiresAt`, `mayHaveExpired`, `retentionPlan` (tiszta logika).
+- `engines/analysis.js`: a példák `devices[]`-t kapnak (`buildAnalysis`); a `withoutDevice` kiveszi a csak az adott eszköz adta példát is (régi, `devices` nélküli példánál: ha egy diák adta, és a minta tartalmazta az eszközt); új `withoutDevices`.
+- `functions/editions.js`: a `wsDeleteAttempt` tranzakcióban fut (egy közben induló kitöltés nem maradhat becenév nélkül).
+- SPEC 10. (adatmodell, Megőrzés) frissítve.
+
+**Hogyan ellenőriztem:** `npm test` 117/117 (4 új teszt). Firestore-emulátorban egy ideiglenes szkripttel: részleges kiadás (az egyik diák lejárt) → az ő beceneve, kitöltése, példája kikerült, a másiké maradt; teljesen lejárt kiadás → elemzés törölve, `nicks` üres, `lastAttemptAt` nincs; fiatal kiadást nem olvasott; második futás ugyanazon a napon nem írt semmit.
+
+**Nem ellenőriztem:** élesben; a functions-emulátorban az ütemezőt (csak a függvényt hívtam).
+
+**Élesítés:** `firebase deploy --only functions:worksheep` (új `wsCleanup`, módosított `wsDeleteAttempt`, `wsAnalyze` a példák eszközeivel), András jóváhagyásával. Hub-oldalon index nem kell (egymezős tartomány a `wsEditions.lastAttemptAt`-on).

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   ANALYSIS_MIN, MAX_GROUPS, cleanText, answerText, itemContext, mistakeData, mistakeLines, seedList, analysisSchema, checkAnalysis,
-  buildAnalysis, mockAnalysis, withoutDevice, checkFollowUp, typesOf, followUpTitle, focusLines,
+  buildAnalysis, mockAnalysis, withoutDevice, withoutDevices, checkFollowUp, typesOf, followUpTitle, focusLines,
 } from '../engines/analysis.js';
 import { validate } from '../engines/blocks/common.js';
 import { scoreBlock } from '../engines/blocks/index.js';
@@ -123,11 +123,28 @@ test('the stored analysis: students and examples worked out from the answers, mo
   assert.deepEqual(a[0].nicknames, ['Anna', 'Ben']);
   assert.deepEqual(a[0].devices, ['dev-a', 'dev-b']);
   assert.equal(a[0].tip, 'Tip B.');
-  assert.deepEqual(a[0].examples[0], { block: 0, item: '1', text: B1[0].items[0].prompt, answer: 'have visited', key: 'visited', students: 2 });
+  assert.deepEqual(a[0].examples[0], { block: 0, item: '1', text: B1[0].items[0].prompt, answer: 'have visited', key: 'visited', students: 2, devices: ['dev-a', 'dev-b'] });
   assert.deepEqual(a[0].items, [{ block: 0, item: '1' }]);
   const gone = withoutDevice(a, 'dev-a');
   assert.deepEqual(gone[0].nicknames, ['Ben']);
   assert.equal(gone[0].students, 2);
+  assert.deepEqual(gone[0].examples[0].devices, ['dev-b']); // Ben gave it too: the example stays
+});
+
+test('a deleted or expired student leaves the analysis: nickname, device id and the examples only they gave', () => {
+  const ex = (answer, devices) => ({ block: 0, item: '1', text: 'x', answer, key: 'k', students: devices.length, devices });
+  const p = [{ name: 'P', tip: 't', points: [], students: 3, nicknames: ['Anna', 'Ben', 'Cy'], devices: ['a', 'b', 'c'],
+    examples: [ex('only Anna', ['a']), ex('Anna and Ben', ['a', 'b'])], items: [] }];
+  const [one] = withoutDevice(p, 'a');
+  assert.deepEqual(one.examples.map((x) => [x.answer, x.devices]), [['Anna and Ben', ['b']]]);
+  assert.equal(one.students, 3);
+  const [all] = withoutDevices(p, ['a', 'b', 'c']);
+  assert.deepEqual([all.devices, all.nicknames, all.examples], [[], [], []]);
+  // An example stored before examples had devices: a single-student one goes with any student of the pattern.
+  const legacy = [{ ...p[0], examples: [{ ...ex('one', []), students: 1, devices: undefined }, { ...ex('two', []), students: 2, devices: undefined }] }];
+  assert.deepEqual(withoutDevice(legacy, 'b')[0].examples.map((x) => x.answer), ['two']);
+  assert.deepEqual(withoutDevice(legacy, 'zz')[0].examples.map((x) => x.answer), ['one', 'two']); // not in the pattern
+  assert.deepEqual(withoutDevices(undefined, ['a']), []);
 });
 
 test('seed list for the prompt: numbered points or words', () => {

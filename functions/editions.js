@@ -153,24 +153,28 @@ export const wsUpdateEdition = callable(async (req) => {
   return { ok: true };
 });
 
-/** { editionId, deviceUid } → { deleted }. Deletes one row of the results: every attempt of that device. */
+/**
+ * { editionId, deviceUid } → { deleted }. Deletes one row of the results: every attempt of that device, its
+ * nickname, and its traces in the stored analyses (nickname, device id, the examples only it gave). In one
+ * transaction, so a student starting again at the same moment cannot keep an attempt without a nickname.
+ */
 export const wsDeleteAttempt = callable(async (req) => {
   const me = teacher(req);
   const d = req.data ?? {};
   const { ref } = await ownEdition(d.editionId, me.uid);
   if (!uidOk(d.deviceUid)) fail('invalid-argument', 'bad-request');
-  const snap = await attemptsOf(ref.id).where('deviceUid', '==', d.deviceUid).get();
-  const finished = snap.docs.filter((x) => x.get('finishedAt')).length;
-  const analyses = await ref.collection('analysis').get();
-  const batch = fs().batch();
-  for (const x of snap.docs) batch.delete(x.ref);
-  // The nickname leaves the stored analyses too (the counts stay: the analysis was made with this student).
-  for (const a of analyses.docs) {
-    if ((a.get('patterns') ?? []).some((p) => (p.devices ?? []).includes(d.deviceUid))) batch.update(a.ref, { patterns: withoutDevice(a.get('patterns'), d.deviceUid) });
-  }
-  batch.update(ref, { [`nicks.${d.deviceUid}`]: FieldValue.delete(), finished: FieldValue.increment(-finished), updatedAt: FieldValue.serverTimestamp() });
-  await batch.commit();
-  return { deleted: snap.size };
+  return fs().runTransaction(async (tx) => {
+    const snap = await tx.get(attemptsOf(ref.id).where('deviceUid', '==', d.deviceUid));
+    const analyses = await tx.get(ref.collection('analysis'));
+    const finished = snap.docs.filter((x) => x.get('finishedAt')).length;
+    for (const x of snap.docs) tx.delete(x.ref);
+    // The counts stay in the analyses: they were made with this student.
+    for (const a of analyses.docs) {
+      if ((a.get('patterns') ?? []).some((p) => (p.devices ?? []).includes(d.deviceUid))) tx.update(a.ref, { patterns: withoutDevice(a.get('patterns'), d.deviceUid) });
+    }
+    tx.update(ref, { [`nicks.${d.deviceUid}`]: FieldValue.delete(), finished: FieldValue.increment(-finished), updatedAt: FieldValue.serverTimestamp() });
+    return { deleted: snap.size };
+  });
 });
 
 // ---- the student: open, start, save (SPEC 8.2) --------------------------------------------------------------

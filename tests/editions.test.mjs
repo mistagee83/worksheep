@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   CODE_ALPHABET, CODE_LENGTH, isCode, normaliseCode, randomCode, checkLabel, normaliseNick, nickKey, uniqueNick,
   checkShare, closesAtFor, isOpen, HOMEWORK_DAYS, ROOM_HOURS, cleanAnswers, students, missedItems, resultsCsv, durationOf, fmtDuration, deleteAtFrom, vaultOf, itemText, itemKey, NICK_MAX,
+  sweepBefore, expiresAt, mayHaveExpired, retentionPlan,
 } from '../engines/editions.js';
 import { scoreBlock } from '../engines/blocks/index.js';
 
@@ -150,4 +151,50 @@ test('open: status open and before the closing time; no closing time means close
   assert.equal(isOpen({ status: 'open', closesAt: new Date(now + 5) }, now), true);
   assert.equal(isOpen({ status: 'open', closesAt: { _seconds: now / 1000 + 60 } }, now), true);
   assert.equal(isOpen({ status: 'open', closesAt: new Date(now + 5).toISOString() }, now), true);
+});
+
+// ---- retention (SPEC 10, 14/8; audit X-3) -------------------------------------------------------------------
+
+const DAY = 86400e3;
+const T0 = Date.UTC(2026, 0, 10); // an edition opened on 10 Jan 2026, homework for 30 days
+const ed = (over = {}) => ({ status: 'closed', openedAt: new Date(T0), closesAt: new Date(T0 + 30 * DAY), nicks: { devA: 'Anna', devB: 'Ben' }, ...over });
+const att = (id, deviceUid, startedMs, finished = true) => ({ id, deviceUid, startedAt: new Date(startedMs), deleteAt: deleteAtFrom(new Date(startedMs)), ...(finished ? { finishedAt: new Date(startedMs + 600e3) } : {}) });
+
+test('retention: the clean-up query reaches every edition whose first attempt may have expired', () => {
+  const now = new Date(Date.UTC(2027, 0, 10, 3));
+  const bound = sweepBefore(now).getTime();
+  // An edition opened exactly 12 months ago whose last attempt came at the end of a 30-day homework.
+  assert.ok(T0 + 30 * DAY <= bound);
+  // An edition whose last attempt is a year and a day younger is not read yet.
+  assert.ok(T0 + 33 * DAY > bound);
+  assert.equal(mayHaveExpired(ed(), now.getTime()), true);
+  assert.equal(mayHaveExpired(ed({ openedAt: new Date(T0 + 5 * DAY) }), now.getTime()), false);
+  assert.equal(mayHaveExpired({ createdAt: new Date(T0) }, now.getTime()), true); // no openedAt: createdAt
+  assert.equal(mayHaveExpired({}, now.getTime()), true); // nothing known: look
+  assert.equal(expiresAt({ startedAt: new Date(T0) }), deleteAtFrom(new Date(T0)).getTime()); // an attempt without deleteAt
+});
+
+test('retention: a device with no attempt left leaves; the others stay; an open edition is skipped', () => {
+  const attempts = [att('devA_1', 'devA', T0 + DAY), att('devA_2', 'devA', T0 + 2 * DAY, false), att('devB_1', 'devB', T0 + 20 * DAY)];
+  const now = deleteAtFrom(new Date(T0 + 2 * DAY)).getTime(); // Anna's attempts are due, Ben's is not
+  const p = retentionPlan(ed(), attempts, now);
+  assert.deepEqual(p, { skip: false, expired: ['devA_1', 'devA_2'], gone: ['devA'], purge: false, finished: 1 });
+  // Already deleted by the TTL: the nickname still goes.
+  assert.deepEqual(retentionPlan(ed(), attempts.slice(2), now).gone, ['devA']);
+  // Nothing due: nothing to do.
+  const early = retentionPlan(ed(), attempts, T0 + 300 * DAY);
+  assert.deepEqual([early.expired, early.gone, early.purge], [[], [], false]);
+  assert.equal(retentionPlan(ed({ status: 'open', closesAt: new Date(now + DAY) }), attempts, now).skip, true);
+});
+
+test('retention: an edition with no attempt left is purged', () => {
+  const attempts = [att('devA_1', 'devA', T0 + DAY), att('devB_1', 'devB', T0 + 20 * DAY)];
+  const now = deleteAtFrom(new Date(T0 + 20 * DAY)).getTime();
+  const p = retentionPlan(ed(), attempts, now);
+  assert.equal(p.purge, true);
+  assert.deepEqual(p.expired, ['devA_1', 'devB_1']);
+  assert.deepEqual(p.gone.sort(), ['devA', 'devB']);
+  assert.equal(p.finished, 0);
+  // The TTL got there first: still purged, every nickname goes.
+  assert.deepEqual(retentionPlan(ed(), [], now), { skip: false, expired: [], gone: ['devA', 'devB'], purge: true, finished: 0 });
 });

@@ -62,6 +62,57 @@ export function deleteAtFrom(from = new Date()) {
   return d;
 }
 
+// ---- retention (SPEC 10, 14/8) -----------------------------------------------------------------------------
+
+/**
+ * The daily clean-up (functions/cleanup.js) finishes what the attempts' TTL starts: when a device has no
+ * attempt left, its nickname leaves the edition's `nicks` and the analyses; when an edition has no attempt
+ * left, its analyses go and `nicks` is emptied. Every attempt starts while the edition is open (at most
+ * HOMEWORK_DAYS.max days), so an edition needs a look only from its opening + 12 months to its last attempt
+ * + 12 months: the clean-up asks for `lastAttemptAt` before sweepBefore(now) and skips the ones mayHaveExpired()
+ * says no to. A finished edition loses `lastAttemptAt`, so it is never read again.
+ */
+export const SWEEP_MARGIN_DAYS = 1; // the month arithmetic of deleteAtFrom is not an exact inverse
+
+/** The clean-up's query bound on `lastAttemptAt`: editions whose first attempts may have expired by `now`. */
+export function sweepBefore(now = new Date()) {
+  const d = new Date(now.getTime());
+  d.setUTCMonth(d.getUTCMonth() - KEEP_MONTHS);
+  return new Date(d.getTime() + (HOMEWORK_DAYS.max + SWEEP_MARGIN_DAYS) * 86400e3);
+}
+
+/** When an attempt goes: its deleteAt, or (without one) 12 months after it started. */
+export const expiresAt = (a) => (a?.deleteAt ? ms(a.deleteAt) : deleteAtFrom(new Date(ms(a?.startedAt))).getTime());
+
+/** Whether any attempt of an edition can have expired by `now` (none starts before the edition opened). */
+export function mayHaveExpired(e, now = Date.now()) {
+  const from = ms(e?.openedAt) || ms(e?.createdAt);
+  return !from || deleteAtFrom(new Date(from)).getTime() <= now + SWEEP_MARGIN_DAYS * 86400e3;
+}
+
+/**
+ * What the clean-up does with one edition, given its attempts ({ id, deviceUid, deleteAt, startedAt,
+ * finishedAt }): { skip } for an open edition; else { expired: [attempt ids to delete now, in case the TTL
+ * has not got to them yet], gone: [device ids with no attempt left], purge: no attempt left at all,
+ * finished: the finished attempts that stay }.
+ */
+export function retentionPlan(e, attempts, now = Date.now()) {
+  if (isOpen(e, now)) return { skip: true, expired: [], gone: [], purge: false, finished: null };
+  const expired = [];
+  const kept = new Set();
+  let finished = 0;
+  for (const a of attempts) {
+    if (expiresAt(a) <= now) expired.push(a.id);
+    else {
+      kept.add(a.deviceUid);
+      if (a.finishedAt) finished += 1;
+    }
+  }
+  const devices = new Set([...Object.keys(e?.nicks ?? {}), ...attempts.map((a) => a.deviceUid)]);
+  const gone = [...devices].filter((d) => d && !kept.has(d));
+  return { skip: false, expired, gone, purge: kept.size === 0, finished };
+}
+
 /** The edition label: optional, at most LABEL_MAX characters after trimming. */
 export function checkLabel(input) {
   if (input === undefined || input === null) return { ok: true, value: '' };
