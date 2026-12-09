@@ -12,12 +12,12 @@ import { samples } from './samples.js';
 import { usableTopic, ensureSeed } from './topics.js';
 import { BLOCK_TYPES } from './engines/blocks/index.js';
 import { decide, decideAll, retirees } from './engines/pool.js';
-import { subtopicFor, seedLines, seedEntries } from './engines/topics.js';
+import { subtopicFor, seedLines, seedEntries, contextLines } from './engines/topics.js';
 import {
-  checkRequest, blockKeyOf, modelSchema, pickSamples, sampleForPrompt, sentencesOf, stamp, checkGenerated,
+  checkRequest, slotsOf, modelSchema, pickSamples, sampleForPrompt, sentencesOf, stamp, checkGenerated,
   fill, avoidList, repairNote, mockBlock, usageOf, sumUsage, TEXT_FORMS, textFormLine,
 } from './engines/generate.js';
-import { checkLook } from './engines/worksheet.js';
+import { checkLook, sheetTitle } from './engines/worksheet.js';
 import { createFromSource } from './source.js';
 
 const GEMINI_KEY = defineSecret('WS_GEMINI_API_KEY');
@@ -64,6 +64,7 @@ export async function earlierSentences(key) {
 /**
  * Generates one checked block. `taken` = sentences the block must not repeat. Throws when both attempts fail.
  * req: { type, kind, level, topicId, topic (name), textForm, seed (prompt lines), points (seed entry count),
+ *   context? (a mixed sheet's grammar block: the vocabulary topic's lines, SPEC 5.6),
  *   request? ('block', or 'follow-up' with focus: the mistakes to practise, SPEC 8.5) }.
  * `extraCheck(block)` → more errors for the repair round (the copy check of the teacher's material, SPEC 5.5).
  * Returns { block, usage, attempts }.
@@ -82,6 +83,7 @@ export async function generateBlock(req, taken, mockN = 1, extraCheck = null) {
     avoid: avoidList(taken),
     textForm: req.textForm ?? '',
     seed: req.seed ?? '',
+    context: req.context ?? '',
     focus: req.focus ?? '',
   };
   const request = req.request ?? 'block';
@@ -122,6 +124,30 @@ export const progress = (req, res) => (i) => {
   try { res.sendChunk({ ready: i }); } catch (e) { console.warn('progress chunk', e?.message); }
 };
 
+/**
+ * The generation request of one block (SPEC 5.4, 5.6): the topic seed (a vocab block gets a situation of its own)
+ * and, for a mixed sheet's grammar block, the vocabulary topic as context with a situation of its own.
+ * s: { i, type, kind, topicId }; types: the sheet's block types (text forms differ per text block).
+ */
+export function blockRequest(s, { level, topic, seed, ctx = null, ctxSeed = null, types, offset = 0, subOffset = 0 }) {
+  const sub = subtopicFor(seed, s.kind, s.i, subOffset);
+  const ctxSub = ctx ? subtopicFor(ctxSeed, 'vocab', s.i, subOffset) : '';
+  return {
+    level, kind: s.kind, topicId: s.topicId, type: s.type, topic: topic.name,
+    textForm: textFormLine(types, s.i, offset), seed: seedLines(s.kind, seed, sub), points: seedEntries(s.kind, seed).length,
+    context: ctx ? contextLines(ctx.name, ctxSeed, ctxSub) : '', subtopic: sub || ctxSub || null,
+  };
+}
+
+/** Seeds made at most once per topic within one call (a mixed sheet's blocks share two topics). */
+export const seedCache = (level) => {
+  const got = new Map();
+  return (topic) => {
+    if (!got.has(topic.id)) got.set(topic.id, ensureSeed(topic, level));
+    return got.get(topic.id);
+  };
+};
+
 export const wsCreateWorksheet = callable(async (req, res) => {
   const me = teacher(req);
   const tell = progress(req, res);
@@ -132,15 +158,20 @@ export const wsCreateWorksheet = callable(async (req, res) => {
   const v = r.value;
   const look = checkLook(req.data?.look ?? {});
   if (!look.ok) fail('invalid-argument', 'bad-request', { errors: look.errors });
-  const topic = await usableTopic(v.topicId, me.uid, v);
+  // A mixed sheet (SPEC 5.6): a grammar topic and a vocabulary topic at the same level.
+  const mixed = v.kind === 'mixed';
+  const topic = await usableTopic(v.topicId, me.uid, { kind: mixed ? 'grammar' : v.kind, level: v.level });
+  const ctx = mixed ? await usableTopic(v.contextTopicId, me.uid, { kind: 'vocab', level: v.level }) : null;
   // A merged topic (SPEC 12) gives its target: the new sheet and its keys use the target's id.
   v.topicId = topic.id;
+  if (ctx) v.contextTopicId = ctx.id;
+  const topicOf = (id) => (ctx && id === ctx.id ? ctx : topic);
   const sheetRef = fs().collection('wsWorksheets').doc();
   const seenRef = fs().doc(`wsSeen/${me.uid}`);
 
   return withCredits(me.uid, 'worksheet', sheetRef.id, async (spend) => {
     // 1. The pool decision for every block (SPEC 5.1), a key's blocks in sheet order.
-    const slots = v.blocks.map((type, i) => ({ i, type, key: blockKeyOf({ ...v, type }) }));
+    const slots = slotsOf(v);
     const keys = [...new Set(slots.map((s) => s.key))];
     const seenKeys = (await seenRef.get()).get('keys') ?? {};
     const actives = new Map(await Promise.all(keys.map(async (k) => [k, (await activeQuery(k).get()).docs.map((d) => d.id)])));
@@ -150,18 +181,21 @@ export const wsCreateWorksheet = callable(async (req, res) => {
     }
     for (const s of slots) if (s.plan.action === 'serve') tell(s.i);
 
-    // 2. Generate what the pool cannot serve. The seed is made once per topic and level, on first need.
+    // 2. Generate what the pool cannot serve. A seed is made once per topic and level, on first need.
     const toMake = slots.filter((s) => s.plan.action === 'generate');
-    const seed = toMake.length ? await ensureSeed(topic, v.level) : null;
+    const seedOf = seedCache(v.level);
     const offset = Math.floor(Math.random() * TEXT_FORMS.length);
     const subOffset = Math.floor(Math.random() * 6);
     const chains = new Map();
     await Promise.all(toMake.map((s) => {
-      const sub = subtopicFor(seed, v.kind, s.i, subOffset);
-      const breq = { ...v, type: s.type, topic: topic.name, textForm: textFormLine(v.blocks, s.i, offset), seed: seedLines(v.kind, seed, sub), points: seedEntries(v.kind, seed).length };
       const run = (chains.get(s.key) ?? earlierSentences(s.key)).then(async ({ taken, n }) => {
+        const t = topicOf(s.topicId);
+        const breq = blockRequest(s, {
+          level: v.level, topic: t, seed: await seedOf(t), types: v.blocks, offset, subOffset,
+          ...(s.contextTopicId ? { ctx, ctxSeed: await seedOf(ctx) } : {}),
+        });
         const out = await generateBlock(breq, taken, n);
-        Object.assign(s, out, { subtopic: sub || null, ref: fs().collection(`wsBlockKeys/${s.key}/versions`).doc() });
+        Object.assign(s, out, { subtopic: breq.subtopic, ref: fs().collection(`wsBlockKeys/${s.key}/versions`).doc() });
         tell(s.i);
         return { taken: [...taken, ...sentencesOf(out.block)], n: n + 1 };
       });
@@ -201,13 +235,14 @@ export const wsCreateWorksheet = callable(async (req, res) => {
         for (const id of retire) tx.update(fs().doc(`wsBlockKeys/${k}/versions/${id}`), { status: 'retired', retiredAt: now });
         const [first] = slots.filter((s) => s.key === k);
         tx.set(fs().doc(`wsBlockKeys/${k}`), {
-          level: v.level, kind: v.kind, topicId: v.topicId, type: first.type,
+          level: v.level, kind: first.kind, topicId: first.topicId, type: first.type,
+          ...(first.contextTopicId ? { contextTopicId: first.contextTopicId } : {}),
           activeCount: act.length - retire.length + made.length, updatedAt: now,
         }, { merge: true });
         for (const s of made) {
           tx.set(s.ref, {
             block: s.block, status: 'active', reports: 0, createdAt: now, createdBy: me.uid, subtopic: s.subtopic,
-            model: isMock() ? 'mock' : MODEL, promptVersion: promptVersionOf(s.type, v.kind), usage: s.usage, attempts: s.attempts,
+            model: isMock() ? 'mock' : MODEL, promptVersion: promptVersionOf(s.type, s.kind), usage: s.usage, attempts: s.attempts,
           });
         }
         const got = slots.filter((s) => s.key === k).map((s) => (s.plan.action === 'serve' ? out.get(s.i).id : s.ref.id));
@@ -216,10 +251,11 @@ export const wsCreateWorksheet = callable(async (req, res) => {
       const fromPool = out.size;
       tx.set(statsRef(), {
         sheets: FieldValue.increment(1), blocksServed: FieldValue.increment(fromPool),
-        blocksGenerated: FieldValue.increment(slots.length - fromPool), updatedAt: now,
+        blocksGenerated: FieldValue.increment(slots.length - fromPool), ...(mixed ? { mixedSheets: FieldValue.increment(1) } : {}), updatedAt: now,
       }, { merge: true });
       tx.set(sheetRef, {
-        owner: me.uid, title: topic.name, level: v.level, kind: v.kind, topicId: v.topicId, topic: topic.name,
+        owner: me.uid, title: sheetTitle(topic.name, ctx?.name), level: v.level, kind: v.kind, topicId: v.topicId, topic: topic.name,
+        ...(mixed ? { contextTopicId: ctx.id, contextTopic: ctx.name } : {}),
         blocks: slots.map((s) => ({ key: s.key, version: s.plan.action === 'serve' ? out.get(s.i).id : s.ref.id, from: s.plan.action === 'serve' ? 'pool' : 'new' })),
         skin: look.value.skin, game: noImageYet(look.value.game), vault: look.value.vault, origin: 'pool', swaps: 0, editions: 0,
         creditLedgerId: spend.ledgerId, createdAt: now, updatedAt: now,

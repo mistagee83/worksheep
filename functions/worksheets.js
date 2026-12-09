@@ -4,11 +4,10 @@
 import { defineSecret } from 'firebase-functions/params';
 import { callable, fail, fs, teacher, limit, FieldValue, statsRef } from './common.js';
 import { ModelUnavailableError, MODEL, isMock } from './llm.js';
-import { usableTopic, ensureSeed } from './topics.js';
-import { withCredits, generateBlock, earlierSentences, activeQuery, ms, promptVersionOf } from './generate.js';
+import { usableTopic } from './topics.js';
+import { withCredits, generateBlock, earlierSentences, activeQuery, ms, promptVersionOf, blockRequest, seedCache } from './generate.js';
 import { decide, retirees } from './engines/pool.js';
-import { subtopicFor, seedLines, seedEntries } from './engines/topics.js';
-import { TEXT_FORMS, textFormLine } from './engines/generate.js';
+import { TEXT_FORMS, keyParts } from './engines/generate.js';
 import { checkLook, checkTitle, swapCost, rewardPath, REWARD_IMAGE_MAX, REWARD_IMAGE_TYPE } from './engines/worksheet.js';
 import { swapSourceBlock } from './source.js';
 import { getStorage } from 'firebase-admin/storage';
@@ -40,12 +39,6 @@ async function ownSheet(id, uid) {
 /** Whether a sheet has an edition (F5): a shared sheet keeps its blocks (SPEC 3.2) and is not deleted. */
 async function hasEditions(id) {
   return !(await fs().collection('wsEditions').where('worksheetId', '==', id).limit(1).get()).empty;
-}
-
-/** level_kind_topicId_type → its parts (the topic id has no underscore, SPEC 1). */
-export function keyParts(key) {
-  const [level, kind, topicId, type] = String(key).split('_');
-  return { level: level?.toUpperCase(), kind, topicId, type };
 }
 
 // ---- title and look ----------------------------------------------------------------------------------------
@@ -189,15 +182,17 @@ export const wsSwapBlock = callable(async (req) => {
     let made = null;
     if (plan.action === 'generate') {
       const topic = await usableTopic(p.topicId, me.uid, { kind: p.kind, level: p.level }, { follow: false });
-      const seed = await ensureSeed(topic, p.level);
+      // A mixed sheet's grammar block keeps its vocabulary topic as context (SPEC 5.6).
+      const ctx = p.contextTopicId ? await usableTopic(p.contextTopicId, me.uid, { kind: 'vocab', level: p.level }, { follow: false }) : null;
+      const seedOf = seedCache(p.level);
       const types = blocks.map((b) => keyParts(b.key).type);
-      const sub = subtopicFor(seed, p.kind, index, Math.floor(Math.random() * 6));
-      const breq = {
-        level: p.level, kind: p.kind, topicId: p.topicId, type: p.type, topic: topic.name,
-        textForm: textFormLine(types, index, Math.floor(Math.random() * TEXT_FORMS.length)), seed: seedLines(p.kind, seed, sub), points: seedEntries(p.kind, seed).length,
-      };
+      const breq = blockRequest({ i: index, type: p.type, kind: p.kind, topicId: p.topicId }, {
+        level: p.level, topic, seed: await seedOf(topic), types,
+        offset: Math.floor(Math.random() * TEXT_FORMS.length), subOffset: Math.floor(Math.random() * 6),
+        ...(ctx ? { ctx, ctxSeed: await seedOf(ctx) } : {}),
+      });
       const { taken, n } = await earlierSentences(key);
-      made = { ...(await generateBlock(breq, taken, n)), subtopic: sub || null, ref: fs().collection(`wsBlockKeys/${key}/versions`).doc() };
+      made = { ...(await generateBlock(breq, taken, n)), subtopic: breq.subtopic, ref: fs().collection(`wsBlockKeys/${key}/versions`).doc() };
     }
 
     // 3. Save in one transaction (the pool and the sheet are read again).
@@ -213,7 +208,8 @@ export const wsSwapBlock = callable(async (req) => {
         const retire = retirees(act, 1);
         for (const id of retire) tx.update(fs().doc(`wsBlockKeys/${key}/versions/${id}`), { status: 'retired', retiredAt: now });
         tx.set(fs().doc(`wsBlockKeys/${key}`), {
-          level: p.level, kind: p.kind, topicId: p.topicId, type: p.type, activeCount: act.length - retire.length + 1, updatedAt: now,
+          level: p.level, kind: p.kind, topicId: p.topicId, type: p.type, ...(p.contextTopicId ? { contextTopicId: p.contextTopicId } : {}),
+          activeCount: act.length - retire.length + 1, updatedAt: now,
         }, { merge: true });
         tx.set(made.ref, {
           block: made.block, status: 'active', reports: 0, createdAt: now, createdBy: me.uid, subtopic: made.subtopic,

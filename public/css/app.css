@@ -133,6 +133,12 @@ input:focus-visible, textarea:focus-visible { outline: 3px solid var(--c-focus);
 .chosen { display: grid; gap: var(--space-2); }
 .chosen-row { display: flex; align-items: center; gap: var(--space-3); padding: 6px 6px 6px 10px; background: var(--cream); border: 1px solid var(--sand); border-radius: var(--radius-pill); }
 .chosen-name { flex: 1; min-width: 0; font: var(--text-label); }
+/* A mixed sheet (SPEC 5.6): every block row has a Grammar / Vocabulary switch; on a phone it takes a line of its own. */
+.chosen-row--mixed { flex-wrap: wrap; row-gap: 6px; }
+.seg--small { gap: 4px; flex-wrap: nowrap; }
+.seg--small button { min-height: 36px; padding: 4px 12px; font-size: 14px; }
+@media (max-width: 560px) { .chosen-row--mixed { border-radius: var(--radius); } .chosen-row--mixed .seg--small { order: 3; flex-basis: 100%; padding-left: 30px; } }
+.topic-two { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--sand); }
 .types { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 .type-btn {
   width: 100%; height: 100%; display: grid; gap: 2px; text-align: left; cursor: pointer; padding: 10px 14px;

@@ -203,13 +203,13 @@ A tanár egy tankönyvoldal képernyőképéből, fotójából vagy PDF-ből ké
 Nyelvtan és szókincs egy lapon, a nyelvtan a szókincs témájában.
 
 - **Témák:** a tanár egy grammar és egy vocab témát választ ugyanazon a szinten (pl. B1 present perfect + travel). A lap címe alapból „<grammar téma>: <vocab téma>”.
-- **Blokkok:** a 4. lépésben blokkonként a tanár dönti el, grammar vagy vocab legyen (3–6 blokk, mint máskor).
+- **Blokkok:** a 4. lépésben blokkonként a tanár dönti el, grammar vagy vocab legyen (3–6 blokk, mint máskor). Legalább egy grammar és egy vocab blokk kell (F10, egy sorban visszafordítható); az új blokk a kevesebbszer szereplő fajtát kapja.
   - A **vocab blokk** a sima vocab kulcs (5.1), a meglévő készletből.
-  - A **mixed grammar blokk** a nyelvtani témát gyakoroltatja, de a mondatai a vocab téma témamagjának szavaira és helyzeteire épülnek. Kulcsa: szint + grammar + nyelvtani téma + feladattípus + kontextus-téma; saját készlete van (5.1 szabályai, legfeljebb 10 verzió), a sima grammar blokkokkal nem keveredik.
-- **Prompt:** a `block.md` új verziója; a mixed grammar blokk bemenete a nyelvtani témamag és a vocab témamag. A kimenet ugyanúgy `check()`-en megy át.
+  - A **mixed grammar blokk** a nyelvtani témát gyakoroltatja, de a mondatai a vocab téma témamagjának szavaira és helyzeteire épülnek. Kulcsa: szint + grammar + nyelvtani téma + feladattípus + kontextus-téma; saját készlete van (5.1 szabályai, legfeljebb 10 verzió), a sima grammar blokkokkal nem keveredik. Kulcsalak (F10): `<szint>_grammar_<nyelvtani téma>_<típus>_<vocab téma>` (a témaazonosítóban nincs aláhúzás, így visszabontható); a `wsBlockKeys` dokumentumon `contextTopicId`. Elemei csak a nyelvtani pontokra hivatkoznak (`points`).
+- **Prompt:** a `block.md` v6 (és a `follow-up.md` v3) `{{context}}` helye; a mixed grammar blokknál ide kerül a vocab téma neve, szavai és egy helyzete (`contextLines`, a vocab blokkok helyzeteitől eltérő), sima blokknál üres. A nyelvtani témamag a megszokott helyén. A kimenet ugyanúgy `check()`-en megy át.
 - **Vault:** bekapcsolva mindkét vault elérhető (Grammar vault és Vocab vault); a lightbulb a blokk fajtája szerinti vaultba mutat (7.2).
 - **Ár, csere:** változatlan (9., 3.2).
-- **Hibaelemzés és follow-up:** ugyanúgy működik; a follow-up mixed lap, és örökli a két témát.
+- **Hibaelemzés és follow-up:** ugyanúgy működik; a follow-up mixed lap, és örökli a két témát. Az elemzés egy számozott listát kap: előbb a nyelvtani pontok, utána a szavak (a minta `points`-a ebben a számozásban, legfeljebb 24). A follow-up blokkjai bármilyen arányban lehetnek grammar vagy vocab (a hibák lehetnek csak egyfajták); az űrlap az eredeti lap blokkjaival és fajtáival töltődik elő; a promptban a mintához tartozó pontok és szavak névvel szerepelnek, nem számmal.
 - **Saját anyag (5.5):** egyfajtájú marad, mixed lap belőle nem készül.
 
 ## 6. Generálás és minőség
@@ -421,7 +421,7 @@ Firestore a közös `mrashub` projektben, `ws`-előtaggal (a Hubbaloo/Potluck mi
 | --- | --- | --- | --- |
 | `wsTopics/{id}` | Témakatalógus | kind, name, aliases[], levels[], seeds{<szint>} (a vault tartalma is, 5.4, 7.2), status (approved, private, banned), owner | function ír; belépett tanár olvassa az `approved`-ot és a saját `private`-ját |
 | `wsSamples/{id}` | Mintablokkok | type, kind, level, block, active | function (admin-callable) ír; kliens nem olvassa |
-| `wsBlockKeys/{key}` | Blokk-kulcsok | level, kind, topicId, type, activeCount | function ír; tanár olvassa |
+| `wsBlockKeys/{key}` | Blokk-kulcsok | level, kind, topicId, type, contextTopicId (csak mixed grammar blokk, 5.6), activeCount | function ír; tanár olvassa |
 | `wsBlockKeys/{key}/versions/{v}` | Blokkverziók | block, status (active, retired, flagged, banned), reports, createdAt, model, promptVersion | function ír; tanár és a kiadás diákja olvassa |
 | `wsSeen/{uid}` | Mit kapott már a tanár | keys{<key>: [verzióazonosítók]} | function ír; nem olvassa kliens |
 | `wsWorksheets/{id}` | A tanár feladatlapjai | owner, title, level, kind (grammar, vocab, mixed), topicId, topic, contextTopicId és contextTopic (mixednél a vocab téma, 5.6), blocks[] (key + version + from, vagy follow-upnál és saját anyagnál maga a blokk), skin, game{streak, levels, trophies (mind logikai), streakGoal, reward{kind: text|link|image, text, url (linknél), image (képnél: a function által tárolt letöltési link)} – a cél és a jutalom csak bekapcsolt streaknél}, vault (logikai, 7.2), origin (pool, follow-up, source), source (follow-upnál: worksheetId, editionId, analysisId, patterns[] – a gyakoroltatott minták neve), seed (saját anyagnál és annak follow-upjánál: a jóváhagyott témamag, 5.5), sourceHashes (ugyanott: az anyag mondatainak ujjlenyomata a piszkozatból, hogy a csere és a follow-up is szűrje a másolást a 24 órás piszkozat után; szöveg nem; 2026-11-30), swaps (elvégzett blokkcserék száma, 3.2), swapLock (a futó csere zárja: id + at – laponként egyszerre egy csere fut, a generálás előtt foglalva; 6 perc után magától felold; 2026-11-29), editions (kiadások száma, F5 tartja karban), lastAttemptAt (F5), createdAt, updatedAt | function hozza létre; a tulajdonos olvassa; címet, kinézetet, játékot `wsUpdateWorksheet`, törlést `wsDeleteWorksheet` |

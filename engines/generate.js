@@ -12,25 +12,72 @@ export const FUNCTION_FIELDS = Object.freeze(['type', 'level', 'kind', 'topicId'
 
 // ---- request ------------------------------------------------------------------------------------------
 
-/** The block key: level + kind + topic + type (SPEC 1, "Fogalmak"). Safe as a Firestore document id. */
-export const blockKeyOf = ({ level, kind, topicId, type }) => `${level}_${kind}_${topicId}_${type}`.toLowerCase();
+/** Kinds of a worksheet (SPEC 3 step 2): one kind, or mixed (grammar in the vocabulary topic, SPEC 5.6). */
+export const SHEET_KINDS = Object.freeze([...KINDS, 'mixed']);
+
+/**
+ * The block key: level + kind + topic + type (SPEC 1, "Fogalmak"). A mixed sheet's grammar block adds its
+ * context topic, the vocabulary topic (SPEC 5.6): its own pool, never mixed with plain grammar blocks.
+ * Topic ids have no underscore, so the parts split back (keyParts). Safe as a Firestore document id.
+ */
+export const blockKeyOf = ({ level, kind, topicId, type, contextTopicId = null }) =>
+  `${level}_${kind}_${topicId}_${type}${contextTopicId ? `_${contextTopicId}` : ''}`.toLowerCase();
+
+/** level_kind_topicId_type[_contextTopicId] → its parts (contextTopicId: null on a plain key). */
+export function keyParts(key) {
+  const [level, kind, topicId, type, contextTopicId] = String(key).split('_');
+  return { level: level?.toUpperCase(), kind, topicId, type, contextTopicId: contextTopicId ?? null };
+}
+
+const topicOk = (id, kind) => TOPIC_ID.test(id) && id.length <= 80 && id.startsWith(`${kind}-`);
 
 /**
  * Checks a worksheet request: { level, kind, topicId, blocks: [type, …] }. The topic is a catalogue id
  * (wsTopics, SPEC 5.2); the function then checks that it exists and fits the level.
+ * A mixed sheet (SPEC 5.6): kind 'mixed', topicId the grammar topic, contextTopicId the vocabulary topic, and
+ * blocks [{ type, kind: 'grammar' | 'vocab' }, …] with at least one of each kind.
+ * value: { level, kind, topicId, contextTopicId (null unless mixed), blocks: [type], kinds: [kind of each block] }.
  */
 export function checkRequest(input) {
   const errors = [];
   const v = input && typeof input === 'object' ? input : {};
+  const mixed = v.kind === 'mixed';
   if (!LEVELS.includes(v.level)) errors.push(`level: not one of ${LEVELS.join(', ')}`);
-  if (!KINDS.includes(v.kind)) errors.push(`kind: not one of ${KINDS.join(', ')}`);
+  if (!SHEET_KINDS.includes(v.kind)) errors.push(`kind: not one of ${SHEET_KINDS.join(', ')}`);
   const topicId = typeof v.topicId === 'string' ? v.topicId : '';
   if (!TOPIC_ID.test(topicId) || topicId.length > 80) errors.push('topicId: not a topic id');
-  else if (KINDS.includes(v.kind) && !topicId.startsWith(`${v.kind}-`)) errors.push('topicId: not a topic of this kind');
-  const blocks = Array.isArray(v.blocks) ? v.blocks : [];
-  if (blocks.length < SHEET_BLOCKS[0] || blocks.length > SHEET_BLOCKS[1]) errors.push(`blocks: ${SHEET_BLOCKS[0]}-${SHEET_BLOCKS[1]} block types`);
-  blocks.forEach((t, i) => { if (!TYPE_IDS.includes(t)) errors.push(`blocks[${i}]: not one of ${TYPE_IDS.join(', ')}`); });
-  return { ok: errors.length === 0, errors, value: { level: v.level, kind: v.kind, topicId, blocks: [...blocks] } };
+  else if (SHEET_KINDS.includes(v.kind) && !topicOk(topicId, mixed ? 'grammar' : v.kind)) errors.push('topicId: not a topic of this kind');
+  const contextTopicId = mixed ? (typeof v.contextTopicId === 'string' ? v.contextTopicId : '') : null;
+  if (mixed && !topicOk(contextTopicId, 'vocab')) errors.push('contextTopicId: not a vocabulary topic id');
+  const list = Array.isArray(v.blocks) ? v.blocks : [];
+  if (list.length < SHEET_BLOCKS[0] || list.length > SHEET_BLOCKS[1]) errors.push(`blocks: ${SHEET_BLOCKS[0]}-${SHEET_BLOCKS[1]} block types`);
+  const blocks = [];
+  const kinds = [];
+  list.forEach((b, i) => {
+    const type = mixed ? b?.type : b;
+    const kind = mixed ? b?.kind : v.kind;
+    if (!TYPE_IDS.includes(type)) errors.push(`blocks[${i}]: not one of ${TYPE_IDS.join(', ')}`);
+    if (mixed && !KINDS.includes(kind)) errors.push(`blocks[${i}].kind: not one of ${KINDS.join(', ')}`);
+    blocks.push(type);
+    kinds.push(kind);
+  });
+  if (mixed && list.length && !KINDS.every((k) => kinds.includes(k))) errors.push('blocks: a mixed sheet needs a grammar block and a vocabulary block');
+  return { ok: errors.length === 0, errors, value: { level: v.level, kind: v.kind, topicId, contextTopicId, blocks, kinds } };
+}
+
+/**
+ * The blocks of a checked request (or a sheet) with their own kind, topic and key (SPEC 5.6). On a mixed
+ * sheet a vocabulary block is a plain vocab block of the vocabulary topic; a grammar block has the grammar
+ * topic and the vocabulary topic as its context. Returns [{ i, type, kind, topicId, contextTopicId, key }].
+ */
+export function slotsOf(v) {
+  const mixed = v.kind === 'mixed';
+  return v.blocks.map((type, i) => {
+    const kind = mixed ? v.kinds[i] : v.kind;
+    const topicId = mixed && kind === 'vocab' ? v.contextTopicId : v.topicId;
+    const contextTopicId = mixed && kind === 'grammar' ? v.contextTopicId : null;
+    return { i, type, kind, topicId, contextTopicId, key: blockKeyOf({ level: v.level, kind, topicId, type, contextTopicId }) };
+  });
 }
 
 // ---- schema for the model ------------------------------------------------------------------------------

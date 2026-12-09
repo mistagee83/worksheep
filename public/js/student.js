@@ -5,7 +5,7 @@
 import { onAuthStateChanged, signInAnonymously } from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js';
 import { firebase } from './firebase.js';
 import { esc, plural } from './ui.js';
-import { renderSheet } from './sheet/index.js';
+import { renderSheet, kindLabel } from './sheet/index.js';
 import { isCode, normaliseCode, editionPath, NICK_MAX } from '/engines/editions.js';
 import { checkOrder } from '/engines/game.js';
 
@@ -70,7 +70,7 @@ function nickView() {
   const n = e.blocks.length;
   return page(`<div class="card stack-sm student-card">${mascot()}
     <h1>${esc(e.title)}</h1>
-    <p class="muted">${esc(e.level)} · ${e.kind === 'grammar' ? 'Grammar' : 'Vocabulary'} · ${plural(n, 'task')} · ${plural(e.max, 'point')}</p>
+    <p class="muted">${esc(e.level)} · ${esc(kindLabel(e.kind))} · ${plural(n, 'task')} · ${plural(e.max, 'point')}</p>
     ${errorLine()}
     <form class="stack-sm" data-nickform novalidate>
       <div class="field"><label for="nick">Your nickname</label>

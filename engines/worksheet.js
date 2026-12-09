@@ -25,6 +25,8 @@ export const GAME_IDS = Object.freeze(GAME_OPTIONS.map((g) => g.id));
 export const VAULT = Object.freeze({
   grammar: { label: 'Grammar vault', note: 'A page with the rules of this topic. A lightbulb next to each item opens the rule it tests.' },
   vocab: { label: 'Vocab vault', note: 'A page with the words of this topic, their meanings and examples. A lightbulb next to each item opens its word.' },
+  // A mixed sheet has both (SPEC 5.6).
+  mixed: { label: 'Grammar vault and Vocab vault', note: 'Two pages: the rules of the grammar topic and the words of the vocabulary topic. A lightbulb next to each item opens its rule or its word.' },
 });
 
 /** Streak goal: correct answers in a row. */
@@ -59,6 +61,17 @@ export function isHttpsUrl(s) {
     const u = new URL(s);
     return u.protocol === 'https:' && Boolean(u.hostname) && !u.username && !u.password;
   } catch { return false; }
+}
+
+/**
+ * The first title of a sheet: the topic's name; on a mixed sheet "<grammar topic>: <vocabulary topic>" (SPEC 5.6),
+ * cut at a word to fit TITLE_MAX.
+ */
+export function sheetTitle(topic, contextTopic = null) {
+  const full = clean(contextTopic ? `${topic}: ${contextTopic}` : topic);
+  if (full.length <= TITLE_MAX) return full;
+  const cut = full.slice(0, TITLE_MAX - 1);
+  return `${cut.slice(0, cut.lastIndexOf(' ') > 40 ? cut.lastIndexOf(' ') : cut.length).replace(/[\s:,]+$/, '')}…`;
 }
 
 /** The title: 1-80 characters after trimming. Returns { ok, errors, value }. */

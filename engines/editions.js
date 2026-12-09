@@ -272,9 +272,17 @@ export function resultsCsv(rows, maxes) {
 
 // ---- vault copy (SPEC 7.2) ---------------------------------------------------------------------------------
 
-/** The vault part of a topic seed, copied onto an edition: grammar points or word cards. */
+/**
+ * The vault part of a topic seed, copied onto an edition: grammar points or word cards. A mixed sheet (SPEC 5.6)
+ * has both vaults: seed is { grammar, vocab } (the two topic seeds), the copy { kind: 'mixed', grammar, vocab }.
+ */
 export function vaultOf(kind, seed) {
   if (!seed) return null;
+  if (kind === 'mixed') {
+    const grammar = vaultOf('grammar', seed.grammar);
+    const vocab = vaultOf('vocab', seed.vocab);
+    return grammar || vocab ? { kind, grammar, vocab } : null;
+  }
   if (kind === 'vocab') return Array.isArray(seed.words) ? { kind, words: seed.words.map(({ word, meaning, example }) => ({ word, meaning, example })) } : null;
   return Array.isArray(seed.points) ? { kind, scope: seed.scope ?? '', points: seed.points.map(({ title, rule, examples }) => ({ title, rule, examples: [...(examples ?? [])] })) } : null;
 }

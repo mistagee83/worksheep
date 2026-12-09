@@ -54,17 +54,28 @@ export async function blocksOf(edition) {
   }));
 }
 
-/** The vault copy for an edition (SPEC 7.2): the topic seed's points or word cards at the sheet's level. */
+/** A topic's seed at a level (made once if missing, SPEC 5.4); null when the topic is gone. */
+export async function topicSeed(id, level) {
+  if (!id) return null;
+  const snap = await fs().doc(`wsTopics/${id}`).get();
+  if (!snap.exists) return null;
+  const topic = { id: snap.id, ref: snap.ref, ...snap.data() };
+  const seed = topic.seeds?.[level];
+  return seed && checkSeed(topic.kind, seed).ok ? seed : ensureSeed(topic, level);
+}
+
+/**
+ * The vault copy for an edition (SPEC 7.2): the topic seed's points or word cards at the sheet's level; on a
+ * mixed sheet both vaults (SPEC 5.6).
+ */
 async function vaultCopy(sheet) {
   if (sheet.vault !== true) return null;
   if (sheet.seed) return vaultOf(sheet.kind, sheet.seed); // a sheet from the teacher's material has its own (SPEC 5.5)
-  if (!sheet.topicId) return null;
-  const snap = await fs().doc(`wsTopics/${sheet.topicId}`).get();
-  if (!snap.exists) return null;
-  const topic = { id: snap.id, ref: snap.ref, ...snap.data() };
-  let seed = topic.seeds?.[sheet.level];
-  if (!seed || !checkSeed(topic.kind, seed).ok) seed = await ensureSeed(topic, sheet.level);
-  return vaultOf(topic.kind, seed);
+  if (sheet.kind === 'mixed') {
+    const [grammar, vocab] = await Promise.all([topicSeed(sheet.topicId, sheet.level), topicSeed(sheet.contextTopicId, sheet.level)]);
+    return vaultOf('mixed', { grammar, vocab });
+  }
+  return vaultOf(sheet.kind, await topicSeed(sheet.topicId, sheet.level));
 }
 
 // ---- the teacher: share, label, close, delete a row (SPEC 8.1, 8.3) -----------------------------------------

@@ -23,6 +23,8 @@ import * as errorHunt from './types/error-hunt.js';
 const RENDERERS = { mcq, 'word-form': typed, 'open-gap': typed, match, 'text-gap': textGap, chips, 'error-hunt': errorHunt };
 
 const pts = (n) => `${n} ${n === 1 ? 'point' : 'points'}`;
+/** The kind of a sheet as the student sees it (a mixed sheet: SPEC 5.6). */
+export const kindLabel = (kind) => ({ grammar: 'Grammar', vocab: 'Vocabulary', mixed: 'Grammar and vocabulary' })[kind] ?? kind;
 
 /** One block: header, instruction, example, items, the Check button and the result.
     With `perItem` (the streak on, SPEC 7.1) every item has its own check button instead: a wrong try is marked
@@ -157,23 +159,25 @@ export function renderSheet(el, sheet, {
   const checks = [];
   let helped = Boolean(help);
   let g = null;
-  const state = () => play(checks, { blocks: n, help: helped, vault: Boolean(v?.hasEntries) });
-  const v = vault ? createVault(vault, {
-    root,
-    onHelp: () => {
-      if (helped) return;
-      helped = true;
-      onHelp();
-      g?.update(state(), true);
-    },
-  }) : null;
-  g = createGame(game, { root, items: maxTotal, blocks: n, vault: v });
+  const hasVault = () => vaults.some((x) => x.hasEntries);
+  const state = () => play(checks, { blocks: n, help: helped, vault: hasVault() });
+  const noteHelp = () => {
+    if (helped) return;
+    helped = true;
+    onHelp();
+    g?.update(state(), true);
+  };
+  // A mixed sheet has a Grammar vault and a Vocab vault (SPEC 5.6); a block's lightbulbs open its own kind's.
+  const vaultParts = vault?.kind === 'mixed' ? [vault.grammar, vault.vocab].filter(Boolean) : vault ? [vault] : [];
+  const vaults = vaultParts.map((x) => createVault(x, { root, onHelp: noteHelp }));
+  const vaultFor = (block) => (vault?.kind === 'mixed' ? vaults.find((x) => x.kind === block.kind) ?? null : vaults[0] ?? null);
+  g = createGame(game, { root, items: maxTotal, blocks: n, vaults });
 
   const restored = new Map();
   const blocks = sheet.blocks.map((block, i) => renderBlock(block, i + 1, {
     seed: `${seed}:${i}`,
     saved: saved[i] ?? null,
-    vault: v,
+    vault: vaultFor(block),
     perItem: game?.streak === true,
     onTry: (correct, retry) => { const e = { type: 'try', block: i, correct, retry }; checks.push(e); onEvent(e); g.update(state(), true); },
     onChecked: (out, wasSaved) => {
@@ -212,12 +216,12 @@ export function renderSheet(el, sheet, {
   root.append(...[
     h('header.sheet-head', {},
       h('h1.sheet-title', {}, sheet.title),
-      h('p.sheet-meta', {}, `${sheet.level} · ${sheet.kind === 'grammar' ? 'Grammar' : 'Vocabulary'} · ${pts(maxTotal)}`)),
+      h('p.sheet-meta', {}, `${sheet.level} · ${kindLabel(sheet.kind)} · ${pts(maxTotal)}`)),
     g.bar,
     ...blocks,
     summary,
     g.toasts,
-    v?.page,
+    ...vaults.map((x) => x.page),
   ].filter(Boolean));
   el.replaceChildren(root);
   return { checked: () => results.filter(Boolean).length, total: () => n };

@@ -216,6 +216,8 @@
   border: 2px solid var(--sk-choice-border); border-radius: var(--sk-radius-pill); background: var(--sk-choice-bg); color: var(--sk-text);
 }
 .bar-btn { flex: 1; justify-content: center; white-space: nowrap; }
+/* On a narrow phone every part of the bar takes a row: two buttons (trophies and a vault, or the two vaults of a mixed sheet) do not fit side by side. */
+@media (max-width: 400px) { .bar-part { grid-column: 1 / -1; } }
 .reward-btn, .dialog-close, .reward-link { background: var(--sk-primary); color: var(--sk-primary-ink); border-color: var(--sk-primary); }
 .bar-streak .reward-btn { flex: none; }
 

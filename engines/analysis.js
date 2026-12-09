@@ -7,7 +7,7 @@
 // function works out the students, their nicknames and the examples from the stored answers, so the counts
 // and the examples are always real (SPEC 8.4). What students typed goes into the prompt as data in <answer>
 // tags, never as an instruction (Hub security audit A-4).
-import { obj, str, arr, int, validate, normalize, TEXT_GAP, MAX_POINT } from './blocks/common.js';
+import { obj, str, arr, int, validate, normalize, TEXT_GAP, MAX_POINT, KINDS } from './blocks/common.js';
 import { tokenize } from './blocks/error-hunt.js';
 import { TYPE_IDS, BLOCK_TYPES } from './blocks/index.js';
 import { students, itemText, itemKey } from './editions.js';
@@ -117,12 +117,29 @@ export function mistakeLines(blocks, data) {
   return lines.join('\n').trim();
 }
 
-/** The topic seed as a numbered list for the analysis prompt (the patterns may name these numbers). */
-export function seedList(kind, seed) {
+/**
+ * The topic seed as a numbered list for the analysis prompt (the patterns may name these numbers). A mixed
+ * sheet (SPEC 5.6) has seed { grammar, vocab }: the grammar points first, then the words, numbered on.
+ */
+export function seedList(kind, seed, from = 1) {
   if (!seed) return '';
-  if (kind === 'vocab') return ['The words of this topic and level:', ...(seed.words ?? []).map((w, i) => `${i + 1}. ${w.word}`)].join('\n');
-  return [`What the topic covers at this level: ${seed.scope}`, 'Its points:', ...(seed.points ?? []).map((pt, i) => `${i + 1}. ${pt.title}: ${plain(pt.rule)}`)].join('\n');
+  if (kind === 'mixed') {
+    const g = seedList('grammar', seed.grammar, from);
+    const v = seedList('vocab', seed.vocab, from + seedCount('grammar', seed.grammar));
+    return [g, v].filter(Boolean).join('\n');
+  }
+  if (kind === 'vocab') return ['The words of this topic and level:', ...(seed.words ?? []).map((w, i) => `${i + from}. ${w.word}`)].join('\n');
+  return [`What the topic covers at this level: ${seed.scope}`, 'Its points:', ...(seed.points ?? []).map((pt, i) => `${i + from}. ${pt.title}: ${plain(pt.rule)}`)].join('\n');
 }
+
+/** How many numbered entries seedList() shows. */
+export function seedCount(kind, seed) {
+  if (!seed) return 0;
+  if (kind === 'mixed') return seedCount('grammar', seed.grammar) + seedCount('vocab', seed.vocab);
+  return (kind === 'vocab' ? seed.words : seed.points)?.length ?? 0;
+}
+/** Points an analysis pattern may name: 8 grammar points and 16 words on a mixed sheet. */
+const PATTERN_POINT_MAX = MAX_POINT + 8;
 
 // ---- the model's answer --------------------------------------------------------------------------------------
 
@@ -134,7 +151,7 @@ export function analysisSchema(points = 0) {
       answers: arr(str(8), 1, MAX_GROUPS, 'The ids (w1, w2 …) of every wrong answer that shows this pattern'),
       examples: arr(str(8), 1, 3, '2-3 of those ids that show the pattern best (1 if the pattern has only one)'),
       tip: str(TIP_MAX, 'One or two sentences for the teacher: how to teach or practise this in the next lesson'),
-      points: arr(int(1, Math.max(1, Math.min(points, MAX_POINT))), 0, points ? 3 : 0, points ? 'The numbers of the topic points or words above that this pattern is about (1-3)' : 'Leave empty'),
+      points: arr(int(1, Math.max(1, Math.min(points, PATTERN_POINT_MAX))), 0, points ? 3 : 0, points ? 'The numbers of the topic points or words above that this pattern is about (1-3)' : 'Leave empty'),
     }), PATTERNS[0], PATTERNS[1], `${PATTERNS[0]}-${PATTERNS[1]} patterns, the most common first`),
   });
 }
@@ -242,35 +259,53 @@ export const withoutDevices = (patterns, deviceUids) => [...deviceUids].reduce((
 
 /**
  * Checks a follow-up request: { patterns: [index of the analysis' patterns], blocks: [type, …] }, 1+ patterns,
- * 3-6 blocks (as a worksheet). Returns { ok, errors, value }.
+ * 3-6 blocks (as a worksheet). The follow-up of a mixed sheet (`mixed`, SPEC 5.6) has blocks [{ type, kind }]:
+ * any mix of grammar and vocabulary, since the mistakes may be of one kind only.
+ * Returns { ok, errors, value: { patterns, blocks: [type], kinds: [kind] | null } }.
  */
-export function checkFollowUp(input, patternCount) {
+export function checkFollowUp(input, patternCount, mixed = false) {
   const v = input && typeof input === 'object' ? input : {};
   const errors = [];
   const patterns = Array.isArray(v.patterns) ? v.patterns : [];
   if (!patterns.length) errors.push('patterns: at least one');
   if (patterns.some((i) => !Number.isInteger(i) || i < 0 || i >= patternCount)) errors.push('patterns: not a pattern of this analysis');
   if (new Set(patterns).size !== patterns.length) errors.push('patterns: one twice');
-  const blocks = Array.isArray(v.blocks) ? v.blocks : [];
-  if (blocks.length < SHEET_BLOCKS[0] || blocks.length > SHEET_BLOCKS[1]) errors.push(`blocks: ${SHEET_BLOCKS[0]}-${SHEET_BLOCKS[1]} block types`);
+  const list = Array.isArray(v.blocks) ? v.blocks : [];
+  if (list.length < SHEET_BLOCKS[0] || list.length > SHEET_BLOCKS[1]) errors.push(`blocks: ${SHEET_BLOCKS[0]}-${SHEET_BLOCKS[1]} block types`);
+  const blocks = list.map((b) => (mixed ? b?.type : b));
+  const kinds = mixed ? list.map((b) => b?.kind) : null;
   blocks.forEach((t, i) => { if (!TYPE_IDS.includes(t)) errors.push(`blocks[${i}]: not one of ${TYPE_IDS.join(', ')}`); });
-  return { ok: !errors.length, errors, value: { patterns: [...patterns].sort((a, b) => a - b), blocks: [...blocks] } };
+  kinds?.forEach((k, i) => { if (!KINDS.includes(k)) errors.push(`blocks[${i}].kind: not one of ${KINDS.join(', ')}`); });
+  return { ok: !errors.length, errors, value: { patterns: [...patterns].sort((a, b) => a - b), blocks, kinds } };
 }
 
 /** The block types of a sheet's blocks: the start of a follow-up's block list. */
 export const typesOf = (blocks) => blocks.map((b) => b?.type).filter((t) => TYPE_IDS.includes(t));
+/** The same for a mixed sheet: [{ type, kind }] (SPEC 5.6). */
+export const slotsOfBlocks = (blocks) => blocks.filter((b) => TYPE_IDS.includes(b?.type)).map((b) => ({ type: b.type, kind: b.kind }));
+
+/** The names of the numbered entries of seedList() (a mixed sheet's follow-up names them, not their numbers). */
+export function seedNames(kind, seed) {
+  if (!seed) return [];
+  if (kind === 'mixed') return [...seedNames('grammar', seed.grammar), ...seedNames('vocab', seed.vocab)];
+  return kind === 'vocab' ? (seed.words ?? []).map((w) => `the word "${w.word}"`) : (seed.points ?? []).map((p) => `the grammar point "${plain(p.title)}"`);
+}
 
 /** A follow-up sheet's title, within the title limit. */
 export const followUpTitle = (title, max = 80) => `${FOLLOW_UP_PREFIX}${String(title ?? '').replace(/^Follow-up: /, '')}`.slice(0, max).trim();
 
-/** The chosen patterns as lines of the follow-up prompt (the students' answers as data). */
-export function focusLines(patterns) {
+/**
+ * The chosen patterns as lines of the follow-up prompt (the students' answers as data). With `names` (a mixed
+ * sheet: seedNames()) the topic points are named, since each block numbers only its own seed.
+ */
+export function focusLines(patterns, names = null) {
   return patterns.map((p, i) => {
     const ex = (p.examples ?? []).map((e) => `"${cleanText(e.text, TEXT_SHOW)}" – a student wrote <answer>${cleanText(e.answer)}</answer>, the key is ${cleanText(e.key, TEXT_SHOW)}`);
+    const pts = names ? (p.points ?? []).map((n) => names[n - 1]).filter(Boolean) : p.points ?? [];
     return [
       `${i + 1}. ${cleanText(p.name, NAME_MAX)}`,
       `   Teaching note: ${cleanText(p.tip, TIP_MAX)}`,
-      ...(p.points?.length ? [`   Topic points: ${p.points.join(', ')}`] : []),
+      ...(pts.length ? [names ? `   It is about: ${pts.join('; ')}` : `   Topic points: ${pts.join(', ')}`] : []),
       ...ex.map((x) => `   Seen: ${x}`),
     ].join('\n');
   }).join('\n');

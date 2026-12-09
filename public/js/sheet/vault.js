@@ -86,7 +86,7 @@ export function createVault(vault, { root, onHelp = () => {} }) {
     return b;
   };
 
-  return { page, open: () => open(), bulb, hasEntries: entries.length > 0, label };
+  return { page, open: () => open(), bulb, hasEntries: entries.length > 0, label, kind: vault?.kind === 'vocab' ? 'vocab' : 'grammar' };
 }
 
 /**

@@ -1,4 +1,4 @@
-version: 5
+version: 6
 Write one exercise block for a worksheet.
 
 - Level: {{level}} (CEFR)
@@ -8,6 +8,7 @@ Write one exercise block for a worksheet.
 {{textForm}}
 
 {{seed}}
+{{context}}
 The "points" of an item link it to the student's vault: the lightbulb next to the item opens these entries. Choose them from what the item really tests (the structure or the word its answer shows), not from the topic in general. The first entry is the one that explains the right answer. Add a second entry only when it also explains the right answer itself (for example the time phrase in the sentence); never an entry about a form that is not the answer (no rule about did-questions when the answer is was or were, no rule about didn't when the answer is wasn't). A student who reads the entries must be led to the right answer, never away from it.
 
 {{kindRules}}

@@ -22,15 +22,16 @@ function rewardBody(reward) {
 
 /**
  * The game for one sheet. `game` is the sheet's settings ({ streak, levels, trophies, streakGoal, reward }),
- * `items` the number of scored items, `blocks` the number of blocks, `vault` the vault object (or null) for its
- * button. Returns { bar, toasts, update(state, live) } – `update` draws the state; with `live` it also shows
+ * `items` the number of scored items, `blocks` the number of blocks, `vaults` the vault objects for their
+ * buttons (two on a mixed sheet, SPEC 5.6). Returns { bar, toasts, update(state, live) } – `update` draws the state; with `live` it also shows
  * what is new since the last state (toasts, the reward when the goal is reached).
  */
-export function createGame(game, { root, items, blocks, vault }) {
+export function createGame(game, { root, items, blocks, vaults = [] }) {
+  const open = vaults.filter((v) => v.hasEntries);
   const g = game ?? {};
   const on = { streak: g.streak === true, levels: g.levels === true, trophies: g.trophies === true };
   const goal = on.streak ? g.streakGoal ?? 5 : null;
-  const list = trophyList(blocks, Boolean(vault?.hasEntries));
+  const list = trophyList(blocks, open.length > 0);
   const toasts = h('div.sheet-toasts', { 'aria-live': 'polite' });
   let last = null;
 
@@ -55,9 +56,10 @@ export function createGame(game, { root, items, blocks, vault }) {
   const trophyBtn = h('button.bar-btn', { type: 'button' }, icon('trophy'), ' Trophies ', trCount);
   if (on.trophies) parts.push(h('div.bar-part.bar-trophies', {}, trophyBtn));
   // Vault: its page.
-  if (vault?.hasEntries) {
-    const vb = h('button.bar-btn.vault-btn', { type: 'button' }, icon('book'), ` ${vault.label}`);
-    vb.addEventListener('click', () => vault.open());
+  // Vaults: one button each (a mixed sheet has two, SPEC 5.6), each a cell of the bar.
+  for (const v of open) {
+    const vb = h('button.bar-btn.vault-btn', { type: 'button' }, icon('book'), ` ${v.label}`);
+    vb.addEventListener('click', () => v.open());
     parts.push(h('div.bar-part.bar-vault', {}, vb));
   }
   const bar = parts.length ? h('div.sheet-bar', { role: 'region', 'aria-label': 'Your progress' }, parts) : null;
@@ -97,7 +99,7 @@ export function createGame(game, { root, items, blocks, vault }) {
     }
     if (on.trophies) trCount.textContent = `${list.filter((t) => state.trophies.has(t.id)).length} / ${list.length}`;
     if (live && last) {
-      const all = news(last, state, { items, goal, blocks, vault: Boolean(vault?.hasEntries) });
+      const all = news(last, state, { items, goal, blocks, vault: open.length > 0 });
       const won = all.filter((n) => n.kind === 'trophy');
       for (const n of all) {
         if (n.kind === 'goal' && on.streak) setTimeout(openReward, 600);

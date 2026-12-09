@@ -5,7 +5,7 @@ Versioned prompt files for the Gemini calls (SPEC 6.2). First line `version: <n>
 the files it was made with (`promptVersion`, for example `system@1+block@1+kind-grammar@1+mcq@1`).
 
 - `system.md` – the role and the content rules (SPEC 6.3), the same for every block.
-- `block.md` – the request: level, kind, topic, type, the topic seed (word list and situation, or grammar scope), the rules below, 1-2 samples, sentences not to repeat, and the repair note on the second attempt.
+- `block.md` – the request: level, kind, topic, type, the topic seed (word list and situation, or grammar scope), the context (`{{context}}`, from v6: on a mixed sheet's grammar block the words and a situation of the vocabulary topic, SPEC 5.6; empty otherwise), the rules below, 1-2 samples, sentences not to repeat, and the repair note on the second attempt.
 - `kind-grammar.md`, `kind-vocab.md` – what a grammar or a vocab block tests.
 - `<type>.md` (`mcq`, `word-form`, `open-gap`, `match`, `text-gap`, `chips`, `error-hunt`) – how the exercise type works.
 - `seed-vocab.md`, `seed-grammar.md` – the topic seed, made once per topic and level (SPEC 5.4).

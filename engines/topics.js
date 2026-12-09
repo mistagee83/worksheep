@@ -195,6 +195,21 @@ export function seedLines(kind, seed, subtopic = '') {
   ].join('\n');
 }
 
+/**
+ * The context of a mixed sheet's grammar block (SPEC 5.6): the vocabulary topic's words and one of its
+ * situations, as lines of the block prompt. The block still tests the grammar point; its "points" stay the
+ * grammar points. Empty without a seed (a plain block).
+ */
+export function contextLines(topic, seed, subtopic = '') {
+  if (!seed?.words?.length) return '';
+  return [
+    `Context: this worksheet also practises the vocabulary topic "${topic}". Set the sentences of this block in that topic and build them on its words:`,
+    seed.words.map((w) => w.word).join(', '),
+    subtopic ? `Situation for this block: ${subtopic}. Keep the whole block in this situation.` : '',
+    'Use these words naturally, in most of the items, but never make a word the thing an item tests: every item tests the grammar point, and its answer shows the grammar, not the word. The "points" are numbers of the grammar points above, never of these words.',
+  ].filter(Boolean).join('\n');
+}
+
 /** The emulator's seed (no model call): a fixed, valid seed. */
 export function mockSeed(kind, name) {
   if (kind === 'vocab') {

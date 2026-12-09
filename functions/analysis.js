@@ -8,15 +8,14 @@
 import { defineSecret } from 'firebase-functions/params';
 import { callable, fail, fs, teacher, FieldValue, statsRef, hubPass } from './common.js';
 import { generateJson, prompt, isMock, isBrokenMock, MODEL } from './llm.js';
-import { withCredits, generateBlock, promptVersionOf } from './generate.js';
+import { withCredits, generateBlock, promptVersionOf, blockRequest } from './generate.js';
 import { ensureSeed } from './topics.js';
 import { sourceBlocks } from './source.js';
 import { ownEdition, blocksOf } from './editions.js';
-import { seedLines, seedEntries, subtopicFor } from './engines/topics.js';
-import { sentencesOf, fill, usageOf, sumUsage, TEXT_FORMS, textFormLine } from './engines/generate.js';
+import { sentencesOf, fill, usageOf, sumUsage, TEXT_FORMS, slotsOf } from './engines/generate.js';
 import { checkTitle } from './engines/worksheet.js';
 import {
-  ANALYSIS_MIN, seedList, mistakeData, mistakeLines, analysisSchema, checkAnalysis, buildAnalysis, mockAnalysis, checkFollowUp, focusLines, followUpTitle,
+  ANALYSIS_MIN, seedList, seedCount, seedNames, mistakeData, mistakeLines, analysisSchema, checkAnalysis, buildAnalysis, mockAnalysis, checkFollowUp, focusLines, followUpTitle,
 } from './engines/analysis.js';
 
 const GEMINI_KEY = defineSecret('WS_GEMINI_API_KEY');
@@ -28,9 +27,13 @@ const idOk = (id) => typeof id === 'string' && /^[A-Za-z0-9]{10,40}$/.test(id);
 async function sheetAndTopic(e) {
   const sheet = (await fs().doc(`wsWorksheets/${e.worksheetId}`).get()).data();
   if (!sheet) fail('not-found', 'no-worksheet');
-  const snap = sheet.topicId ? await fs().doc(`wsTopics/${sheet.topicId}`).get() : null;
-  const topic = snap?.exists ? { id: snap.id, ref: snap.ref, ...snap.data() } : null;
-  return { sheet, topic };
+  return { sheet, topic: await topicDoc(sheet.topicId) };
+}
+
+/** A topic with its ref (for the seed), or null. */
+async function topicDoc(id) {
+  const snap = id ? await fs().doc(`wsTopics/${id}`).get() : null;
+  return snap?.exists ? { id: snap.id, ref: snap.ref, ...snap.data() } : null;
 }
 
 /**
@@ -39,6 +42,12 @@ async function sheetAndTopic(e) {
  */
 async function seedOf(sheet, topic, need) {
   if (sheet.seed) return sheet.seed;
+  // A mixed sheet (SPEC 5.6): both seeds, { grammar, vocab }.
+  if (sheet.kind === 'mixed') {
+    const ctx = await topicDoc(sheet.contextTopicId);
+    const [grammar, vocab] = await Promise.all([seedOf({ ...sheet, kind: 'grammar' }, topic, need), seedOf({ ...sheet, kind: 'vocab' }, ctx, need)]);
+    return grammar || vocab ? { grammar, vocab } : null;
+  }
   const level = sheet.level;
   if (!topic) {
     if (need) fail('failed-precondition', 'topic-unavailable');
@@ -74,10 +83,13 @@ export const wsAnalyze = callable(async (req) => {
 
   return withCredits(me.uid, 'analysis', `${ref.id}:${aRef.id}`, async (spend) => {
     const seed = await seedOf(sheet, topic, false);
-    const points = seed ? seedEntries(sheet.kind, seed).length : 0;
+    const points = seedCount(sheet.kind, seed);
     const p = prompt('analysis');
+    const mixed = sheet.kind === 'mixed';
     const base = {
-      level: sheet.level, kind: sheet.kind, topic: sheet.topic ?? topic?.name ?? '', students: data.tries, finished: data.finished,
+      level: sheet.level, students: data.tries, finished: data.finished,
+      kind: mixed ? 'grammar and vocabulary (the grammar blocks use the words of the vocabulary topic)' : sheet.kind,
+      topic: mixed ? `${sheet.topic} (grammar) and ${sheet.contextTopic} (vocabulary)` : sheet.topic ?? topic?.name ?? '',
       seed: seedList(sheet.kind, seed),
       mistakes: mistakeLines(blocks, data),
     };
@@ -128,9 +140,10 @@ export const wsFollowUp = callable(async (req) => {
   if (!idOk(d.analysisId)) fail('invalid-argument', 'bad-request');
   const analysis = (await ref.collection('analysis').doc(d.analysisId).get()).data();
   if (!analysis) fail('not-found', 'no-analysis');
-  const r = checkFollowUp(d, (analysis.patterns ?? []).length);
-  if (!r.ok) fail('invalid-argument', 'bad-request', { errors: r.errors });
   const { sheet, topic } = await sheetAndTopic(e);
+  const mixed = sheet.kind === 'mixed';
+  const r = checkFollowUp(d, (analysis.patterns ?? []).length, mixed);
+  if (!r.ok) fail('invalid-argument', 'bad-request', { errors: r.errors });
   const chosen = r.value.patterns.map((i) => analysis.patterns[i]);
   const types = r.value.blocks;
   const first = await blocksOf(e);
@@ -138,8 +151,10 @@ export const wsFollowUp = callable(async (req) => {
 
   return withCredits(me.uid, 'follow-up', sheetRef.id, async (spend) => {
     const seed = await seedOf(sheet, topic, true);
-    const v = { level: sheet.level, kind: sheet.kind, topicId: sheet.topicId };
-    const focus = focusLines(chosen);
+    // A mixed sheet's follow-up is mixed and keeps both topics (SPEC 5.6); each block has its own kind.
+    const ctx = mixed ? await topicDoc(sheet.contextTopicId) : null;
+    const slots = slotsOf({ level: sheet.level, kind: sheet.kind, topicId: sheet.topicId, contextTopicId: sheet.contextTopicId ?? null, blocks: types, kinds: r.value.kinds });
+    const focus = focusLines(chosen, mixed ? seedNames('mixed', seed) : null);
     // A follow-up of a sheet from the teacher's material: its seed and the copy check go with it (SPEC 5.5).
     const own = sheet.seed ? { seed: sheet.seed, sourceHashes: sheet.sourceHashes ?? [] } : {};
     const offset = Math.floor(Math.random() * TEXT_FORMS.length);
@@ -151,16 +166,20 @@ export const wsFollowUp = callable(async (req) => {
     const made = sheet.seed ? await sourceBlocks({
       kind: sheet.kind, level: sheet.level, title: sheet.topic ?? sheet.title, seed: sheet.seed, hashes: own.sourceHashes,
       types, taken: start.taken, request: 'follow-up', focus,
-    }) : await Promise.all(types.map((type, i) => {
+    }) : await Promise.all(slots.map((s) => {
       const breq = {
-        ...v, type, topic: topic.name, request: 'follow-up', focus,
-        textForm: textFormLine(types, i, offset), seed: seedLines(sheet.kind, seed, subtopicFor(seed, sheet.kind, i, subOffset)), points: seedEntries(sheet.kind, seed).length,
+        ...blockRequest(s, {
+          level: sheet.level, topic: mixed && s.kind === 'vocab' ? ctx : topic, seed: mixed ? seed[s.kind] : seed, types, offset, subOffset,
+          ...(s.contextTopicId ? { ctx, ctxSeed: seed.vocab } : {}),
+        }),
+        request: 'follow-up', focus,
       };
-      const run = (chains.get(type) ?? Promise.resolve(start)).then(async ({ taken }) => {
-        const out = await generateBlock(breq, taken, `F${tag}-${i + 1}`);
+      const chain = `${s.kind}:${s.type}`;
+      const run = (chains.get(chain) ?? Promise.resolve(start)).then(async ({ taken }) => {
+        const out = await generateBlock(breq, taken, `F${tag}-${s.i + 1}`);
         return { taken: [...taken, ...sentencesOf(out.block)], out };
       });
-      chains.set(type, run);
+      chains.set(chain, run);
       return run.then((x) => x.out);
     }));
 
@@ -169,9 +188,10 @@ export const wsFollowUp = callable(async (req) => {
     const batch = fs().batch();
     batch.set(sheetRef, {
       owner: me.uid, title, level: sheet.level, kind: sheet.kind, topicId: sheet.topicId, topic: sheet.topic,
+      ...(mixed ? { contextTopicId: sheet.contextTopicId, contextTopic: sheet.contextTopic } : {}),
       blocks: made.map((m, i) => ({
         block: m.block, from: 'follow-up', model: isMock() ? 'mock' : MODEL,
-        promptVersion: promptVersionOf(types[i], sheet.kind, 'follow-up'), usage: m.usage, attempts: m.attempts,
+        promptVersion: promptVersionOf(types[i], m.block.kind, 'follow-up'), usage: m.usage, attempts: m.attempts,
       })),
       ...own, skin: sheet.skin ?? 'hub', game: sheet.game ?? null, vault: sheet.vault === true, origin: 'follow-up',
       source: { worksheetId: e.worksheetId, editionId: ref.id, analysisId: d.analysisId, patterns: chosen.map((p) => p.name) },

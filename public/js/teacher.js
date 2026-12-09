@@ -18,15 +18,15 @@ import { createAdmin } from './admin.js';
 import { balance, costFor } from '/engines/hub/credits.js';
 import { LEVELS } from '/engines/blocks/common.js';
 import { BLOCK_TYPES, TYPE_IDS } from '/engines/blocks/index.js';
-import { SHEET_BLOCKS } from '/engines/generate.js';
+import { SHEET_BLOCKS, keyParts } from '/engines/generate.js';
 import { suggestTopics, findTopic, topicsFor } from '/engines/topics.js';
 import {
-  SKINS, GAME_OPTIONS, VAULT, STREAK_GOAL, REWARD_TEXT_MAX, REWARD_URL_MAX, TITLE_MAX, checkLook, checkTitle, swapCost, freeSwapsLeft, lookLabels,
+  SKINS, GAME_OPTIONS, VAULT, STREAK_GOAL, REWARD_TEXT_MAX, REWARD_URL_MAX, TITLE_MAX, checkLook, checkTitle, swapCost, freeSwapsLeft, lookLabels, sheetTitle,
 } from '/engines/worksheet.js';
 import {
   LABEL_MAX, HOMEWORK_DAYS, ROOM_HOURS, isOpen, editionPath, students, missedItems, resultsCsv, durationOf, fmtDuration,
 } from '/engines/editions.js';
-import { ANALYSIS_MIN, typesOf, checkFollowUp } from '/engines/analysis.js';
+import { ANALYSIS_MIN, typesOf, slotsOfBlocks, checkFollowUp } from '/engines/analysis.js';
 import { vaultOf } from '/engines/editions.js';
 import { hasAccess } from '/engines/hub/entitlements.js';
 import { toWebp, uploadReward, IMAGE_ERRORS } from './reward-image.js';
@@ -39,7 +39,8 @@ const { val, clear } = drafts($app);
 // The admin view (#/admin, SPEC 12): only for the Hub's admins (settings/admins is readable by them only).
 const adminView = createAdmin({ fb, render: () => render() });
 
-const KIND_LABEL = { grammar: 'Grammar', vocab: 'Vocabulary' };
+const KIND_LABEL = { grammar: 'Grammar', vocab: 'Vocabulary', mixed: 'Mixed' };
+const BLOCK_KINDS = [['grammar', 'Grammar'], ['vocab', 'Vocabulary']];
 // What the student does in each block type (SPEC 4.1), for the block picker.
 const TYPE_NOTE = {
   mcq: 'Choose the right one of 4 options in each sentence.',
@@ -62,6 +63,8 @@ const blankLook = () => ({
 });
 const newCfg = () => ({
   level: 'B1', kind: 'grammar', topic: null, match: null, exclude: [], blocks: [],
+  // A mixed sheet (SPEC 5.6): the vocabulary topic, its own topic search; blocks are then [{ type, kind }].
+  context: null, ctxMatch: null, ctxExclude: [],
   look: blankLook(),
   // From the teacher's own material (SPEC 5.5): the files (kept here only), the reading, a refusal note.
   mode: 'topic', files: [], src: null, reject: '',
@@ -392,10 +395,17 @@ function sheetCard(w) {
   const last = w.lastAttemptAt ? ` · Last answered ${fmtDate(w.lastAttemptAt)}` : '';
   return `<li><a class="card sheet-card" href="${sheetHash(w.id)}">
     <span class="sheet-card-title">${esc(w.title)}</span>
-    <span class="tags"><span class="badge">${esc(w.level)}</span><span class="badge">${esc(KIND_LABEL[w.kind] ?? w.kind)}</span>${w.title !== w.topic ? `<span class="badge">${esc(w.topic)}</span>` : ''}${isFollowUp(w) ? '<span class="badge badge--ok">Follow-up</span>' : ''}${isSource(w) ? '<span class="badge">Own material</span>' : ''}</span>
+    <span class="tags"><span class="badge">${esc(w.level)}</span><span class="badge">${esc(KIND_LABEL[w.kind] ?? w.kind)}</span>${topicBadges(w)}${isFollowUp(w) ? '<span class="badge badge--ok">Follow-up</span>' : ''}${isSource(w) ? '<span class="badge">Own material</span>' : ''}</span>
     <span class="muted small">${plural(w.blocks?.length ?? 0, 'block')} · ${esc(shared)}${esc(last)} · Made ${esc(fmtDate(w.createdAt))}</span>
   </a></li>`;
 }
+/** The topics of a sheet as badges, when the title does not already say them. */
+function topicBadges(w) {
+  if (w.kind !== 'mixed') return w.title !== w.topic ? `<span class="badge">${esc(w.topic)}</span>` : '';
+  return w.title === sheetTitle(w.topic, w.contextTopic) ? '' : [w.topic, w.contextTopic].map((x) => `<span class="badge">${esc(x)}</span>`).join('');
+}
+/** A sheet's topic line: a mixed sheet has two (SPEC 5.6). */
+const topicLine = (w) => (w.kind === 'mixed' ? `${w.topic} + ${w.contextTopic}` : w.topic);
 // Level folders (SPEC 3.1, F10): a sheet sits in the folder of its level; the search looks at title and topic.
 const sheetText = (w) => [w.title, w.topic, w.contextTopic].filter(Boolean).join(' ').toLowerCase();
 const searchField = (where) => `<div class="field sheet-search"><label for="sheet-q">Search ${esc(where)}</label>
@@ -469,49 +479,70 @@ const stepHead = (n, title, hint = '') => `<div class="step-head"><span class="s
 const seg = (name, items, current) => `<div class="seg" role="group">${items.map(([id, label]) =>
   `<button type="button" data-${name}="${esc(id)}" aria-pressed="${id === current}" ${off()}>${esc(label)}</button>`).join('')}</div>`;
 
-function topicStep() {
+/** Where a topic picker keeps its state: "main" (the sheet's topic, the grammar topic of a mixed sheet) or "ctx". */
+function picker(which) {
   const c = S.cfg;
-  const text = val('topic', '');
-  const filter = { kind: c.kind, level: c.level };
-  if (c.topic) {
-    const tp = topicById(c.topic);
+  return which === 'ctx'
+    ? { which, draft: 'ctxtopic', field: 'context', match: 'ctxMatch', exclude: 'ctxExclude', kind: 'vocab' }
+    : { which: 'main', draft: 'topic', field: 'topic', match: 'match', exclude: 'exclude', kind: c.kind === 'mixed' ? 'grammar' : c.kind };
+}
+function topicStep(which = 'main') {
+  const c = S.cfg;
+  const pk = picker(which);
+  const at = `data-which="${pk.which}"`;
+  const text = val(pk.draft, '');
+  const filter = { kind: pk.kind, level: c.level };
+  const chosenId = c[pk.field];
+  if (chosenId) {
+    const tp = topicById(chosenId);
     const own = tp?.status === 'private';
-    return `<div class="picked"><span class="picked-name">${esc(tp?.name ?? c.topic)}</span>
-      <button class="btn btn--ghost btn--small" type="button" data-cleartopic ${off()}>Change</button></div>
+    return `<div class="picked"><span class="picked-name">${esc(tp?.name ?? chosenId)}</span>
+      <button class="btn btn--ghost btn--small" type="button" data-cleartopic ${at} ${off()}>Change</button></div>
       ${own ? '<p class="muted small">Your own topic. Only you can use it until an admin adds it to the shared list.</p>' : ''}`;
   }
   // Every topic of this level and kind is on show, A to Z; typing only narrows the list (András, 2026-11-28).
   const all = topicsFor(topics(), filter).sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
   const suggestions = text.trim() ? suggestTopics(all, text, filter, all.length) : all;
   const exact = text.trim() ? findTopic(topics(), text, filter) : null;
-  const m = c.match;
+  const m = c[pk.match];
   let matchBox = '';
   if (m?.verdict === 'match') {
     matchBox = `<div class="card card--soft stack-sm" role="status"><p>Did you mean: <strong>${esc(m.topic.name)}</strong>?</p>
-      <div class="row"><button class="btn btn--solid btn--small" type="button" data-picktopic="${esc(m.topic.id)}" ${off()}>Use ${esc(m.topic.name)}</button>
-      <button class="btn btn--ghost btn--small" type="button" data-notthis="${esc(m.topic.id)}" ${off()}>No, it is something else</button></div></div>`;
+      <div class="row"><button class="btn btn--solid btn--small" type="button" data-picktopic="${esc(m.topic.id)}" ${at} ${off()}>Use ${esc(m.topic.name)}</button>
+      <button class="btn btn--ghost btn--small" type="button" data-notthis="${esc(m.topic.id)}" ${at} ${off()}>No, it is something else</button></div></div>`;
   } else if (m?.verdict === 'reject') {
     matchBox = `<p class="msg msg--error" role="alert">This does not work as a topic for an English worksheet.${m.reason ? ` ${esc(m.reason)}` : ''}</p>`;
   }
   const own = text.trim().length >= 2 && !exact
-    ? `<button class="btn btn--ghost btn--small" type="button" data-owntopic ${off()}>${S.busy === 'match' ? 'Checking the topic…' : `Use “${esc(text.trim())}” as my topic`}</button>` : '';
+    ? `<button class="btn btn--ghost btn--small" type="button" data-owntopic ${at} ${off()}>${S.busy === `match-${pk.which}` ? 'Checking the topic…' : `Use “${esc(text.trim())}” as my topic`}</button>` : '';
   const count = text.trim()
     ? `${plural(suggestions.length, 'topic')} of ${all.length} match “${text.trim()}”.`
-    : `${plural(all.length, 'topic')} for ${c.level} ${KIND_LABEL[c.kind].toLowerCase()}. Click one, or type to narrow the list.`;
-  return `<div class="field"><label for="cfg-topic">Find a topic</label>
-    <input id="cfg-topic" type="search" data-k="topic" value="${esc(text)}" maxlength="80" autocomplete="off" placeholder="For example ${c.kind === 'grammar' ? 'present perfect' : 'travel'}"></div>
+    : `${plural(all.length, 'topic')} for ${c.level} ${KIND_LABEL[pk.kind].toLowerCase()}. Click one, or type to narrow the list.`;
+  return `<div class="field"><label for="cfg-${pk.draft}">Find a ${pk.kind === 'grammar' ? 'grammar' : 'vocabulary'} topic</label>
+    <input id="cfg-${pk.draft}" type="search" data-k="${pk.draft}" value="${esc(text)}" maxlength="80" autocomplete="off" placeholder="For example ${pk.kind === 'grammar' ? 'present perfect' : 'travel'}"></div>
     <p class="muted small">${esc(count)}</p>
-    ${suggestions.length ? `<ul class="plain suggest">${suggestions.map((x) => `<li><button type="button" class="suggest-item" data-picktopic="${esc(x.id)}" ${off()}>${esc(x.name)}${x.status === 'private' ? ' <span class="muted small">(your topic)</span>' : ''}</button></li>`).join('')}</ul>`
+    ${suggestions.length ? `<ul class="plain suggest">${suggestions.map((x) => `<li><button type="button" class="suggest-item" data-picktopic="${esc(x.id)}" ${at} ${off()}>${esc(x.name)}${x.status === 'private' ? ' <span class="muted small">(your topic)</span>' : ''}</button></li>`).join('')}</ul>`
     : text.trim() ? '<p class="muted small">No topic in the list matches this. You can use it as your own topic.</p>' : ''}
     ${own}${matchBox}`;
 }
 
-/** The block list of the configurator ("cfg") or of the follow-up form ("fu"): order, remove, add (3-6). */
-function blockPicker(blocks, list) {
+/** A block list entry: a type, or { type, kind } on a mixed sheet (SPEC 5.6). */
+const typeOf = (b) => (typeof b === 'string' ? b : b?.type);
+/** The kind a new block of a mixed list gets: the kind with fewer blocks, grammar first. */
+const nextKind = (blocks) => (blocks.filter((b) => b.kind === 'vocab').length < blocks.filter((b) => b.kind === 'grammar').length ? 'vocab' : 'grammar');
+const bothKinds = (blocks) => BLOCK_KINDS.every(([k]) => blocks.some((b) => b.kind === k));
+
+/**
+ * The block list of the configurator ("cfg") or of the follow-up form ("fu"): order, remove, add (3-6). On a
+ * mixed sheet (`mixed`) every block is grammar or vocabulary; `needBoth`: the sheet needs one of each.
+ */
+function blockPicker(blocks, list, mixed = false, needBoth = false) {
   const n = blocks.length;
   const [min, max] = SHEET_BLOCKS;
-  const chosen = n ? `<ol class="plain chosen">${blocks.map((type, i) => `<li class="chosen-row">
-      <span class="block-n-small">${i + 1}</span><span class="chosen-name">${esc(BLOCK_TYPES[type].label)}</span>
+  const kindSwitch = (b, i) => (mixed ? `<span class="seg seg--small" role="group" aria-label="Block ${i + 1}: grammar or vocabulary">${BLOCK_KINDS.map(([k, label]) =>
+    `<button type="button" data-list="${list}" data-blockkind="${i}:${k}" aria-pressed="${b.kind === k}" ${off()}>${label}</button>`).join('')}</span>` : '');
+  const chosen = n ? `<ol class="plain chosen">${blocks.map((b, i) => `<li class="chosen-row${mixed ? ' chosen-row--mixed' : ''}">
+      <span class="block-n-small">${i + 1}</span><span class="chosen-name">${esc(BLOCK_TYPES[typeOf(b)].label)}</span>${kindSwitch(b, i)}
       <span class="row tight">
         <button class="icon-btn" type="button" data-list="${list}" data-move="${i}" data-dir="-1" aria-label="Move up" ${i === 0 ? 'disabled' : off()}>${ICON.up}</button>
         <button class="icon-btn" type="button" data-list="${list}" data-move="${i}" data-dir="1" aria-label="Move down" ${i === n - 1 ? 'disabled' : off()}>${ICON.down}</button>
@@ -519,11 +550,12 @@ function blockPicker(blocks, list) {
       </span></li>`).join('')}</ol>`
     : '<p class="muted small">No blocks yet. Add them below.</p>';
   const full = n >= max;
-  return `${chosen}<p class="small ${n < min ? 'warn' : 'muted'}">${n < min ? `Add ${plural(min - n, 'more block')}.` : full ? `A worksheet has at most ${max} blocks.` : `${plural(n, 'block')}. You can add ${max - n} more.`}</p>
+  const both = needBoth && n && !bothKinds(blocks) ? '<p class="small warn">Make at least one block grammar and one vocabulary.</p>' : '';
+  return `${chosen}${both}<p class="small ${n < min ? 'warn' : 'muted'}">${n < min ? `Add ${plural(min - n, 'more block')}.` : full ? `A worksheet has at most ${max} blocks.` : `${plural(n, 'block')}. You can add ${max - n} more.`}</p>
     <ul class="plain types">${TYPE_IDS.map((type) => `<li><button class="type-btn" type="button" data-list="${list}" data-addblock="${type}" ${full ? 'disabled' : off()}>
       <span class="type-name">${esc(BLOCK_TYPES[type].label)}</span><span class="muted small">${esc(TYPE_NOTE[type])}</span></button></li>`).join('')}</ul>`;
 }
-const blocksStep = () => blockPicker(S.cfg.blocks, 'cfg');
+const blocksStep = () => blockPicker(S.cfg.blocks, 'cfg', S.cfg.kind === 'mixed', true);
 
 /**
  * The look fields (SPEC 3 step 5, 7.1, 7.2); `p` is the draft prefix ("cfg" in the configurator, "look" in
@@ -716,19 +748,28 @@ function newView() {
   const own = c.mode === 'source';
   const cost = own ? sourcePrice() : price('worksheet');
   const enough = !b || b.unlimited || b.total >= cost;
-  const missing = [!c.topic && 'a topic', c.blocks.length < SHEET_BLOCKS[0] && `at least ${SHEET_BLOCKS[0]} blocks`].filter(Boolean);
+  const mixed = c.kind === 'mixed';
+  const missing = mixed
+    ? [!c.topic && 'a grammar topic', !c.context && 'a vocabulary topic', c.blocks.length < SHEET_BLOCKS[0] && `at least ${SHEET_BLOCKS[0]} blocks`,
+      c.blocks.length && !bothKinds(c.blocks) && 'a grammar block and a vocabulary block'].filter(Boolean)
+    : [!c.topic && 'a topic', c.blocks.length < SHEET_BLOCKS[0] && `at least ${SHEET_BLOCKS[0]} blocks`].filter(Boolean);
+  const topicNames = mixed ? `${topicById(c.topic)?.name ?? ''} + ${topicById(c.context)?.name ?? ''}` : topicById(c.topic)?.name ?? '';
   if (S.making) return makingView();
   const start = `<div class="stack-sm"><p class="label">Start from</p>${seg('mode', [['topic', 'A topic'], ['source', 'My own material']], c.mode)}</div>`;
   if (own) return `${errorLine()}<h1>New worksheet</h1>${start}${sourceSteps(cost, enough)}`;
   return `${errorLine()}<h1>New worksheet</h1>${start}
     <section class="card step">${stepHead(1, 'Level')}${seg('level', LEVELS.map((l) => [l, l]), c.level)}</section>
-    <section class="card step">${stepHead(2, 'Grammar or vocabulary')}${seg('kind', [['grammar', 'Grammar'], ['vocab', 'Vocabulary']], c.kind)}</section>
-    <section class="card step">${stepHead(3, 'Topic', 'Choose from the list, or type your own.')}${topicStep()}</section>
-    <section class="card step">${stepHead(4, 'Blocks', `Put ${SHEET_BLOCKS[0]}-${SHEET_BLOCKS[1]} tasks on the sheet, in the order you want.`)}${blocksStep()}</section>
+    <section class="card step">${stepHead(2, 'Grammar, vocabulary or mixed', mixed ? 'Grammar practised in the words of a vocabulary topic.' : '')}${seg('kind', [['grammar', 'Grammar'], ['vocab', 'Vocabulary'], ['mixed', 'Mixed']], c.kind)}</section>
+    ${mixed
+    ? `<section class="card step">${stepHead(3, 'Topics', 'Choose a grammar topic and a vocabulary topic. The grammar blocks use the words of the vocabulary topic.')}
+        <div class="stack-sm"><p class="label">Grammar topic</p>${topicStep('main')}</div>
+        <div class="stack-sm topic-two"><p class="label">Vocabulary topic</p>${topicStep('ctx')}</div></section>`
+    : `<section class="card step">${stepHead(3, 'Topic', 'Choose from the list, or type your own.')}${topicStep()}</section>`}
+    <section class="card step">${stepHead(4, 'Blocks', mixed ? `Put ${SHEET_BLOCKS[0]}-${SHEET_BLOCKS[1]} tasks on the sheet, in the order you want, and make each one grammar or vocabulary.` : `Put ${SHEET_BLOCKS[0]}-${SHEET_BLOCKS[1]} tasks on the sheet, in the order you want.`)}${blocksStep()}</section>
     <section class="card step">${stepHead(5, 'Look, game and help', 'You can change these later for free.')}${lookFields(c.look, 'cfg', c.kind)}</section>
     <section class="card step make">${stepHead(6, 'Make the worksheet')}
       ${S.fieldErrors.length ? `<ul class="msg msg--error">${S.fieldErrors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
-      <p>${missing.length ? `Still needed: ${esc(missing.join(' and '))}.` : `${esc(c.level)} · ${esc(KIND_LABEL[c.kind])} · ${esc(topicById(c.topic)?.name ?? '')} · ${plural(c.blocks.length, 'block')}`}</p>
+      <p>${missing.length ? `Still needed: ${esc(missing.join(' and '))}.` : `${esc(c.level)} · ${esc(KIND_LABEL[c.kind])} · ${esc(topicNames)} · ${plural(c.blocks.length, 'block')}`}</p>
       <p class="muted small">This uses ${plural(cost, 'credit')}. ${esc(creditLine())}</p>
       ${enough ? '' : `<p class="msg msg--error">Not enough credits. <a href="${esc(HUB_ACCOUNT_URL)}" target="_blank" rel="noopener">Get credits on your Hub account</a>.</p>`}
       <button class="btn" type="button" data-make ${missing.length || !enough ? 'disabled' : off()}>Make worksheet</button>
@@ -746,7 +787,7 @@ function sheetHead(w) {
   const src = isFollowUp(w) && w.source ? S.sheets.find((x) => x.id === w.source.worksheetId) : null;
   const from = isFollowUp(w) ? `<p class="muted small">Follow-up${src ? ` of <a href="${sheetHash(src.id)}">${esc(src.title)}</a>` : ''}. It practises: ${esc((w.source?.patterns ?? []).join('; '))}.</p>` : '';
   const mine = isSource(w) ? '<p class="muted small">Made from your own material, with new sentences.</p>' : '';
-  return `${title}<p class="muted">${esc(w.level)} · ${esc(KIND_LABEL[w.kind] ?? w.kind)} · ${esc(w.topic)} · Made ${esc(fmtDate(w.createdAt))}</p>${from}${mine}`;
+  return `${title}<p class="muted">${esc(w.level)} · ${esc(KIND_LABEL[w.kind] ?? w.kind)} · ${esc(topicLine(w))} · Made ${esc(fmtDate(w.createdAt))}</p>${from}${mine}`;
 }
 function swapNote(w) {
   if (isFollowUp(w)) return 'This follow-up was made for your class from its mistakes, so its blocks cannot be swapped.';
@@ -790,7 +831,10 @@ function mountSheet() {
   if (blocks.some((b) => !b)) return;
   // The preview plays like the student's sheet: the game and the vault (from the topic seed, as an edition copies it).
   // A sheet from the teacher's material (and its follow-ups) has a seed of its own (SPEC 5.5).
-  const vault = w.vault === true ? vaultOf(w.kind, w.seed ?? topicById(w.topicId)?.seeds?.[w.level]) : null;
+  const seedOf = (id) => topicById(id)?.seeds?.[w.level];
+  const vault = w.vault !== true ? null
+    : w.kind === 'mixed' && !w.seed ? vaultOf('mixed', { grammar: seedOf(w.topicId), vocab: seedOf(w.contextTopicId) })
+      : vaultOf(w.kind, w.seed ?? seedOf(w.topicId));
   const sig = `${w.id}|${w.skin}|${w.title}|${(w.blocks ?? []).map((b, i) => b.version ?? b.id ?? `own${i}`).join(',')}|${JSON.stringify(w.game ?? {})}|${Boolean(vault)}`;
   if (!sheetView || sheetView.sig !== sig) {
     const node = document.createElement('div');
@@ -814,7 +858,8 @@ function mountSheet() {
     tools.hidden = false;
     const cost = swapCost(w.swaps, price('regenerate'));
     const r = S.report?.index === i ? S.report : null;
-    tools.innerHTML = `<div class="row tight">
+    const kindTag = w.kind === 'mixed' ? `<span class="badge">${esc(KIND_LABEL[keyParts(w.blocks[i]?.key).kind] ?? '')}</span>` : '';
+    tools.innerHTML = `<div class="row tight">${kindTag}
       ${canSwap ? `<button class="btn btn--ghost btn--small" type="button" data-swap="${i}" ${off()}>${ICON.swap} Swap this block${cost ? ` · ${plural(cost, 'credit')}` : ''}</button>` : ''}
       ${isSource(w) ? '' : `<button class="btn btn--ghost btn--small" type="button" data-report="${i}" ${off()} aria-expanded="${Boolean(r)}">${ICON.flag} Report a problem</button>`}</div>
       ${r ? (r.sent ? '<p class="msg msg--ok" role="status">Thank you. We look at every report.</p>'
@@ -997,19 +1042,19 @@ function followUpForm(a) {
   const f = S.fu;
   const cost = price('follow-up');
   const picked = f.patterns.filter(Boolean).length;
-  const ok = checkFollowUp({ patterns: f.patterns.map((on, i) => (on ? i : -1)).filter((i) => i >= 0), blocks: f.blocks }, a.patterns.length).ok;
+  const ok = checkFollowUp({ patterns: f.patterns.map((on, i) => (on ? i : -1)).filter((i) => i >= 0), blocks: f.blocks }, a.patterns.length, f.mixed).ok;
   if (S.busy === 'followup') {
     return `<div class="making card" role="status"><img src="/img/brand/mascot-happy.svg" alt="" width="120" height="120">
       <h2>Making the follow-up worksheet…</h2><p class="muted">This can take up to two minutes. Keep this page open.</p></div>`;
   }
   return `<div class="card stack-sm follow-up">
     <h3>Follow-up worksheet</h3>
-    <p class="muted small">New blocks on the same topic and level that practise the mistakes you choose. The sheet is yours only, with the same look. It uses ${plural(cost, 'credit')}. ${esc(creditLine())}</p>
+    <p class="muted small">New blocks on the same ${f.mixed ? 'topics' : 'topic'} and level that practise the mistakes you choose. The sheet is yours only, with the same look. It uses ${plural(cost, 'credit')}. ${esc(creditLine())}</p>
     <fieldset class="opts"><legend class="label">Mistakes to practise</legend>
       <ul class="plain stack-sm">${a.patterns.map((p, i) => `<li><label class="opt"><input type="checkbox" data-fupat="${i}" ${f.patterns[i] ? 'checked' : ''} ${off()}>
         <span><span class="opt-name">${esc(p.name)}</span><span class="muted small">${plural(p.students, 'student')}</span></span></label></li>`).join('')}</ul>
       ${picked ? '' : '<p class="small warn">Choose at least one mistake.</p>'}</fieldset>
-    <p class="label">Blocks</p>${blockPicker(f.blocks, 'fu')}
+    <p class="label">Blocks</p>${blockPicker(f.blocks, 'fu', f.mixed)}
     <div class="row"><button class="btn" type="button" data-makefu ${ok ? off() : 'disabled'}>Make the follow-up</button>
       <button class="btn btn--ghost" type="button" data-cancelfu ${off()}>Cancel</button></div></div>`;
 }
@@ -1096,18 +1141,41 @@ function render() {
 // ---- configurator actions ---------------------------------------------------------------------------------
 function fitTopic() {
   const c = S.cfg;
-  const tp = c.topic && topicById(c.topic);
-  if (tp && !topicsFor([tp], { kind: c.kind, level: c.level }).length) c.topic = null;
-  c.match = null;
+  for (const which of ['main', 'ctx']) {
+    const pk = picker(which);
+    const tp = c[pk.field] && topicById(c[pk.field]);
+    if (tp && !topicsFor([tp], { kind: pk.kind, level: c.level }).length) c[pk.field] = null;
+    c[pk.match] = null;
+  }
+  if (c.kind !== 'mixed') c.context = null;
 }
-async function checkOwnTopic() {
+/**
+ * Grammar, vocabulary or mixed (SPEC 3 step 2). A chosen topic and the blocks carry over where they fit: the
+ * vocabulary topic becomes a mixed sheet's vocabulary topic, the blocks keep their order.
+ */
+function setKind(kind) {
   const c = S.cfg;
-  const text = String(val('topic', '')).trim();
-  const exact = findTopic(topics(), text, { kind: c.kind, level: c.level });
-  if (exact) { c.topic = exact.id; c.match = null; return; }
-  const r = await fb.call('wsMatchTopic', { kind: c.kind, level: c.level, text, exclude: c.exclude });
-  if (r.verdict === 'new') { c.topic = r.topic.id; c.match = null; S.ownTopics = [...S.ownTopics.filter((x) => x.id !== r.topic.id), { ...r.topic, kind: c.kind, owner: user.uid }]; return; }
-  c.match = r;
+  const was = c.kind;
+  if (kind === was) return;
+  if (kind === 'mixed') {
+    if (was === 'vocab') { c.context = c.topic; c.topic = null; }
+    c.blocks = c.blocks.map((type) => ({ type, kind: was === 'vocab' ? 'vocab' : 'grammar' }));
+  } else if (was === 'mixed') {
+    if (kind === 'vocab') c.topic = c.context;
+    c.blocks = c.blocks.map(typeOf);
+  }
+  c.kind = kind;
+  fitTopic();
+}
+async function checkOwnTopic(which = 'main') {
+  const c = S.cfg;
+  const pk = picker(which);
+  const text = String(val(pk.draft, '')).trim();
+  const exact = findTopic(topics(), text, { kind: pk.kind, level: c.level });
+  if (exact) { c[pk.field] = exact.id; c[pk.match] = null; return; }
+  const r = await fb.call('wsMatchTopic', { kind: pk.kind, level: c.level, text, exclude: c[pk.exclude] });
+  if (r.verdict === 'new') { c[pk.field] = r.topic.id; c[pk.match] = null; S.ownTopics = [...S.ownTopics.filter((x) => x.id !== r.topic.id), { ...r.topic, kind: pk.kind, owner: user.uid }]; return; }
+  c[pk.match] = r;
 }
 // From the teacher's material (SPEC 5.5): add files, read them (free), make the sheet from the approved seed.
 async function addFiles(list) {
@@ -1155,8 +1223,9 @@ function setSourceField(path, value) {
 async function startMaking(look) {
   const span = SHOW_AFTER[1] - SHOW_AFTER[0];
   const started = Date.now();
-  const title = S.cfg.mode === 'source' ? S.cfg.src?.title : topicById(S.cfg.topic)?.name;
-  S.making = { started, shown: 0, blocks: S.cfg.blocks.map((type) => ({ type, ready: false, showAt: started + SHOW_AFTER[0] + Math.random() * span })) };
+  const c = S.cfg;
+  const title = c.mode === 'source' ? c.src?.title : c.kind === 'mixed' ? sheetTitle(topicById(c.topic)?.name ?? '', topicById(c.context)?.name ?? '') : topicById(c.topic)?.name;
+  S.making = { started, shown: 0, blocks: c.blocks.map((b) => ({ type: typeOf(b), ready: false, showAt: started + SHOW_AFTER[0] + Math.random() * span })) };
   S.error = ''; S.makeError = ''; S.ready = null; S.fieldErrors = [];
   render();
   try {
@@ -1189,12 +1258,13 @@ async function make(look) {
     }
     resetSource();
   } else {
-    r = await fb.callStream('wsCreateWorksheet', { level: c.level, kind: c.kind, topicId: c.topic, blocks: c.blocks, look: look.value }, markReady, { timeout: GEN_TIMEOUT });
+    const mixed = c.kind === 'mixed' ? { contextTopicId: c.context } : {};
+    r = await fb.callStream('wsCreateWorksheet', { level: c.level, kind: c.kind, topicId: c.topic, ...mixed, blocks: c.blocks, look: look.value }, markReady, { timeout: GEN_TIMEOUT });
   }
   // The image reward goes up once the sheet exists (its path has the worksheet id, SPEC 7.1).
   let imageFailed = false;
   try { await saveRewardImage('cfg', r.worksheetId, look.value); } catch (e) { imageFailed = true; console.warn('reward image', e.code, e.reason ?? e.message); }
-  S.cfg = newCfg(); clear('cfg-'); clear('topic'); delete S.rewardImg.cfg;
+  S.cfg = newCfg(); clear('cfg-'); clear('topic'); clear('ctxtopic'); delete S.rewardImg.cfg;
   // Shown on the preview (the route change clears S.error).
   if (imageFailed) S.nextError = 'The worksheet is ready, but the reward picture did not upload. Choose Change and add it again.';
   return r;
@@ -1223,7 +1293,11 @@ $app.addEventListener('click', (e) => {
   const c = S.cfg;
 
   // configurator
-  if (d.mode) { c.mode = d.mode; S.fieldErrors = []; return render(); }
+  if (d.mode) {
+    // A sheet from the teacher's material has one kind (SPEC 5.6): a mixed set-up goes back to grammar.
+    if (d.mode === 'source' && c.kind === 'mixed') setKind('grammar');
+    c.mode = d.mode; S.fieldErrors = []; return render();
+  }
   if (d.srcremove) { const [f] = c.files.splice(Number(d.srcremove), 1); dropParts([f]); c.reject = ''; return render(); }
   if ('srcreset' in d) {
     if (!confirm('Use other material? What was read from this material is dropped.')) return;
@@ -1243,14 +1317,21 @@ $app.addEventListener('click', (e) => {
     return document.getElementById({ points: `src-p${c.src.seed.points?.length - 1}-t`, words: `src-w${c.src.seed.words?.length - 1}-w`, subtopics: `src-s${c.src.seed.subtopics?.length - 1}` }[d.srcadd])?.focus();
   }
   if (d.level) { c.level = d.level; fitTopic(); return render(); }
-  if (d.kind) { c.kind = d.kind; fitTopic(); return render(); }
-  if (d.picktopic) { c.topic = d.picktopic; c.match = null; return render(); }
-  if ('cleartopic' in d) { c.topic = null; c.match = null; c.exclude = []; return render(); }
-  if (d.notthis) { c.exclude = [...new Set([...c.exclude, d.notthis])]; c.match = null; return act('match', checkOwnTopic); }
-  if ('owntopic' in d) return act('match', checkOwnTopic);
-  // block lists: the configurator's or the follow-up form's
+  if (d.kind) { setKind(d.kind); return render(); }
+  const pk = picker(d.which);
+  if (d.picktopic) { c[pk.field] = d.picktopic; c[pk.match] = null; return render(); }
+  if ('cleartopic' in d) { c[pk.field] = null; c[pk.match] = null; c[pk.exclude] = []; return render(); }
+  if (d.notthis) { c[pk.exclude] = [...new Set([...c[pk.exclude], d.notthis])]; c[pk.match] = null; return act(`match-${pk.which}`, () => checkOwnTopic(pk.which)); }
+  if ('owntopic' in d) return act(`match-${pk.which}`, () => checkOwnTopic(pk.which));
+  // block lists: the configurator's or the follow-up form's (a mixed list has { type, kind } entries)
   const bl = d.list === 'fu' ? S.fu?.blocks : c.blocks;
-  if (d.addblock && bl && bl.length < SHEET_BLOCKS[1]) { bl.push(d.addblock); return render(); }
+  const mixedList = d.list === 'fu' ? S.fu?.mixed : c.kind === 'mixed';
+  if (d.addblock && bl && bl.length < SHEET_BLOCKS[1]) { bl.push(mixedList ? { type: d.addblock, kind: nextKind(bl) } : d.addblock); return render(); }
+  if (d.blockkind && bl && mixedList) {
+    const [i, kind] = d.blockkind.split(':');
+    if (bl[Number(i)] && BLOCK_KINDS.some(([k]) => k === kind)) bl[Number(i)] = { ...bl[Number(i)], kind };
+    return render();
+  }
   if (d.removeblock && bl) { bl.splice(Number(d.removeblock), 1); return render(); }
   if (d.move && bl) {
     const i = Number(d.move); const j = i + Number(d.dir);
@@ -1355,7 +1436,10 @@ $app.addEventListener('click', (e) => {
   if ('openfu' in d && ed) {
     const a = S.analyses.find((x) => x.id === S.aid);
     if (!a) return;
-    S.fu = { analysisId: a.id, patterns: a.patterns.map(() => true), blocks: typesOf(editionBlocks(ed)).slice(0, SHEET_BLOCKS[1]) };
+    // The follow-up of a mixed sheet is mixed (SPEC 5.6): its blocks keep their kind.
+    const mixed = S.sheets.find((x) => x.id === ed.worksheetId)?.kind === 'mixed';
+    const start = editionBlocks(ed);
+    S.fu = { analysisId: a.id, mixed, patterns: a.patterns.map(() => true), blocks: (mixed ? slotsOfBlocks(start) : typesOf(start)).slice(0, SHEET_BLOCKS[1]) };
     return render();
   }
   if ('cancelfu' in d) { S.fu = null; return render(); }
@@ -1432,6 +1516,7 @@ $app.addEventListener('input', (e) => {
   if (e.target.dataset?.src) { setSourceField(e.target.dataset.src, e.target.value); return; }
   // The topic list narrows as the teacher types (SPEC 3 step 3); an earlier suggestion no longer applies.
   if (e.target.dataset?.k === 'topic') { S.cfg.match = null; S.cfg.exclude = []; render(); }
+  if (e.target.dataset?.k === 'ctxtopic') { S.cfg.ctxMatch = null; S.cfg.ctxExclude = []; render(); }
   // The search of My worksheets filters as the teacher types (SPEC 3.1).
   if (e.target.dataset?.k === 'sheet-q') render();
 });
