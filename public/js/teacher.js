@@ -980,7 +980,7 @@ const agMissionOn = (m) => val(`ag-m-${m.id}`, m.on) === true;
 function agentsFields(w) {
   const on = val('ed-agents', false) === true;
   const head = `<label class="opt agents-switch"><input type="checkbox" data-k="ed-agents" ${on ? 'checked' : ''} ${off()}>
-    <span><strong>Play Agents mode in this room</strong><span class="muted small"> Two secret teams. Good blocks score for the team, and short missions ask students to give or spot signals in class. At least ${MIN_PLAYERS} students. No streak, levels or trophies in this mode.</span></span></label>`;
+    <span><strong>Play Agents mode in this room</strong><span class="muted small"> The class is split into two secret teams. Each task a student gets mostly right earns a point for their team. Now and then a student gets a short mission, like dropping their pen, and a classmate has to notice who did it. You need at least ${MIN_PLAYERS} students. Streaks, levels and trophies are off in this mode.</span></span></label>`;
   if (!on) return head;
   return `${head}<fieldset class="agents-settings stack-sm"><legend class="visually-hidden">Agents mode settings</legend>
     <div class="row wrap">
