@@ -748,3 +748,13 @@ András kérése: a „Making your worksheet…” nem nyugtat meg, és sokáig 
 **Nem ellenőriztem:** élesben; a functions-emulátorban az ütemezőt (csak a függvényt hívtam).
 
 **Élesítés:** `firebase deploy --only functions:worksheep` (új `wsCleanup`, módosított `wsDeleteAttempt`, `wsAnalyze` a példák eszközeivel), András jóváhagyásával. Hub-oldalon index nem kell (egymezős tartomány a `wsEditions.lastAttemptAt`-on).
+
+## 2026-12-09 – Ügynökmód: SPEC-tervezet (F11)
+
+**Mi készült:** András ötlete alapján, a chatben egyeztetve, SPEC 8.6 „Ügynökmód (Agents)”: két titkos csapat egy szobában, blokkonként 1 pont küszöb felett (alapból 70%), blokkonkénti ellenőrzés; vádjelvény minden 2. sikeres blokk után (gyűlik), vád: helyes +1 és nyilvános leleplezés név nélküli vádlóval, téves −1 és csak a vádló tudja meg; küldetések (14 osztálytermi jel, egy- és kétirányú; barát megfigyelő +2, ellenfél +1 és megtudja, ki a jeladó; a helyes név zárolva a csapattáblára); privát csapattábla, a végén helyes besorolásonként +1 (a leleplezettek nélkül); vége időre vagy teljesítéskor, a tanár bármikor zárhat; véletlen csapatbeosztás (a tanári kiegyensúlyozást András elvetette: a kivetített QR miatt nem kivitelezhető); legalább 6 diák. Kiegészítve: 1. Rögzített döntések, 10. adatmodell (két új hely, tervezet), 13. F11, 14/16–20 nyitott kérdések javaslattal.
+
+**Elvetve a megbeszélésen:** zárolás vagy kiesés téves vádnál (motivációt öl), kisebb blokkok játékmódban, a szókincsre épülő küldetések (túl átlátszók), 3 perces küldetésablak (túl hosszú), tanári csillagos csapatbeosztás.
+
+**Kód nem készült.** Az F10 b) (mixed lap) még nyitott; az F11 csak András jóváhagyása után indul.
+
+**Kiegészítés (2026-12-09, később):** András döntött a 14/16–20-ról: élő frissítés `onSnapshot`-tal és hub rules-bővítéssel (az F11-ben); ügynökmódban nincs streak, szintlépés és trófea; vádolni a végéig lehet; küldetések közti szünet tanári beállítás, alapból 2 perc; kopogás és összenézés helyett a Lookout küldetés (két vadász, egy tipp, aki előbb talál, nyer; az információ csak a nyertesé); a kódszavas kérdés helyett három kérdés a feladatról (szó jelentése, válasz ellenőrzése, nyelvtani szabály), mert egy angol kódszó a magyarul is folyó órán furcsa lenne. A 8.6-ban nincs nyitott döntés.

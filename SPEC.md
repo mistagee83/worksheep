@@ -35,6 +35,7 @@ A Worksheep a Mr. Andrew's Hub feladatlap-appja: a tanár szintet, típust, tém
 | Gamifikáció | Választható, bármilyen kombinációban: streak jutalommal, szintlépés, trófeagyűjtés (vagy egyik sem) |
 | Vault | Választható: Grammar vagy Vocab vault – a téma magyarázatai egy megnyitható aloldalon, minden feladatelem mellett lightbulb a hozzá tartozó részhez (7.2) |
 | Kinézet | 6 kinézet: az alap a hub arculata, mellette 5 másik (eldőlt 2026-11-28, F7), a tanár a konfigurátorban választ (11.2) |
+| Ügynökmód | Szobához kapcsolható titkosügynök-játék két rejtett csapattal, vádakkal és osztálytermi küldetésekkel (8.6, tervezet, F11) |
 | Stack | A hub stackje: vanilla JS, Firebase `mrashub`, Cloud Functions (codebase `worksheep`), Gemini `gemini-3.8-flash`, hub-kreditek |
 
 ### Fogalmak
@@ -337,6 +338,59 @@ Részletek (eldőlt 2026-11-28, F6):
 - A follow-up lapon nincs blokkcsere és „Report a problem” (nincs a készletben); kinézet, cím, megosztás és eredmények ugyanúgy működnek.
 - Prompt: `follow-up.md` (a `block.md` kérése a gyakoroltatandó hibákkal).
 
+### 8.6 Ügynökmód (Agents) – tervezet (2026-12-09, F11)
+
+Osztálytermi titkosügynök-játék egy szoba (8.1) köré. A diákok a lapot töltik ki, közben két titkos csapatban gyűjtik a pontot, és az osztályteremben adott jelekből próbálják kitalálni, ki kivel van. A feladatlap, a blokkok és a pontozás ugyanazok; a játék egy réteg a szobán. Kitöltés közben nincs MI (2. alapelv): a küldetések és a kódszavak beépített listából jönnek. Ingyenes, mint a többi kiadási beállítás.
+
+**Indítás**
+
+- A tanár szobanyitáskor bekapcsolja az „Agents” módot, és beállítja: a blokk sikerküszöbét (alapból 70%), a játék végét (időre, percben; vagy amíg mindenki be nem fejezi a lapot), a küldetések közti szünetet (alapból 2 perc) és a bekapcsolt küldetéseket.
+- A diák a szokásos módon lép be; a becenév mezőnél ügynökmódban: „Use a name your classmates know you by.”
+- Várakozó képernyő (kivetítve a QR-kóddal és a belépett nevekkel); a tanár a „Start” gombbal indít. Legalább 6 belépett diák kell.
+- **Csapatbeosztás:** indításkor véletlenszerűen, két egyenlő csapat (Red, Blue; páratlan létszámnál az egyik eggyel nagyobb). Indítás után belépő diák a kisebb csapatba kerül. Minden diák csak a saját csapatát látja.
+
+**Feladatok**
+
+- Egy blokk egy pont a csapatnak, ha a blokk eredménye eléri a küszöböt.
+- Ügynökmódban a 7.1 gamifikációja (streak, szintlépés, trófeák) nincs, a lap blokkonként ellenőriz; egy beadott blokk nem ismételhető, a diák továbblép (ahogy a 8.2-ben: mentett blokk nem írható felül).
+- Minden 2. sikeres blokk után a diák egy vádjelvényt kap. A jelvények gyűlnek.
+
+**Vád**
+
+- Egy jelvényért a diák megvádolhat egy még le nem leplezett társat azzal, hogy a másik csapatba tartozik (a vád mindig erről szól).
+- **Helyes vád:** a vádló csapata +1 pont; a célpont lelepleződik: mindenkinél véglegesen bekerül a saját csapatába a csapattáblán, a kivetítőn név nélküli hír („An agent has been unmasked.”). A vádló neve nem derül ki.
+- **Téves vád:** a vádló csapata −1 pont; csak a vádló tudja meg, hogy a célpont csapattárs (zárolva bekerül a csapattáblájára).
+- A jelvény mindkét esetben elfogy. Ugyanazt a célpontot egy vádló egyszer vádolhatja. Vádolni a játék végéig lehet (eldőlt 2026-12-09). Mindenki végig dolgozik és szerez pontot.
+
+**Küldetések**
+
+- Egy küldetésben két diák vesz részt. **Jeladós küldetés:** a jeladó értesítést kap („Now: sneeze once.”), és nem tudja, ki figyeli. A megfigyelő értesítést kap („Someone will sneeze now. They are on your team.” vagy „…not on your team.”), és a jel után a névlistából kiválasztja a jeladót.
+- A rendszer nem ellenőrzi a jelet: a küldetés akkor sikeres, ha a megfigyelő a jeladót nevezi meg (találgatással ennek esélye kb. 1 a létszámhoz).
+- **Pontozás:** ha a megfigyelő csapattárs, a csapat +2; ha ellenfél, az ő csapata +1, és megtudja, ki a jeladó. Rossz név vagy kimaradt jel: 0. A jeladónál ezért valódi döntés, hogy teljesíti-e.
+- A megfigyelő helyes választása zárolva bekerül a csapattáblájára, a megfelelő csapatba.
+- A jeladó utólag név nélkül megtudja az eredményt: „A teammate spotted you. +2” vagy „The other team spotted you.” Ha nem sikerült, nem kap üzenetet.
+- **Lookout** (eldőlt 2026-12-09): két diák egyszerre kapja: „Someone is looking around suspiciously. Find them, but don't let them see you.” Egyik sem tudja, hogy a másik csapattárs vagy ellenfél. Mindkettőnek egy tippje van a névlistából. Aki előbb nevezi meg helyesen a másikat, nyer: a csapata +1, és a másik zárolva bekerül a csapattáblájára (csak az övére; más nem tud meg semmit, a kivetítőn sincs hír). A másik ekkor ezt kapja: „Too late. You were spotted.” (ki és melyik csapat, nem derül ki). Rossz tipp: a tipp elveszett, a másik még nyerhet. Ha egyikük sem talál a megnevezési időn belül, mindketten: „The trail went cold.”
+- **Idők:** a jelre kb. 30 másodperc, a megnevezésre a jel ideje után (Lookoutnál az értesítéstől) kb. 1 perc; mindkettő beállítható.
+- **Indulás:** blokkbeadáskor (`wsSaveBlock`); egyszerre legfeljebb egy küldetés fut, a következő a tanár által beállított szünet (alapból 2 perc) után indulhat. A jeladó és a megfigyelő a le nem leplezett, az utolsó percekben aktív diákok közül kerül ki; azt, hogy barát vagy ellenfél, a rendszer véletlenszerűen dönti el.
+- **Küldetéslista** (a tanár egyenként kapcsolja, a 15. alapból ki van kapcsolva): 1. Lookout (lásd fent); jelek: 2. kérdezd meg a tanártól, mit jelent egy szó a feladatodban; 3. kérd meg a tanárt, hogy nézze meg az egyik válaszodat; 4. kérd meg a tanárt, hogy magyarázzon el egy nyelvtani szabályt (csak grammar és mixed lapon); 5. tüsszents; 6. köhögj kétszer; 7. dobj ki valamit a szemetesbe; 8. ejtsd le a tolladat, és vedd fel; 9. nyújtózz nagyot; 10. ásíts; 11. igyál a kulacsodból; 12. kérj kölcsön valamit valakitől; 13. nézz ki az ablakon; 14. igazítsd meg a hajad vagy a ruhád; 15. egyél valamit úgy, hogy a tanár lássa.
+- A tanárhoz intézett kérdéseknél a megfigyelő értesítése megmondja a kérdés fajtáját („Someone will ask the teacher about a word now.”, „…to check an answer now.”, „…about a rule now.”). A nyelvet a küldetés nem írja elő: a diák úgy kérdez, ahogy az órán szokás.
+- A mozdulatoknak és a kérdéseknek természetesnek kell tűnniük, hogy ne legyen biztos, játékból történtek-e.
+
+**Csapattábla**
+
+- A diák privát táblája: minden társat Red, Blue vagy „?” csoportba húzhat, bármikor. A küldetésből és a téves vádból biztosan tudott nevek zárolva, a leleplezett ügynökök mindenkinél zárolva szerepelnek.
+- A játék végén minden helyes besorolás +1 a csapatnak; a vádban leleplezett ügynökök nem számítanak (róluk mindenki ugyanazt tudja), a küldetésből tudottak igen.
+
+**Vége és pontszám**
+
+- A játék véget ér a beállított idő leteltével, vagy amikor minden diák befejezte a lapot; a tanár bármikor lezárhatja.
+- Csapatpont = sikeres blokkok + küldetések + vádak + a csapattábla helyes besorolásai. Eltérő létszámnál a kisebb csapat pontja a létszámaránnyal szorzódik (egészre kerekítve).
+- A végén mindenki látja a két csapat teljes névsorát és a pontok bontását.
+
+**Kivetítő (tanári nézet)**
+
+A két csapat pontja, a hátralévő idő, név nélküli hírek („An agent has been unmasked.”, „A signal was received.”), Start és End gomb. Nevet és csapattagságot nem mutat. A szoba eredménynézete (8.3) a szokásos, a végén egy csapatoszloppal.
+
 ## 9. Kreditek
 
 Egy feladatlap 1 kredit, akár készletből jön, akár frissen készül; a tanár nem látja a különbséget. A hub kreditrendszere adja (`settings/credits.prices`), az app csak levon.
@@ -375,6 +429,8 @@ Firestore a közös `mrashub` projektben, `ws`-előtaggal (a Hubbaloo/Potluck mi
 | `wsEditions/{id}/attempts/{deviceUid}_{n}` | Kitöltések | nickname, deviceUid, try (n), blocks{<i>: score, max, answers, wrong[], savedAt}, total, max, startedAt, finishedAt, deleteAt | function ír; tulajdonos olvassa |
 | `wsEditions/{id}/analysis/{a}` | Hibaelemzés (kiadásonként több is) | patterns[] (name, tip, points[], students, nicknames[], devices[], examples[]{block, item, text, answer, key, students, devices[]}, items[]{block, item}), tries, finished, groups, createdAt, createdBy, model, promptVersion, usage, creditLedgerId | function ír (`wsAnalyze`; sortörlésnél `wsDeleteAttempt`, lejáratnál `wsCleanup` kiveszi a becenevet, az eszközazonosítót és a csak az adott diák adta példát; ha a kiadásnak nem maradt kitöltése, `wsCleanup` törli); tulajdonos olvassa |
 | `wsSources/{id}` | Saját anyag piszkozata (5.5) | owner, kind, level, title, seed, sentenceHashes, deleteAt (24 óra, TTL) | csak function (`wsReadSource` írja, `wsCreateWorksheet` olvassa); kliens nem olvassa |
+| `wsEditions/{id}/agents/{deviceUid}` | Ügynökmód: egy diák állapota (8.6, tervezet) | team, badges, accused[], board{<uid>: red/blue}, locked{<uid>: red/blue}, mission (a diákra vonatkozó futó küldetés), lastSeenAt | function ír; a diák a sajátját olvassa (14/16) |
+| `wsEditions/{id}/game/state` | Ügynökmód: a játék közös állapota (8.6, tervezet) | status (lobby, running, ended), settings (küszöb, vége, idő, sűrűség, küldetések), startedAt, endsAt, scores{red, blue}, revealed{<uid>: red/blue}, feed[]; a csapatbeosztás és a futó küldetés nem itt, hanem csak function által olvasott helyen | function ír; a szoba diákjai és a tulajdonos olvassa (14/16) |
 | `wsCodes/{code}` | Rövid kód → kiadás (a legutóbbi, amelyik megkapta) | editionId, status, closesAt | function ír; bárki olvashat egy kódot |
 | `wsReports/{key}__{version}__{uid}` | Hibajelentések (tanáronként és verziónként egy) | blockKey, version, reporter, note, status | function ír (`wsReport`); admin olvassa (F8) |
 | `wsLimits/{id}` | Sebességkorlátok | count, deleteAt | csak function, TTL |
@@ -425,7 +481,7 @@ A készletből teljesített kérések aránya az app legfontosabb mutatója: ez 
 
 ## 13. Fejlesztési fázisok
 
-Tizenegy fázis, mindegyik végén STOP-kapu a tulajdonos jóváhagyásával. A sorrend a legnagyobb kockázatot veszi előre: előbb a megjelenítő és a generálás minősége, utána a készlet és a többi funkció.
+Tizenkét fázis, mindegyik végén STOP-kapu a tulajdonos jóváhagyásával. A sorrend a legnagyobb kockázatot veszi előre: előbb a megjelenítő és a generálás minősége, utána a készlet és a többi funkció.
 
 | Fázis | Mi készül el | STOP-kapu |
 | --- | --- | --- |
@@ -440,6 +496,7 @@ Tizenegy fázis, mindegyik végén STOP-kapu a tulajdonos jóváhagyásával. A 
 | F8 Publikálás | Admin felület; a hubban: rules-blokk, storage-szabály, TTL, `sso.js` `APP_ORIGINS`/`APP_NAMES`/`APP_PATHS`, `user-data.js`, `settings/credits` árlistasorok + `hub/js/pricing.js` címkék, hub-termék (`type: app`), Privacy-kiegészítés (diákbecenevek, Gemini, 12 hónap); aldomain (Cloudflare Pages + Auth Authorized domains); landing oldal (Pixel, OG-tagek); végigteszt mobilon és asztalon, nem-admin és diákfiókkal | Jóváhagyod az élesítést |
 | F9 Saját anyagból | `wsReadSource` (kép- és PDF-bemenet a `llm.js`-ben, `source.md` prompt, másolásszűrés), `wsSources` piszkozat, `wsCreateWorksheet` `sourceId`-vel, `origin: source` lapok (csere, vault, elemzés, follow-up), feltöltés és jóváhagyó lépés a konfigurátorban, Hub pass-kapu; a hubban: `worksheep/source` árlistasor + `pricing.js` címke, `wsSources` a rules-blokkban (zárt) és TTL | Saját tankönyvoldalaidból (grammar és vocab, kép és PDF) készült lapokat átnézel |
 | F10 Rendezés és mixed lap | a) Szintmappák és kereső a My worksheetsben, Rooms menüpont a nyitott kiadásokkal (3.1), csak front end. b) Mixed lap (5.6): konfigurátor két témával, blokkonként grammar vagy vocab, mixed grammar blokk saját kulccsal és a `block.md` új verziójával, mindkét vault, elemzés és follow-up | a) Átnézed a mappákat és a Rooms-ot a saját lapjaiddal; b) mixed lapokat átnézel |
+| F11 Ügynökmód | 8.6: játékbeállítás szobanyitáskor, várakozó képernyő és Start, csapatbeosztás, blokkküszöb és vádjelvény, vád, küldetések (kiválasztás a `wsSaveBlock`-ban, megnevezés, időkorlát), csapattábla, vége és pontszám, kivetítőnézet, élő frissítés a diákoknál; a hubban: rules az új gyűjteményekre (14/16) | Próba egy valódi osztállyal |
 
 Az F2 végére derül ki, hogy a minták elég jó minőséget adnak-e; ha nem, itt még olcsó változtatni a mintákon és a prompton.
 
@@ -466,3 +523,7 @@ Mindegyikhez javaslat tartozik; az első kettő költséget érint, a többi rá
 | 13 | Kabala: SVG-ben itt, vagy ChatGPT-képgenerálással? | Eldőlt: ChatGPT-kép, SVG-be átrajzolva (11.3) |
 | 14 | Landing oldal szövege | Az F8-ban, a Potluck landing szerkezetével; a szöveget Claude írja, a tulajdonos átnézi (eldőlt 2026-11-28) |
 | 15 | Mennyibe kerül a blokkcsere egy saját anyagból készült lapon? | Eldőlt (2026-11-30): ugyanaz, mint a 3.2 (laponként 2 ingyen, utána cserénként 1 kredit, `worksheep/regenerate`); itt minden csere friss generálás |
+| 16 | Hogyan kapja meg a diák élőben a küldetést és a változásokat (ügynökmód)? | Eldőlt (2026-12-09): Firestore-figyelés (`onSnapshot`) a saját `agents/{deviceUid}` dokumentumra és a `game/state`-re; a hub rules-blokkja ehhez kiegészül (a diák csak a sajátját és a közös állapotot olvashatja, a csapatbeosztást nem), a hub repóban, az F11-ben |
+| 17 | Kombinálható-e az ügynökmód a 7.1 gamifikációjával? | Eldőlt (2026-12-09): nem; ügynökmódban nincs streak, szintlépés és trófea (8.6) |
+| 18 | Legyen-e vádtilalom az időre játszott játék utolsó 2 percében? | Eldőlt (2026-12-09): nem, a játék végéig lehet vádolni |
+| 19 | Mi legyen a küldetések sűrűsége (szünet két küldetés között)? | Eldőlt (2026-12-09): a tanár állítja, alapból 2 perc |
