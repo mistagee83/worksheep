@@ -781,3 +781,7 @@ András kérése: a „Making your worksheet…” nem nyugtat meg, és sokáig 
 **Tartalmi megjegyzés átnézésre:** az error-hunt elemek között volt kétértelmű („We have ever been… before”); a promptot nem módosítottam miatta.
 
 **Élesítés:** `firebase deploy --only functions:worksheep` (`wsCreateWorksheet`, `wsSwapBlock`, `wsCreateEdition`, `wsAnalyze`, `wsFollowUp` és a promptok), utána `main`-push. Hub-oldalon nem kell semmi (új gyűjtemény és rules nincs). Az F10a STOP-kapuja a DEVLOG szerint még nincs jóváhagyva.
+
+## 2026-12-09 – F10 lezárva
+
+A functions-deploy (mind a 21 Worksheep function) és a `main`-push (`5573c2e`) után András élesben végigpróbálta az F10a-t (szintmappák, kereső, Rooms, várakozás generálás közben) és az F10b-t (mixed lap); jóváhagyta, az F10 lezárva. A következő fázis (F11 Ügynökmód) csak András indítására kezdődik.
