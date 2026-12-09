@@ -68,6 +68,7 @@ Ha a spec és ez a fájl ellentmond, a spec nyer, és ezt a fájlt kell javítan
 - Témakatalógus átnézésre: `npm run topics:review` → `docs/topics-review.md` (forrás: `topics/catalog.json`)
 - Készlet szimulált kérésekkel (futó emulátor, csak mock modellel): `npm run pool:review` → `docs/pool-review.md`
 - OG-kép és apple-touch ikon (futó dev-szerverrel, helyi Edge/Chrome): `npm run build:og`
+- Illusztrációk (helyi Edge/Chrome): `npm run build:art` – `design/art/<név>.jpeg|png` → átlátszó WebP a `public/img/art/`-ba; új kép neve a `public/js/ui.js` `ART` listájába
 - Kabala és logó újrarajzolása: `node scripts/build-brand.mjs` → `public/img/brand/` (bemutató: `/dev/brand.html`)
 
 ## Hol tartunk
@@ -83,4 +84,4 @@ Ha a spec és ez a fájl ellentmond, a spec nyer, és ezt a fájlt kell javítan
 - [x] F8 Publikálás – admin (`#/admin`, `functions/admin.js`, `engines/admin.js`, minták a `wsSamples`-ból), Hub pass a hibaelemzéshez, landing (`index.html`, `css/landing.css`, `js/pixel.js`, OG-kép: `npm run build:og`), hub-oldali módosítások a hub repóban (`440767d`); élesítési lépések: `docs/release.md`; élesítve, végigtesztelve (lezárva 2026-11-29)
 - [ ] F9 Saját anyagból – `engines/source.js`, `functions/source.js` (`wsReadSource`, `wsCreateWorksheet` `sourceId`-vel, csere, vault, elemzés és follow-up a lap `seed`-jéből), kép/PDF a `llm.js`-ben, prompt `source.md` v1, `js/source-files.js`, feltöltés és jóváhagyó lépés a konfigurátorban; emulátorban valódi modellel kipróbálva (2026-11-30); STOP-kapu: András tankönyvoldalai, hub-oldali sorok, deploy
 - [x] F10 Rendezés és mixed lap – a) szintmappák, kereső, Rooms menüpont (SPEC 3.1), várakozás generálás közben; b) mixed lap (SPEC 5.6): két téma, blokkonként grammar/vocab, kontextusos grammar kulcs, `block.md` v6 / `follow-up.md` v3, két vault, elemzés és follow-up; élesítve, András élesben kipróbálta (lezárva 2026-12-09)
-- [ ] F11 Ügynökmód – SPEC 8.6 (tervezet, 2026-12-09, döntések lezárva)
+- [ ] F11 Ügynökmód – SPEC 8.6: `engines/agents.js`, `functions/agents.js` (`wsAgentControl`, `wsAgentAct`), `js/agents-ui.js`, játékképernyő `#/g/<kiadás>`, képek `public/img/art/` (`npm run build:art`); emulátorban végigpróbálva (2026-12-09); STOP-kapu: hub rules, deploy, próba egy valódi osztállyal

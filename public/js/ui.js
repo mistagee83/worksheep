@@ -83,6 +83,11 @@ export const ERRORS = {
   'model-unavailable': 'The AI is not available right now. Your credit was not used. Try again later.',
   'generation-failed': 'The worksheet could not be made this time. Your credit was given back. Try again.',
   'too-few': 'The analysis needs at least 3 finished tries.',
+  // Agents mode (SPEC 8.6)
+  'too-few-agents': 'The game needs at least 6 students in the room.',
+  started: 'The game has started already.',
+  'no-game': 'This room has no game.',
+  closed: 'This room is closed.',
   'no-mistakes': 'There is no wrong answer to analyse yet.',
   'no-analysis': 'This analysis is not available.',
   'analysis-failed': 'The analysis could not be made this time. Your credit was given back. Try again.',
@@ -104,3 +109,21 @@ export const ERRORS = {
   timeout: 'This is taking too long. Look at My worksheets in a minute before you try again.',
 };
 export const errorText = (e) => ERRORS[e?.reason] ?? `Something went wrong. Try again. (${e?.code ?? 'unknown'})`;
+
+// ---- illustrations (public/img/art/, made by the owner) ---------------------------------------------------
+/**
+ * The illustrations that are in public/img/art/ (WebP, made by `node scripts/build-art.mjs` from design/art/).
+ * A name not listed here shows its stand-in, so a page never asks for a picture that is not there yet.
+ */
+export const ART = new Set([
+  'agent', 'analysis', 'badge', 'closed', 'empty-results', 'empty-rooms', 'empty-sheets', 'how-1-build', 'how-2-share', 'how-3-results', 'hq', 'lookout', 'signal', 'team-blue', 'team-red', 'trail-cold', 'unmasked', 'win-blue', 'win-red', 'writing',
+]);
+/** An illustration, or the stand-in (the mascot) until the picture is there. Decorative unless alt is given. */
+export function art(name, { alt = '', cls = '', size = 120, fallback = '/img/brand/mascot-default.svg' } = {}) {
+  const src = ART.has(name) ? `/img/art/${name}.webp` : fallback;
+  return `<img class="art${cls ? ` ${cls}` : ''}" src="${src}" alt="${esc(alt)}" width="${size}" height="${size}">`;
+}
+/** A team badge: the picture when it is there, else a round mark in the team colour. */
+export const crest = (team, size = 64) => (ART.has(`team-${team}`)
+  ? art(`team-${team}`, { cls: 'crest', size })
+  : `<span class="crest crest--${team}" style="--crest:${size}px" aria-hidden="true"><img src="/img/brand/mark.svg" alt=""></span>`);

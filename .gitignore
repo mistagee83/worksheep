@@ -41,3 +41,7 @@ dist/
 functions/engines/
 functions/samples/
 functions/topics/
+
+# Image originals (large; the WebP output in public/img/art/ is committed)
+design/art/
+design/banana/

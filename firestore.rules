@@ -499,6 +499,18 @@ service cloud.firestore {
         allow read: if teacher() && get(/databases/$(db)/documents/wsEditions/$(id)).data.owner == request.auth.uid;
         allow write: if false;
       }
+      // Agents mode (SPEC 8.6, 14/16): the shared state is read by the owner and by the students in the game;
+      // the teams and the running mission (secret) only by functions; a student reads only their own document.
+      match /game/{doc} {
+        allow read: if doc == 'state' && request.auth != null
+          && (get(/databases/$(db)/documents/wsEditions/$(id)).data.owner == request.auth.uid
+            || exists(/databases/$(db)/documents/wsEditions/$(id)/agents/$(request.auth.uid)));
+        allow write: if false;
+      }
+      match /agents/{uid} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow write: if false;
+      }
     }
     // A short code → its edition: anyone may read one code, nobody may list them (SPEC 10).
     match /wsCodes/{code} {

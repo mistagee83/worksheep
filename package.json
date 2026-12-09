@@ -19,6 +19,7 @@
     "pool:review": "node scripts/pool-review.mjs",
     "dev:seed": "node scripts/dev-seed.mjs",
     "build:og": "node scripts/build-og.mjs",
+    "build:art": "node scripts/build-art.mjs",
     "build:gallery": "node scripts/build-gallery.mjs"
   }
 }

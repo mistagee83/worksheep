@@ -12,7 +12,8 @@ import { createAuthModal } from './hub/auth-modal.js';
 import { mountAccountMenu } from './hub/account-menu.js';
 import { firebase, USE_EMULATORS } from './firebase.js';
 import { HUB_ACCOUNT_URL, HUB_PRICING_URL, publicBaseUrl } from './config.js';
-import { esc, t, plural, header, drafts, keepFocus, fmtDate, millis, errorText } from './ui.js';
+import { esc, t, plural, header, drafts, keepFocus, fmtDate, millis, errorText, art, crest } from './ui.js';
+import { MISSIONS, LIMITS, MIN_PLAYERS, TEAMS, TEAM_NAME, FEED_TEXT, missionFits, sumOf } from '/engines/agents.js';
 import { renderSheet } from './sheet/index.js';
 import { createAdmin } from './admin.js';
 import { balance, costFor } from '/engines/hub/credits.js';
@@ -87,8 +88,10 @@ const S = {
   // A worksheet being made (SPEC 3 step 6): { started, blocks: [{ type, ready, showAt }] }; the teacher may use
   // the rest of the app meanwhile. ready: { id, title } when it is done elsewhere; makeError: a failure elsewhere.
   making: null, ready: null, makeError: '',
+  game: null, // the game screen (SPEC 8.6): { id, edition, state }
+  gameState: null, // the game of the edition on the results view
 };
-const subs = { account: [], sheet: null, editions: null, edition: [] };
+const subs = { account: [], sheet: null, editions: null, edition: [], game: null };
 const versions = new Map(); // "key/version" -> block (a stored version never changes)
 let sheetView = null; // { sig, node }: the rendered preview, kept across re-renders
 
@@ -140,13 +143,14 @@ function parseRoute(hash = location.hash) {
   const [a = '', b = ''] = hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return ''; } });
   if (a === 'w' && b) return { view: 'sheet', sid: b };
   if (a === 'e' && b) return { view: 'results', eid: b };
+  if (a === 'g' && b) return { view: 'game', gid: b };
   if (a === 'sheets' && LEVELS.includes(b)) return { view: 'sheets', folder: b };
   return { view: VIEWS.includes(a) ? a : 'sheets' };
 }
 const sheetHash = (id) => `#/w/${encodeURIComponent(id)}`;
 const editionHash = (id) => `#/e/${encodeURIComponent(id)}`;
 const folderHash = (level) => (level ? `#/sheets/${encodeURIComponent(level)}` : '#/sheets');
-const hashFor = () => (S.view === 'sheet' ? sheetHash(S.sid) : S.view === 'results' ? editionHash(S.eid)
+const hashFor = () => (S.view === 'sheet' ? sheetHash(S.sid) : S.view === 'results' ? editionHash(S.eid) : S.view === 'game' ? `#/g/${encodeURIComponent(S.game?.id ?? '')}`
   : S.view === 'sheets' ? folderHash(S.folder) : `#/${S.view}`);
 function setHash() {
   const h = hashFor();
@@ -161,7 +165,8 @@ function applyRoute(r) {
   // A failure while the teacher was elsewhere shows on the configurator, where the settings still are.
   if (r.view === 'new' && S.makeError) { S.error = S.makeError; S.makeError = ''; }
   if (r.view === 'sheet' && S.ready?.id === r.sid) S.ready = null;
-  if (r.view === 'sheet') { closeEdition(); openSheet(r.sid); } else if (r.view === 'results') { closeSheet(); openEdition(r.eid); } else {
+  if (r.view !== 'game') closeGame();
+  if (r.view === 'sheet') { closeEdition(); openSheet(r.sid); } else if (r.view === 'results') { closeSheet(); openEdition(r.eid); } else if (r.view === 'game') { closeSheet(); closeEdition(); openGame(r.gid); } else {
     closeSheet(); closeEdition();
     if (r.view !== 'sheets' || r.folder !== S.folder) clear('sheet-q'); // a new list starts with an empty search
     S.view = r.view; S.folder = r.folder ?? null;
@@ -230,7 +235,7 @@ function openSheet(id) {
 // ---- the results view (SPEC 8.3): the edition and its attempts, live ---------------------------------------
 function closeEdition() {
   subs.edition.forEach((u) => u()); subs.edition = [];
-  S.eid = null; S.edition = null; S.attempts = []; S.attemptsLoaded = false; S.editLabel = false;
+  S.eid = null; S.edition = null; S.attempts = []; S.attemptsLoaded = false; S.editLabel = false; S.gameState = null;
   S.analyses = []; S.aid = null; S.fu = null;
 }
 function openEdition(id) {
@@ -250,6 +255,8 @@ function openEdition(id) {
       render();
     }, gone),
     onSnapshot(collection(fb.db, 'wsEditions', id, 'attempts'), (s) => { S.attempts = list(s); S.attemptsLoaded = true; render(); }, (e) => console.warn('attempts', e.code)),
+    // Agents mode (SPEC 8.6): the game, for the link to the game screen and the team column at the end.
+    onSnapshot(doc(fb.db, 'wsEditions', id, 'game', 'state'), (s) => { S.gameState = s.exists() ? s.data() : null; render(); }, () => {}),
     onSnapshot(collection(fb.db, 'wsEditions', id, 'analysis'), (s) => {
       S.analyses = list(s).filter((a) => a.createdAt).sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
       if (!S.analyses.some((a) => a.id === S.aid)) S.aid = S.analyses[0]?.id ?? null;
@@ -316,7 +323,7 @@ function mountMenu() {
   menu?.destroy();
   menu = mountAccountMenu(menuHost, {
     user, avatar: S.avatar, landingUrl: '/',
-    signOut: () => { subs.account.forEach((x) => x()); subs.account = []; closeEdition(); closeSheet(); return signOut(fb.auth); },
+    signOut: () => { subs.account.forEach((x) => x()); subs.account = []; closeEdition(); closeSheet(); closeGame(); return signOut(fb.auth); },
   });
 }
 function unmountMenu() { menu?.destroy(); menu = null; }
@@ -360,7 +367,7 @@ function makingView() {
     return `<li class="making-block${ok ? ' is-ready' : ''}"><span class="making-mark" aria-hidden="true">${ok ? svg('<path d="M5 12l5 5L20 7"/>') : ''}</span>
       <span>${i + 1}. ${esc(BLOCK_TYPES[b.type]?.label ?? b.type)}</span><span class="muted small">${ok ? 'Ready' : 'Making…'}</span></li>`;
   }).join('');
-  return `<div class="making card" role="status"><div class="making-sheep"><img src="/img/brand/mascot-happy.svg" alt="" width="120" height="120"><span class="making-shadow"></span></div>
+  return `<div class="making card" role="status"><div class="making-sheep"><img src="/img/art/writing.webp" alt="" width="120" height="120"><span class="making-shadow"></span></div>
     <h1>Making your worksheet</h1>
     <p class="muted">Each block is checked before it is saved. This usually takes one to three minutes. <span class="making-time">Time: <span data-elapsed>${elapsed(m.started)}</span></span></p>
     <ol class="plain making-list">${rows}</ol>
@@ -421,7 +428,7 @@ function sheetsView() {
   if (!S.sheetsLoaded) return `${head}<p class="muted">Loading</p>`;
   if (!S.sheets.length) {
     return `${errorLine()}${flashLine()}${head}<div class="card empty">
-      <img src="/img/brand/mascot-default.svg" alt="" width="120" height="120">
+      <img src="/img/art/empty-sheets.webp" alt="" width="140" height="140">
       <div><h2>No worksheets yet</h2><p>Choose a level, a topic and the tasks. You get a self-checking worksheet to share with a link.</p>
       <p><a class="btn" href="#/new">Make a worksheet</a></p></div></div>`;
   }
@@ -467,8 +474,9 @@ function roomsView() {
   if (!S.roomsLoaded) return `${head}<p class="muted">Loading</p>`;
   const open = S.rooms.filter((e) => isOpen(e)).sort((a, b) => millis(a.closesAt) - millis(b.closesAt));
   if (!open.length) {
-    return `${errorLine()}${head}<p class="muted">No room or homework is open. Open one on a worksheet, in Share with students.</p>
-      <p><a class="btn" href="#/sheets">Go to my worksheets</a></p>`;
+    return `${errorLine()}${head}<div class="card empty"><img src="/img/art/empty-rooms.webp" alt="" width="140" height="140"><div><h2>No room is open</h2>
+      <p>No room or homework is open. Open one on a worksheet, in Share with students.</p>
+      <p><a class="btn" href="#/sheets">Go to my worksheets</a></p></div></div>`;
   }
   return `${errorLine()}${head}<p class="muted small">Your open rooms and homework, the one that closes first on top. Closed ones stay on their worksheet.</p>
     <ul class="plain sheet-list">${open.map(roomCard).join('')}</ul>`;
@@ -637,7 +645,7 @@ const fmtSize = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` 
 function materialStep() {
   const c = S.cfg;
   if (S.busy === 'read') {
-    return `<div class="reading" role="status"><img src="/img/brand/mascot-default.svg" alt="" width="72" height="72">
+    return `<div class="reading" role="status"><img src="/img/art/analysis.webp" alt="" width="72" height="72">
       <div><p><strong>Reading your material…</strong></p><p class="muted small">This takes about half a minute. Keep this page open.</p></div></div>`;
   }
   const files = c.files.length ? `<ul class="plain src-files">${c.files.map((f, i) => `<li class="src-file">
@@ -886,7 +894,7 @@ function qrSvg(code) {
 const isHomework = (e) => e.mode === 'homework';
 const editionName = (e) => e.label || `${isHomework(e) ? 'Homework' : 'Room'} ${e.code}`;
 const fmtWhen = (v) => (millis(v) ? new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(millis(v))) : '');
-const modeBadge = (e) => `<span class="badge">${isHomework(e) ? 'Homework' : 'Room'}</span>`;
+const modeBadge = (e) => `<span class="badge">${isHomework(e) ? 'Homework' : e.agents ? 'Agents room' : 'Room'}</span>`;
 const statusBadge = (e) => (isOpen(e) ? '<span class="badge badge--ok">Open</span>' : '<span class="badge badge--off">Closed</span>');
 const statusLine = (e) => (isOpen(e) ? `Open until ${fmtWhen(e.closesAt)}` : `Closed ${fmtWhen(e.closedAt ?? e.closesAt)}`);
 const answersLine = (e) => {
@@ -905,6 +913,7 @@ function editionRow(e) {
       <p class="muted small">${esc(statusLine(e))} · ${esc(answersLine(e))}</p>
       <div class="row tight">
         <a class="btn btn--solid btn--small" href="${editionHash(e.id)}">Results</a>
+        ${open && e.agents ? `<a class="btn btn--small" href="${gameHash(e.id)}">Game screen</a>` : ''}
         ${open ? `<button class="btn btn--ghost btn--small" type="button" data-copy="${esc(e.code)}">${ICON.copy} Copy link</button>
         <button class="btn btn--ghost btn--small" type="button" data-qr="${esc(e.code)}">${ICON.qr} QR code</button>` : ''}
       </div>
@@ -931,7 +940,8 @@ function shareBox() {
       : `<div class="row tight">
           <button class="btn btn--small" type="button" data-share="room" ${off()}>${busy ? 'Opening…' : 'Open a room'}</button>
           <button class="btn btn--ghost btn--small" type="button" data-homework ${off()}>Homework</button></div>
-        <p class="muted small">A room is open for ${ROOM_HOURS} hours, or until you close it.</p>`}
+        <p class="muted small">A room is open for ${ROOM_HOURS} hours, or until you close it.</p>
+        ${agentsFields(current())}`}
     </form>
     ${open.length ? `<h3 class="label">Open now</h3><ul class="plain editions">${open.map(editionRow).join('')}</ul>` : ''}
     ${closed.length ? `<h3 class="label">Closed</h3><ul class="plain editions">${closed.map(editionRow).join('')}</ul>` : ''}
@@ -949,13 +959,152 @@ function qrOverlay() {
       <button class="btn btn--solid" type="button" data-closeqr>Close</button></div></div>`;
 }
 
+// ---- agents mode (SPEC 8.6) --------------------------------------------------------------------------------
+const AG_OPTIONS = {
+  threshold: [50, 60, 70, 80, 90, 100],
+  minutes: [10, 15, 20, 25, 30, 35, 40, 45, 60, 90],
+  pause: [1, 2, 3, 4, 5, 7, 10],
+  signalSecs: [15, 20, 30, 45, 60, 90, 120],
+  nameSecs: [30, 45, 60, 90, 120, 180],
+};
+const agSelect = (k, label, options, unit, extra = '') => {
+  const cur = String(val(`ag-${k}`, LIMITS[k].default));
+  return `<div class="field field--narrow"><label for="ag-${k}">${label}</label>
+    <select id="ag-${k}" data-k="ag-${k}" ${off()}>${extra}${options.map((o) => `<option value="${o}"${String(o) === cur ? ' selected' : ''}>${unit(o)}</option>`).join('')}</select></div>`;
+};
+/** The missions this sheet can use, with the teacher's choice (default: SPEC 8.6). */
+const agMissions = (w) => MISSIONS.filter((m) => missionFits(m, w?.kind ?? 'grammar'));
+const agMissionOn = (m) => val(`ag-m-${m.id}`, m.on) === true;
+
+/** The Agents mode switch and its settings under "Open a room". */
+function agentsFields(w) {
+  const on = val('ed-agents', false) === true;
+  const head = `<label class="opt agents-switch"><input type="checkbox" data-k="ed-agents" ${on ? 'checked' : ''} ${off()}>
+    <span><strong>Play Agents mode in this room</strong><span class="muted small"> Two secret teams. Good blocks score for the team, and short missions ask students to give or spot signals in class. At least ${MIN_PLAYERS} students. No streak, levels or trophies in this mode.</span></span></label>`;
+  if (!on) return head;
+  return `${head}<fieldset class="agents-settings stack-sm"><legend class="visually-hidden">Agents mode settings</legend>
+    <div class="row wrap">
+      ${agSelect('threshold', 'A block counts at', AG_OPTIONS.threshold, (o) => `${o}%`)}
+      ${agSelect('minutes', 'The game ends', AG_OPTIONS.minutes, (o) => `After ${o} minutes`, `<option value="finish"${val('ag-minutes', '') === 'finish' ? ' selected' : ''}>When everyone has finished</option>`)}
+      ${agSelect('pause', 'Pause between missions', AG_OPTIONS.pause, (o) => plural(o, 'minute'))}
+      ${agSelect('signalSecs', 'Time for the signal', AG_OPTIONS.signalSecs, (o) => `${o} seconds`)}
+      ${agSelect('nameSecs', 'Time to name the student', AG_OPTIONS.nameSecs, (o) => `${o} seconds`)}
+    </div>
+    <p class="label">Missions</p>
+    <ul class="plain agents-missions">${agMissions(w).map((m) => `<li><label class="opt"><input type="checkbox" data-k="ag-m-${m.id}" ${agMissionOn(m) ? 'checked' : ''} ${off()}><span>${esc(m.label)}</span></label></li>`).join('')}</ul>
+    <p class="muted small">Missions start while students check their blocks, one at a time. Students ask or move as they normally do in class, so nobody can be sure it was a signal.</p>
+  </fieldset>`;
+}
+/** The settings to send, or null with Agents mode off. */
+function agentsSettings(w) {
+  if (val('ed-agents', false) !== true) return null;
+  const n = (k) => Number(val(`ag-${k}`, LIMITS[k].default));
+  const minutes = val('ag-minutes', LIMITS.minutes.default);
+  return {
+    threshold: n('threshold'), minutes: minutes === 'finish' ? null : Number(minutes), pause: n('pause'),
+    signalSecs: n('signalSecs'), nameSecs: n('nameSecs'), missions: agMissions(w).filter(agMissionOn).map((m) => m.id),
+  };
+}
+
+// The game screen (#/g/<edition id>): for the board. Names show only in the lobby; during the game only the
+// scores, the time and news without names (SPEC 8.6 "Kivetítő").
+const gameHash = (id) => `#/g/${encodeURIComponent(id)}`;
+const fmtLeft = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const gameLeft = (st) => (st?.endsAt ? `${fmtLeft(st.endsAt - Date.now())} left` : 'Until everyone has finished');
+let gameTimer = null;
+function closeGame() {
+  subs.game?.forEach((u) => u()); subs.game = null;
+  clearInterval(gameTimer); gameTimer = null;
+  S.game = null;
+}
+function openGame(id) {
+  if (S.view === 'game' && S.game?.id === id) return;
+  closeGame();
+  S.view = 'game'; S.game = { id, edition: null, state: null };
+  const gone = () => { closeGame(); S.view = 'rooms'; setHash(); S.error = 'This game is not available.'; render(); };
+  subs.game = [
+    onSnapshot(doc(fb.db, 'wsEditions', id), (s) => { if (!s.exists()) return gone(); S.game.edition = { id: s.id, ...s.data() }; render(); }, gone),
+    onSnapshot(doc(fb.db, 'wsEditions', id, 'game', 'state'), (s) => { S.game.state = s.exists() ? s.data() : null; render(); }, gone),
+  ];
+  // The clock on the board, and a tick now and then: a mission or the game past its time ends on the next call.
+  let n = 0;
+  gameTimer = setInterval(() => {
+    const st = S.game?.state;
+    const el = document.querySelector('[data-timeleft]');
+    if (el && st) el.textContent = gameLeft(st);
+    n += 1;
+    if (st?.status === 'running' && n % 5 === 0) fb.call('wsAgentControl', { editionId: id, action: 'tick' }).catch((e) => console.warn('tick', e.reason));
+  }, 1000);
+}
+
+function teamPanel(team, st, big = true) {
+  return `<div class="team-panel team-panel--${team}">${crest(team, big ? 96 : 56)}
+    <p class="team-name">${TEAM_NAME[team]} team</p>
+    <p class="team-score">${st.scores?.[team] ?? 0}</p></div>`;
+}
+function gameLobby(e, st) {
+  const names = Object.values(st.players ?? {});
+  const enough = names.length >= MIN_PLAYERS;
+  const q = qrSvg(e.code);
+  return `<div class="game-lobby" style="--hq:url('/img/art/hq.webp')">
+    <div class="game-join card">${q ? `<div class="qr qr--board">${q}</div>` : ''}
+      <p class="code code--big">${esc(e.code)}</p><p class="qr-link">${esc(prettyLink(e.code))}</p></div>
+    <div class="stack-sm">
+      <div class="row">${art('agent', { size: 96 })}<div><h1>Agents</h1><p class="muted">Join with the code. Use a name your classmates know you by.</p></div></div>
+      <p class="label">${plural(names.length, 'student')} in the room</p>
+      <ul class="plain name-chips">${names.map((x) => `<li>${esc(x)}</li>`).join('') || '<li class="muted">Nobody yet</li>'}</ul>
+      <p><button class="btn" type="button" data-gamestart ${enough ? off() : 'disabled'}>${S.busy === 'game' ? 'Starting…' : 'Start the game'}</button></p>
+      ${enough ? '<p class="muted small">At the start, everyone gets a secret team at random.</p>' : `<p class="muted small">At least ${MIN_PLAYERS} students are needed to start.</p>`}
+    </div></div>`;
+}
+function gameRunning(e, st) {
+  const feed = [...(st.feed ?? [])].reverse();
+  return `<div class="game-run stack">
+    <div class="game-teams">${teamPanel('red', st)}<div class="game-clock"><p class="game-time" data-timeleft>${esc(gameLeft(st))}</p>
+      <p class="muted small">Join: <span class="code">${esc(e.code)}</span></p></div>${teamPanel('blue', st)}</div>
+    <section class="card game-feed"><h2>News</h2>
+      ${feed.length ? `<ul class="plain">${feed.map((f) => `<li class="feed-row">${art(f.type === 'unmasked' ? 'unmasked' : 'signal', { size: 48 })}<span class="muted small">${esc(new Date(f.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }))}</span> ${esc(FEED_TEXT[f.type] ?? '')}</li>`).join('')}</ul>` : '<p class="muted">No news yet.</p>'}
+    </section>
+    <p><button class="btn btn--ghost" type="button" data-gameend ${off()}>End the game</button></p></div>`;
+}
+function gameEnded(e, st) {
+  const f = st.final;
+  if (!f) return `<div class="card stack-sm"><h1>The game was not played</h1><p class="muted">The game ended before it started.</p><p><a href="${editionHash(e.id)}">See the results</a></p></div>`;
+  const rows = [['Good blocks', 'blocks'], ['Missions', 'missions'], ['Accusations', 'accusations'], ['Team board', 'board']];
+  const roster = (team) => Object.entries(f.teams).filter(([, t]) => t === team).map(([u]) => st.players?.[u] ?? '').filter(Boolean).sort((a, b) => a.localeCompare(b));
+  const scaled = TEAMS.filter((t) => f.factor?.[t] && f.factor[t] !== 1);
+  return `<div class="game-end stack">
+    ${f.winner ? art(`win-${f.winner}`, { cls: 'game-banner', size: 1280 }) : ''}
+    <div class="row">${f.winner ? crest(f.winner, 72) : art('agent', { size: 96 })}<h1>${f.winner ? `The ${TEAM_NAME[f.winner]} team wins` : 'It is a tie'}</h1></div>
+    <div class="game-teams">${teamPanel('red', st, false)}${teamPanel('blue', st, false)}</div>
+    <div class="table-wrap"><table class="results"><thead><tr><th scope="col">Points</th>${TEAMS.map((t) => `<th scope="col" class="num">${TEAM_NAME[t]}</th>`).join('')}</tr></thead><tbody>
+      ${rows.map(([label, k]) => `<tr><th scope="row">${label}</th>${TEAMS.map((t) => `<td class="num">${f.breakdown[t][k]}</td>`).join('')}</tr>`).join('')}
+      <tr><th scope="row">Total</th>${TEAMS.map((t) => `<td class="num">${sumOf(f.breakdown[t])}</td>`).join('')}</tr>
+      <tr><th scope="row">Final score</th>${TEAMS.map((t) => `<td class="num"><strong>${st.scores[t]}</strong></td>`).join('')}</tr>
+    </tbody></table></div>
+    ${scaled.length ? `<p class="muted small">The ${TEAM_NAME[scaled[0]]} team had fewer students, so its total is multiplied by ${Math.round(f.factor[scaled[0]] * 100) / 100}.</p>` : ''}
+    <div class="game-rosters">${TEAMS.map((t) => `<div class="card stack-sm"><h2>${TEAM_NAME[t]} team</h2><ul class="plain name-chips">${roster(t).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div>
+    <p><a class="btn btn--solid" href="${editionHash(e.id)}">See the results</a></p></div>`;
+}
+function gameView() {
+  const g = S.game;
+  if (!g?.edition || !g.state) return '<p class="muted">Loading</p>';
+  const e = g.edition;
+  const st = g.state;
+  const body = st.status === 'lobby' ? gameLobby(e, st) : st.status === 'running' ? gameRunning(e, st) : gameEnded(e, st);
+  return `${errorLine()}<p class="game-back"><a href="${editionHash(e.id)}">Back to the results</a></p>${body}`;
+}
+
 // ---- results (SPEC 8.3) ------------------------------------------------------------------------------------
 const editionBlocks = (e) => (e.blocks ?? []).map((b) => b.block ?? versions.get(`${b.key}/${b.version}`) ?? null);
 
 function resultsTable(rows, blocks) {
   const maxes = blocks.map((b) => b.items.length);
   const max = maxes.reduce((x, y) => x + y, 0);
-  const head = `<tr><th scope="col">Nickname</th><th scope="col" class="num">Score</th><th scope="col" class="num">Best</th>${maxes.map((m, i) => `<th scope="col" class="num">${i + 1}<span class="muted small"> /${m}</span></th>`).join('')}<th scope="col" class="num">Time</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Delete</span></th></tr>`;
+  // Agents mode: the team of each student, once the game is over (SPEC 8.6).
+  const teams = S.gameState?.final?.teams ?? null;
+  const teamCell = (r) => (teams ? `<td>${teams[r.deviceUid] ? `<span class="team-tag team-tag--${teams[r.deviceUid]}">${TEAM_NAME[teams[r.deviceUid]]}</span>` : '<span class="muted">–</span>'}</td>` : '');
+  const head = `<tr><th scope="col">Nickname</th><th scope="col" class="num">Score</th><th scope="col" class="num">Best</th>${maxes.map((m, i) => `<th scope="col" class="num">${i + 1}<span class="muted small"> /${m}</span></th>`).join('')}<th scope="col" class="num">Time</th><th scope="col">Status</th>${teams ? '<th scope="col">Team</th>' : ''}<th scope="col"><span class="visually-hidden">Delete</span></th></tr>`;
   const body = rows.map((r) => {
     const a = r.first;
     const time = fmtDuration(durationOf(a));
@@ -966,6 +1115,7 @@ function resultsTable(rows, blocks) {
       ${maxes.map((m, i) => `<td class="num">${a.blocks?.[i] ? `${a.blocks[i].score}` : '<span class="muted">–</span>'}</td>`).join('')}
       <td class="num">${time ? esc(time) : '<span class="muted">–</span>'}</td>
       <td>${a.finishedAt ? 'Finished' : '<span class="muted">In progress</span>'}</td>
+      ${teamCell(r)}
       <td><button class="icon-btn" type="button" data-delrow="${esc(r.deviceUid)}" data-nick="${esc(r.nickname)}" aria-label="Delete ${esc(r.nickname)}" ${off()}>${ICON.trash}</button></td>
     </tr>`;
   }).join('');
@@ -1009,15 +1159,17 @@ function resultsView() {
         <div class="row tight">
           <button class="btn btn--ghost btn--small" type="button" data-copy="${esc(e.code)}">${ICON.copy} Copy link</button>
           <button class="btn btn--ghost btn--small" type="button" data-qr="${esc(e.code)}">${ICON.qr} QR code</button>
+          ${e.agents ? `<a class="btn btn--small" href="${gameHash(e.id)}">Game screen</a>` : ''}
           <button class="btn btn--ghost btn--small" type="button" data-close="${what}" ${off()}>Close the ${what}</button>
         </div>
         <p class="muted small">It closes by itself ${esc(fmtWhen(e.closesAt))}. A closed ${what} takes no new answers and does not open again.</p>
       </div>
     </div>` : `<p class="card muted small">This ${what} is closed. To use the worksheet again, open a new room or give it as homework on the <a href="${sheetHash(e.worksheetId)}">worksheet page</a>. The results stay here.</p>`}
+    ${e.agents && !open ? `<p><a class="btn btn--ghost btn--small" href="${gameHash(e.id)}">Game result</a></p>` : ''}
     <section class="stack-sm"><div class="row head"><h2>Results</h2>
       ${rows.length && ready ? '<button class="btn btn--ghost btn--small" type="button" data-csv>Download CSV</button>' : ''}</div>
       ${rows.length ? `<p class="muted small">${plural(rows.length, 'student')}, ${finished} finished. The table shows each student’s first try; Best is the best of their tries.</p>` : ''}
-      ${!S.attemptsLoaded || !ready ? '<p class="muted">Loading</p>' : rows.length ? resultsTable(rows, blocks) : `<div class="card empty"><img src="/img/brand/mascot-default.svg" alt="" width="100" height="100"><div><h2>No answers yet</h2><p>Results show here as the students check their blocks.</p></div></div>`}
+      ${!S.attemptsLoaded || !ready ? '<p class="muted">Loading</p>' : rows.length ? resultsTable(rows, blocks) : `<div class="card empty"><img src="/img/art/empty-results.webp" alt="" width="120" height="120"><div><h2>No answers yet</h2><p>Results show here as the students check their blocks.</p></div></div>`}
     </section>
     ${rows.length && ready ? `<section class="stack-sm"><h2>Most missed</h2><p class="muted small">From the students’ first tries.</p>${missedList(blocks, rows)}</section>` : ''}
     ${S.attemptsLoaded && ready ? analysisSection(rows, finished, blocks) : ''}`;
@@ -1044,7 +1196,7 @@ function followUpForm(a) {
   const picked = f.patterns.filter(Boolean).length;
   const ok = checkFollowUp({ patterns: f.patterns.map((on, i) => (on ? i : -1)).filter((i) => i >= 0), blocks: f.blocks }, a.patterns.length, f.mixed).ok;
   if (S.busy === 'followup') {
-    return `<div class="making card" role="status"><img src="/img/brand/mascot-happy.svg" alt="" width="120" height="120">
+    return `<div class="making card" role="status"><img src="/img/art/writing.webp" alt="" width="120" height="120">
       <h2>Making the follow-up worksheet…</h2><p class="muted">This can take up to two minutes. Keep this page open.</p></div>`;
   }
   return `<div class="card stack-sm follow-up">
@@ -1069,7 +1221,7 @@ function analysisSection(rows, finished, blocks) {
   // The analysis and the follow-up come with the Hub pass (SPEC 9, 14/11); analyses made before stay readable.
   const pass = hasAccess(S.entitlements, 'worksheep');
   if (!pass && !a) {
-    return `<section class="stack-sm"><h2>Mistake analysis</h2>
+    return `<section class="stack-sm"><div class="row"><img class="section-art" src="/img/art/analysis.webp" alt="" width="64" height="64"><h2>Mistake analysis</h2></div>
       <p class="muted small">Find the typical mistakes in the students’ first tries, with the students who made them and a tip for the next lesson.</p>
       <p class="card card--soft small">The mistake analysis and the follow-up worksheet come with the Hub pass. Each analysis uses ${plural(cost, 'credit')}. <a href="${esc(HUB_PRICING_URL)}" target="_blank" rel="noopener">See the Hub pass</a>.</p></section>`;
   }
@@ -1130,7 +1282,8 @@ function render() {
   if (user === undefined) { $app.innerHTML = `${header()}<main class="signin"><p class="muted">Loading</p></main>`; return; }
   const menuFocus = menuHost.contains(document.activeElement) ? document.activeElement : null;
   keepFocus($app, () => {
-    $app.innerHTML = !user ? signInView() : shell((VIEW[S.view] ?? sheetsView)()) + qrOverlay();
+    // The game screen is for the board: no side menu (SPEC 8.6).
+    $app.innerHTML = !user ? signInView() : S.view === 'game' ? `${topbar()}<main class="page page--game">${gameView()}</main>${qrOverlay()}` : shell((VIEW[S.view] ?? sheetsView)()) + qrOverlay();
     $app.querySelector('[data-account-slot]')?.replaceWith(menuHost);
     menuFocus?.focus({ preventScroll: true });
     if (user && S.view === 'sheet') mountSheet();
@@ -1401,12 +1554,22 @@ $app.addEventListener('click', (e) => {
       S.error = `Homework is open for ${HOMEWORK_DAYS.min}-${HOMEWORK_DAYS.max} days.`; return render();
     }
     if (!S.editions.length && !confirm(`${mode === 'homework' ? 'Give this worksheet as homework' : 'Open a room for this worksheet'}? After this, the blocks of this worksheet cannot be swapped.`)) return;
+    const agents = mode === 'room' ? agentsSettings(w) : null;
+    if (agents && !agents.missions.length && !confirm('No mission is chosen. Play Agents mode with blocks and accusations only?')) return;
     return act('share', async () => {
-      const r = await fb.call('wsCreateEdition', { worksheetId: w.id, label: val('ed-label', ''), mode, ...(mode === 'homework' ? { days } : {}) }, { timeout: 150e3 });
+      const r = await fb.call('wsCreateEdition', { worksheetId: w.id, label: val('ed-label', ''), mode, ...(mode === 'homework' ? { days } : {}), ...(agents ? { agents } : {}) }, { timeout: 150e3 });
       clear('ed-label'); clear('ed-days'); S.homework = false;
+      // A game room goes straight to the game screen: the code, the QR code and the names for the board.
+      if (agents) { clear('ed-agents'); go(gameHash(r.editionId)); return; }
       S.flash = `${mode === 'homework' ? 'The homework is set' : 'The room is open'}. Code: ${r.code}.`;
       S.qr = mode === 'room' ? r.code : null; // a room is for the board: show the code large at once
     });
+  }
+  // the game screen (SPEC 8.6)
+  if ('gamestart' in d && S.game) return act('game', async () => { await fb.call('wsAgentControl', { editionId: S.game.id, action: 'start' }); });
+  if ('gameend' in d && S.game) {
+    if (!confirm('End the game now? The team boards are scored, and everyone sees the teams.')) return;
+    return act('game', async () => { await fb.call('wsAgentControl', { editionId: S.game.id, action: 'end' }); });
   }
   // results
   const ed = S.edition;
@@ -1483,6 +1646,7 @@ $app.addEventListener('dragleave', (e) => { e.target.closest?.('[data-drop]')?.c
 $app.addEventListener('drop', (e) => { if (e.target.closest?.('[data-drop]')) { e.preventDefault(); takeFiles(e.dataTransfer?.files); } });
 
 $app.addEventListener('change', (e) => {
+  if (e.target.dataset?.k === 'ed-agents') { render(); return; } // the Agents mode settings open or close
   if ('srcfile' in (e.target.dataset ?? {})) { takeFiles(e.target.files); e.target.value = ''; return; }
   // The reward picture: made WebP here at once, uploaded when the worksheet is made or the look is saved.
   const rf = e.target.dataset?.rewardfile;

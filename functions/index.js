@@ -9,3 +9,4 @@ export { wsAnalyze, wsFollowUp } from './analysis.js';
 export { wsAdminOverview, wsAdminSamples, wsAdminTopics, wsAdminReports } from './admin.js';
 export { wsCreateEdition, wsUpdateEdition, wsDeleteAttempt, wsOpenEdition, wsStartAttempt, wsSaveBlock } from './editions.js';
 export { wsCleanup } from './cleanup.js';
+export { wsAgentControl, wsAgentAct } from './agents.js';

@@ -42,6 +42,12 @@ export async function sweepEdition(snap, now = Date.now()) {
     ops.push((b) => b.update(a.ref, { patterns: next }));
     changed += 1;
   }
+  // Agents mode (SPEC 8.6): the game of a room ended long ago; its documents hold the students' names, so
+  // they go at the first clean-up of the edition (the results stay in the attempts until those expire).
+  if (e.agents === true) {
+    const game = [...(await ref.collection('game').listDocuments()), ...(await ref.collection('agents').listDocuments())];
+    for (const d of game) ops.push((b) => b.delete(d));
+  }
   const patch = plan.purge
     ? { nicks: {}, finished: 0, lastAttemptAt: FieldValue.delete(), purgedAt: FieldValue.serverTimestamp() }
     : { ...Object.fromEntries(plan.gone.map((d) => [`nicks.${d}`, FieldValue.delete()])), finished: plan.finished };

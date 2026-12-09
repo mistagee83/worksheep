@@ -8,6 +8,7 @@ import { esc, plural } from './ui.js';
 import { renderSheet, kindLabel } from './sheet/index.js';
 import { isCode, normaliseCode, editionPath, NICK_MAX } from '/engines/editions.js';
 import { checkOrder } from '/engines/game.js';
+import { agentsUI } from './agents-ui.js';
 
 const $app = document.getElementById('app');
 // Its own Firebase app: the anonymous student never touches a teacher's session in the same browser.
@@ -31,6 +32,7 @@ const ERR = {
   'no-edition': 'There is no worksheet with this code. Check the code with your teacher.',
   closed: 'This worksheet is closed. It does not take answers any more. Ask your teacher for a new code.',
   'edition-full': 'This worksheet is full. Ask your teacher for a new link.',
+  'one-try': 'In Agents mode, the worksheet is done once.',
   'bad-nickname': `Type a nickname (1-${NICK_MAX} characters).`,
   'rate-limit': 'That was very fast. Wait a moment, we will save your answers then.',
   network: 'No connection. Check the internet and try again.',
@@ -60,7 +62,7 @@ function codeView(note = '') {
 function closedView() {
   const a = S.ed?.attempt;
   const mine = a && Object.keys(a.blocks ?? {}).length ? `<p>Your score: <strong>${a.total} / ${a.max}</strong>${a.finished ? '' : ' (not finished)'}.</p>` : '';
-  return page(`<div class="card stack-sm student-card">${mascot()}
+  return page(`<div class="card stack-sm student-card"><img class="student-mascot" src="/img/art/closed.webp" alt="" width="140" height="140">
     <h1>${esc(S.ed?.title ?? 'Worksheet')}</h1>
     <p>This worksheet is closed. It does not take answers any more. If you need to do it again, ask your teacher for a new code.</p>${mine}</div>`);
 }
@@ -75,7 +77,7 @@ function nickView() {
     <form class="stack-sm" data-nickform novalidate>
       <div class="field"><label for="nick">Your nickname</label>
         <input id="nick" name="nick" type="text" autocomplete="off" maxlength="${NICK_MAX}" required></div>
-      <p class="muted small">Use a nickname your teacher knows, not your full name.</p>
+      <p class="muted small">${e.agents ? 'Use a name your classmates know you by.' : 'Use a nickname your teacher knows, not your full name.'}</p>
       <button class="btn" type="submit" ${dis()}>${S.busy ? 'Starting…' : 'Start'}</button>
     </form></div>`);
 }
@@ -132,6 +134,8 @@ function paintDone() {
   const all = S.ed.blocks.length;
   const savedCount = Object.keys(S.attempt.blocks ?? {}).length;
   if (savedCount < all) { doneBox.replaceChildren(); return; }
+  // Agents mode: one go only (SPEC 8.6).
+  if (S.ed.agents) { doneBox.innerHTML = '<div class="card stack-sm"><p><strong>Your answers are saved.</strong> Your teacher can see your score.</p></div>'; return; }
   doneBox.innerHTML = `<div class="card stack-sm"><p><strong>Your answers are saved.</strong> Your teacher can see your score.</p>
     <p class="muted small">You can do the worksheet again for practice. Your teacher sees your first and your best score.</p>
     <p><button class="btn btn--solid" type="button" data-again ${dis()}>Try again</button></p></div>`;
@@ -150,6 +154,7 @@ async function flush() {
       S.attempt.blocks = { ...S.attempt.blocks, [job.index]: { answers: job.answers, score: r.score, max: r.max, savedAt: Date.now() } };
       S.attempt.total = r.total;
       S.attempt.finished = r.finished;
+      if (r.agent?.good) agents?.toast('Good block: +1 for your team.');
       queue.shift();
     } catch (e) {
       console.warn('save', e.code, e.reason);
@@ -171,8 +176,25 @@ function paintSave() {
   if (el) el.innerHTML = saveLine();
 }
 
+// Agents mode (SPEC 8.6): the game layer above the sheet; the sheet waits in the lobby.
+let agents = null;
+function startAgents() {
+  if (!S.ed?.agents || agents) return;
+  agents = agentsUI({
+    fb, editionId: S.ed.editionId, host: () => document.getElementById('agent-host'),
+    onStatus: () => paintSheetVisibility(),
+  });
+}
+function paintSheetVisibility() {
+  const el = document.getElementById('sheet-host');
+  if (!el) return;
+  const st = agents?.status();
+  // Until the game state is known, and in the lobby, the sheet stays hidden.
+  el.hidden = Boolean(S.ed?.agents) && (st === null || st === undefined || st === 'lobby');
+}
+
 function sheetView() {
-  return page(`<div id="sheet-host" class="sheet-host" data-skin="${esc(S.ed.skin)}"></div><div id="save-slot">${saveLine()}</div>`,
+  return page(`<div id="agent-host" class="agent-host"></div><div id="sheet-host" class="sheet-host" data-skin="${esc(S.ed.skin)}"></div><div id="save-slot">${saveLine()}</div>`,
     `<span class="who who--always">${esc(S.attempt.nickname)}</span>`);
 }
 
@@ -183,7 +205,10 @@ function render() {
   if (S.stage === 'missing') { $app.innerHTML = codeView(S.error || ERR['no-edition']); return; }
   if (S.stage === 'closed') { $app.innerHTML = closedView(); return; }
   if (S.stage === 'nick') { const v = document.getElementById('nick')?.value ?? ''; $app.innerHTML = nickView(); const n = document.getElementById('nick'); if (n) { n.value = v; n.focus(); } return; }
-  if (S.stage === 'sheet') { if (!document.getElementById('sheet-host')) $app.innerHTML = sheetView(); else paintSave(); mountSheet(); return; }
+  if (S.stage === 'sheet') {
+    if (!document.getElementById('sheet-host')) { $app.innerHTML = sheetView(); agents?.paint(); } else paintSave();
+    mountSheet(); startAgents(); paintSheetVisibility(); return;
+  }
   $app.innerHTML = page(`<div class="card stack-sm student-card">${mascot()}<p class="msg msg--error" role="alert">${esc(S.error)}</p>
     <p><button class="btn btn--solid" type="button" data-reload>Try again</button></p></div>`);
 }

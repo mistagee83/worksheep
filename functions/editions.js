@@ -16,6 +16,8 @@ import {
   ATTEMPTS_PER_EDITION, SAVES_PER_MINUTE,
 } from './engines/editions.js';
 import { withoutDevice } from './engines/analysis.js';
+import { checkAgentSettings } from './engines/agents.js';
+import { Game, newGame, gameRefs, blockSaved } from './agents.js';
 
 const GEMINI_KEY = defineSecret('WS_GEMINI_API_KEY');
 const AI = { secrets: [GEMINI_KEY], timeoutSeconds: 120, memory: '512MiB' };
@@ -96,6 +98,14 @@ export const wsCreateEdition = callable(async (req) => {
   const sheet = (await sheetRef.get()).data();
   if (!sheet || sheet.owner !== me.uid) fail('not-found', 'no-worksheet');
   if (!(sheet.blocks ?? []).length) fail('failed-precondition', 'no-worksheet');
+  // Agents mode (SPEC 8.6): a room only, with the teacher's game settings.
+  let agents = null;
+  if (d.agents !== undefined && d.agents !== null) {
+    if (share.value.mode !== 'room') fail('invalid-argument', 'bad-request', { errors: ['agents'] });
+    const s = checkAgentSettings(d.agents, sheet.kind);
+    if (!s.ok) fail('invalid-argument', 'bad-request', { errors: s.errors.map((x) => `agents.${x}`) });
+    agents = newGame(s.value, sheet.kind);
+  }
 
   let vault = null;
   try {
@@ -128,7 +138,13 @@ export const wsCreateEdition = callable(async (req) => {
         mode: share.value.mode, days: share.value.days, openedAt: opened, closesAt,
         blocks: sheet.blocks.map((b) => (b.block ? { block: b.block } : { key: b.key, version: b.version })),
         max, vault, attempts: 0, finished: 0, nicks: {}, createdAt: now, updatedAt: now,
+        ...(agents ? { agents: true } : {}),
       });
+      if (agents) {
+        const g = gameRefs(ref.id);
+        tx.set(g.state, agents.state);
+        tx.set(g.secret, agents.secret);
+      }
       tx.update(sheetRef, { editions: FieldValue.increment(1), updatedAt: now });
       return { code, closesAt };
     });
@@ -157,6 +173,9 @@ export const wsUpdateEdition = callable(async (req) => {
   await fs().runTransaction(async (tx) => {
     const codeRef = fs().doc(`wsCodes/${data.code}`);
     const c = patch.status ? await tx.get(codeRef) : null;
+    // Closing the room ends its game (SPEC 8.6).
+    const g = patch.status && data.agents === true ? await Game.load(tx, ref.id) : null;
+    if (g) { await g.end(Date.now()); g.commit(); }
     tx.update(ref, { ...patch, updatedAt: FieldValue.serverTimestamp() });
     // The code is free for a new edition; until one takes it, the old link still says "closed".
     if (c?.exists && c.get('editionId') === ref.id) tx.update(codeRef, { status: 'closed' });
@@ -172,11 +191,14 @@ export const wsUpdateEdition = callable(async (req) => {
 export const wsDeleteAttempt = callable(async (req) => {
   const me = teacher(req);
   const d = req.data ?? {};
-  const { ref } = await ownEdition(d.editionId, me.uid);
+  const { ref, data } = await ownEdition(d.editionId, me.uid);
   if (!uidOk(d.deviceUid)) fail('invalid-argument', 'bad-request');
   return fs().runTransaction(async (tx) => {
     const snap = await tx.get(attemptsOf(ref.id).where('deviceUid', '==', d.deviceUid));
     const analyses = await tx.get(ref.collection('analysis'));
+    // In agents mode the student also leaves the game (their name leaves the lobby and the lists).
+    const g = data.agents === true ? await Game.load(tx, ref.id) : null;
+    if (g) { await g.remove(d.deviceUid, Date.now()); g.commit(); }
     const finished = snap.docs.filter((x) => x.get('finishedAt')).length;
     for (const x of snap.docs) tx.delete(x.ref);
     // The counts stay in the analyses: they were made with this student.
@@ -231,7 +253,9 @@ export const wsOpenEdition = callable(async (req) => {
   const sheet = (await fs().doc(`wsWorksheets/${e.worksheetId}`).get()).data();
   if (!sheet) fail('not-found', 'no-edition');
   const { latest, count } = await latestAttempt(eSnap.id, me.uid);
-  const head = { editionId: eSnap.id, code, status: isOpen(e) ? 'open' : 'closed', mode: e.mode ?? 'room', closesAt: e.closesAt?.toDate?.().toISOString() ?? null, title: sheet.title, level: sheet.level, kind: sheet.kind, skin: sheet.skin ?? 'hub', game: gameView(sheet.game), max: e.max };
+  const head = { editionId: eSnap.id, code, status: isOpen(e) ? 'open' : 'closed', mode: e.mode ?? 'room', closesAt: e.closesAt?.toDate?.().toISOString() ?? null, title: sheet.title, level: sheet.level, kind: sheet.kind, skin: sheet.skin ?? 'hub', max: e.max,
+    // Agents mode has no streak, levels or trophies (SPEC 8.6, 14/17).
+    game: e.agents === true ? gameView(null) : gameView(sheet.game), agents: e.agents === true };
   if (!isOpen(e)) return { ...head, attempt: attemptView(latest), tries: count };
   // The vault copy shows while the sheet's vault is on (the look can change after sharing, SPEC 7).
   return { ...head, vault: sheet.vault === true ? e.vault ?? null : null, blocks: await blocksOf(e), attempt: attemptView(latest), tries: count };
@@ -252,8 +276,13 @@ export const wsStartAttempt = callable(async (req) => {
     if (!e.exists) fail('not-found', 'no-edition');
     if (!isOpen(e.data())) fail('failed-precondition', 'closed');
     const { latest, count } = await latestAttempt(ref.id, me.uid, tx);
+    const agents = e.get('agents') === true;
     if (latest && !latest.get('finishedAt')) return { attempt: attemptView(latest), tries: count };
+    // In agents mode the sheet is done once: a block that counted for the team cannot be done again (SPEC 8.6).
+    if (agents && latest) fail('failed-precondition', 'one-try');
     if ((e.get('attempts') ?? 0) >= ATTEMPTS_PER_EDITION) fail('resource-exhausted', 'edition-full');
+    const g = agents ? await Game.load(tx, ref.id) : null;
+    if (g) await g.need([me.uid]);
     const nicks = e.get('nicks') ?? {};
     let nickname = nicks[me.uid];
     if (!nickname) {
@@ -268,6 +297,7 @@ export const wsStartAttempt = callable(async (req) => {
     tx.set(aRef, data);
     tx.update(ref, { attempts: FieldValue.increment(1), [`nicks.${me.uid}`]: nickname, lastAttemptAt: now });
     tx.update(fs().doc(`wsWorksheets/${e.get('worksheetId')}`), { lastAttemptAt: now });
+    if (g) { g.join(me.uid, nickname, now.getTime()); g.commit(); }
     return { attempt: { id: aRef.id, try: tr, nickname, total: 0, max: data.max, blocks: {}, finished: false }, tries: count + 1 };
   });
 });
@@ -304,12 +334,16 @@ export const wsSaveBlock = callable(async (req) => {
     const total = Object.values(saved).reduce((s, b) => s + (b.score ?? 0), 0) + result.points;
     const finished = Object.keys(saved).length + 1 === blocks.length;
     const now = new Date();
+    // Agents mode (SPEC 8.6): the block may score for the team (reads first: a transaction writes last).
+    const g = eNow.get('agents') === true && (a.get('try') ?? 1) === 1 ? await Game.load(tx, ref.id) : null;
+    const agent = g ? await blockSaved(g, me.uid, { score: result.points, max: result.max, finished }, now.getTime()) : null;
     tx.update(aRef, {
       [`blocks.${index}`]: { score: result.points, max: result.max, answers, wrong, savedAt: now },
       total, ...(finished ? { finishedAt: now } : {}),
     });
     tx.update(ref, { lastAttemptAt: now, ...(finished ? { finished: FieldValue.increment(1) } : {}) });
     tx.update(fs().doc(`wsWorksheets/${eNow.get('worksheetId')}`), { lastAttemptAt: now });
-    return { score: result.points, max: result.max, total, finished };
+    g?.commit();
+    return { score: result.points, max: result.max, total, finished, ...(agent ? { agent } : {}) };
   });
 });

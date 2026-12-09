@@ -32,3 +32,5 @@ body { background: var(--cream); }
   .steps-3 { grid-template-columns: repeat(3, 1fr); }
   .cards-2 { grid-template-columns: 1fr 1fr; }
 }
+
+.step-art { display: block; width: 100%; max-width: 320px; height: 200px; object-fit: contain; margin: 0 auto; }
