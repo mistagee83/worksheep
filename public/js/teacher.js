@@ -12,7 +12,7 @@ import { createAuthModal } from './hub/auth-modal.js';
 import { mountAccountMenu } from './hub/account-menu.js';
 import { firebase, USE_EMULATORS } from './firebase.js';
 import { HUB_ACCOUNT_URL, HUB_PRICING_URL, publicBaseUrl } from './config.js';
-import { esc, t, plural, header, drafts, keepFocus, fmtDate, millis, errorText, art, crest } from './ui.js';
+import { esc, t, plural, header, drafts, keepFocus, fmtDate, millis, errorText, art, crest, howToPlay } from './ui.js';
 import { MISSIONS, LIMITS, MIN_PLAYERS, TEAMS, TEAM_NAME, FEED_TEXT, missionFits, sumOf } from '/engines/agents.js';
 import { renderSheet } from './sheet/index.js';
 import { createAdmin } from './admin.js';
@@ -980,7 +980,7 @@ const agMissionOn = (m) => val(`ag-m-${m.id}`, m.on) === true;
 function agentsFields(w) {
   const on = val('ed-agents', false) === true;
   const head = `<label class="opt agents-switch"><input type="checkbox" data-k="ed-agents" ${on ? 'checked' : ''} ${off()}>
-    <span><strong>Play Agents mode in this room</strong><span class="muted small"> The class is split into two secret teams. Each task a student gets mostly right earns a point for their team. Now and then a student gets a short mission, like dropping their pen, and a classmate has to notice who did it. You need at least ${MIN_PLAYERS} students. Streaks, levels and trophies are off in this mode.</span></span></label>`;
+    <span><strong>Play Agents mode in this room</strong><span class="muted small"> The class is split into two secret teams. Each task a student gets mostly right earns two points for their team. Now and then a student gets a short mission, like dropping their pen, and a classmate has to notice who did it. You need at least ${MIN_PLAYERS} students. Streaks, levels and trophies are off in this mode.</span></span></label>`;
   if (!on) return head;
   return `${head}<fieldset class="agents-settings stack-sm"><legend class="visually-hidden">Agents mode settings</legend>
     <div class="row wrap">
@@ -1051,6 +1051,8 @@ function gameLobby(e, st) {
       <p class="code code--big">${esc(e.code)}</p><p class="qr-link">${esc(prettyLink(e.code))}</p></div>
     <div class="stack-sm">
       <div class="row">${art('agent', { size: 96 })}<div><h1>Agents</h1><p class="muted">Join with the code. Use a name your classmates know you by.</p></div></div>
+      <h2>How to play</h2>${howToPlay(56)}
+      <p class="muted small">Read these four lines to the class before you start.</p>
       <p class="label">${plural(names.length, 'student')} in the room</p>
       <ul class="plain name-chips">${names.map((x) => `<li>${esc(x)}</li>`).join('') || '<li class="muted">Nobody yet</li>'}</ul>
       <p><button class="btn" type="button" data-gamestart ${enough ? off() : 'disabled'}>${S.busy === 'game' ? 'Starting…' : 'Start the game'}</button></p>

@@ -351,7 +351,7 @@ Osztálytermi titkosügynök-játék egy szoba (8.1) köré. A diákok a lapot t
 
 **Feladatok**
 
-- Egy blokk egy pont a csapatnak, ha a blokk eredménye eléri a küszöböt.
+- Egy blokk két pont a csapatnak, ha a blokk eredménye eléri a küszöböt (a feladat súlya a legnagyobb; András döntése az első éles próba után, 2026-12-10).
 - Ügynökmódban a 7.1 gamifikációja (streak, szintlépés, trófeák) nincs, a lap blokkonként ellenőriz; egy beadott blokk nem ismételhető, a diák továbblép (ahogy a 8.2-ben: mentett blokk nem írható felül).
 - Minden 2. sikeres blokk után a diák egy vádjelvényt kap. A jelvények gyűlnek.
 
@@ -364,27 +364,27 @@ Osztálytermi titkosügynök-játék egy szoba (8.1) köré. A diákok a lapot t
 
 **Küldetések**
 
-- Egy küldetésben két diák vesz részt. **Jeladós küldetés:** a jeladó értesítést kap („Now: sneeze once.”), és nem tudja, ki figyeli. A megfigyelő értesítést kap („Someone will sneeze now. They are on your team.” vagy „…not on your team.”), és a jel után a névlistából kiválasztja a jeladót.
+- Egy küldetésben két diák vesz részt. **Jeladós küldetés:** a jeladó értesítést kap („Sneeze once.”), és nem tudja, ki figyeli. A megfigyelő értesítést kap („A teammate will sneeze.” vagy „Someone from the other team will sneeze.”), és a jel után a névlistából kiválasztja a jeladót.
 - A rendszer nem ellenőrzi a jelet: a küldetés akkor sikeres, ha a megfigyelő a jeladót nevezi meg (találgatással ennek esélye kb. 1 a létszámhoz).
 - **Pontozás:** ha a megfigyelő csapattárs, a csapat +2; ha ellenfél, az ő csapata +1, és megtudja, ki a jeladó. Rossz név vagy kimaradt jel: 0. A jeladónál ezért valódi döntés, hogy teljesíti-e.
 - A megfigyelő helyes választása zárolva bekerül a csapattáblájára, a megfelelő csapatba.
 - A jeladó utólag név nélkül megtudja az eredményt: „A teammate spotted you. +2” vagy „The other team spotted you.” Ha nem sikerült, nem kap üzenetet.
-- **Lookout** (eldőlt 2026-12-09): két diák egyszerre kapja: „Someone is looking around suspiciously. Find them, but don't let them see you.” Egyik sem tudja, hogy a másik csapattárs vagy ellenfél. Mindkettőnek egy tippje van a névlistából. Aki előbb nevezi meg helyesen a másikat, nyer: a csapata +1, és a másik zárolva bekerül a csapattáblájára (csak az övére; más nem tud meg semmit, a kivetítőn sincs hír). A másik ekkor ezt kapja: „Too late. You were spotted.” (ki és melyik csapat, nem derül ki). Rossz tipp: a tipp elveszett, a másik még nyerhet. Ha egyikük sem talál a megnevezési időn belül, mindketten: „The trail went cold.”
-- **Idők:** a jelre kb. 30 másodperc, a megnevezésre a jel ideje után (Lookoutnál az értesítéstől) kb. 1 perc; mindkettő beállítható.
+- **Lookout** (eldőlt 2026-12-09): két diák egyszerre kapja: „Someone is secretly watching you. Spot them first.” Egyik sem tudja, hogy a másik csapattárs vagy ellenfél. Mindkettőnek egy tippje van a névlistából. Aki előbb nevezi meg helyesen a másikat, nyer: a csapata +1, és a másik zárolva bekerül a csapattáblájára (csak az övére; más nem tud meg semmit, a kivetítőn sincs hír). A másik ekkor ezt kapja: „Too late. You were spotted.” (ki és melyik csapat, nem derül ki). Rossz tipp: a tipp elveszett, a másik még nyerhet. Ha egyikük sem talál a megnevezési időn belül, mindketten: „The trail went cold.”
+- **Idők:** a jelre kb. 30 másodperc, a megnevezésre a jel ideje után kb. 1 perc; mindkettő beállítható. A nevek csak a jel ideje után választhatók (Lookoutnál is), hogy senki ne kattintson vaktában (2026-12-10).
 - **Indulás:** blokkbeadáskor (`wsSaveBlock`); egyszerre legfeljebb egy küldetés fut, a következő a tanár által beállított szünet (alapból 2 perc) után indulhat. A jeladó és a megfigyelő a le nem leplezett, az utolsó percekben aktív diákok közül kerül ki; azt, hogy barát vagy ellenfél, a rendszer véletlenszerűen dönti el.
 - **Küldetéslista** (a tanár egyenként kapcsolja, a 15. alapból ki van kapcsolva): 1. Lookout (lásd fent); jelek: 2. kérdezd meg a tanártól, mit jelent egy szó a feladatodban; 3. kérd meg a tanárt, hogy nézze meg az egyik válaszodat; 4. kérd meg a tanárt, hogy magyarázzon el egy nyelvtani szabályt (csak grammar és mixed lapon); 5. tüsszents; 6. köhögj kétszer; 7. dobj ki valamit a szemetesbe; 8. ejtsd le a tolladat, és vedd fel; 9. nyújtózz nagyot; 10. ásíts; 11. igyál a kulacsodból; 12. kérj kölcsön valamit valakitől; 13. nézz ki az ablakon; 14. igazítsd meg a hajad vagy a ruhád; 15. egyél valamit úgy, hogy a tanár lássa.
-- A tanárhoz intézett kérdéseknél a megfigyelő értesítése megmondja a kérdés fajtáját („Someone will ask the teacher about a word now.”, „…to check an answer now.”, „…about a rule now.”). A nyelvet a küldetés nem írja elő: a diák úgy kérdez, ahogy az órán szokás.
+- A tanárhoz intézett kérdéseknél a megfigyelő értesítése megmondja a kérdés fajtáját („… will ask the teacher about a word.”, „… to check an answer.”, „… about a rule.”). A nyelvet a küldetés nem írja elő: a diák úgy kérdez, ahogy az órán szokás.
 - A mozdulatoknak és a kérdéseknek természetesnek kell tűnniük, hogy ne legyen biztos, játékból történtek-e.
 
 **Csapattábla**
 
 - A diák privát táblája: minden társat Red, Blue vagy „?” csoportba húzhat, bármikor. A küldetésből és a téves vádból biztosan tudott nevek zárolva, a leleplezett ügynökök mindenkinél zárolva szerepelnek.
-- A játék végén minden helyes besorolás +1 a csapatnak; a vádban leleplezett ügynökök nem számítanak (róluk mindenki ugyanazt tudja), a küldetésből tudottak igen.
+- A játék végén minden helyes besorolás +1, minden téves −1 a csapatnak, a „?” 0, így a vaktában tippelés nem éri meg (2026-12-10); a vádban leleplezett ügynökök nem számítanak (róluk mindenki ugyanazt tudja), a küldetésből tudottak igen.
 
 **Vége és pontszám**
 
 - A játék véget ér a beállított idő leteltével, vagy amikor minden diák befejezte a lapot; a tanár bármikor lezárhatja.
-- Csapatpont = sikeres blokkok + küldetések + vádak + a csapattábla helyes besorolásai. Eltérő létszámnál a kisebb csapat pontja a létszámaránnyal szorzódik (egészre kerekítve).
+- Csapatpont = 2 × sikeres blokkok + küldetések + vádak + a csapattábla eredménye. Eltérő létszámnál a kisebb csapat pontja a létszámaránnyal szorzódik (egészre kerekítve).
 - A végén mindenki látja a két csapat teljes névsorát és a pontok bontását.
 
 **Kivetítő (tanári nézet)**
@@ -400,6 +400,8 @@ A két csapat pontja, a hátralévő idő, név nélküli hírek („An agent ha
 - Élő pontszám a kivetítőn nyers; a létszámarányos szorzás csak a végén. A téves vádból zárolt név a csapattáblán pontot ér (nem „vádban leleplezett”).
 - A lap kinézete ügynökmódban is a tanár választása; a 7.1 gamifikáció kikapcsol, a vault marad.
 - Képek: `public/img/art/` (a tulajdonos képei, `npm run build:art`): ügynök, csapatcímerek, vádjelvény, leleplezés, távcső, jeladó, főhadiszállás (a várakozó kivetítő háttere), ünneplés.
+- **A diák képernyője (2026-12-10, az első éles próba után):** a csapat soha nem látszik magától, mert a szomszéd leolvashatja: a felső sáv semleges, a csapat csak a „Hold to see your team” gomb nyomva tartásáig jelenik meg; a sáv nem ragad. Az üzenetekben nincs név (a név a csapattáblára kerül zárolva). A küldetés a képernyő alján egy csík, érkezéskor egyszer kinyílik, a diák összecsukhatja; a megfigyelőnél a nevek a jel ideje után nyílnak, akkor a csík jelez.
+- **How to play** (András szövege): „You are on a secret team.” / „Get double points by completing exercises.” / „Now and then you get a mission: give or spot a signal. Complete it to score more points for your team, but be careful, you might get exposed.” / „Try to identify your teammates and opponents for more points.” A kivetített váróban képekkel („Read these four lines to the class before you start.”), és a diák telefonján, amíg vár.
 
 ## 9. Kreditek
 

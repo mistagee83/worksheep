@@ -18,28 +18,29 @@ const GRACE_MS = 3e3;
 
 // ---- missions (SPEC 8.6) -----------------------------------------------------------------------------------
 
-export const LOOKOUT_TEXT = "Someone is looking around suspiciously. Find them, but don't let them see you.";
+export const LOOKOUT_TEXT = 'Someone is secretly watching you. Spot them first.';
 
 /**
- * The mission list. `act` goes to the student who gives the signal, `watch` to the one who spots it. `rule`:
- * only on grammar and mixed sheets. `on`: switched on by default (the last one is off, SPEC 8.6).
+ * The mission list. `act` goes to the student who gives the signal; the one who spots it reads "A teammate" or
+ * "Someone from the other team" + `sees`. `rule`: only on grammar and mixed sheets. `on`: switched on by
+ * default (the last one is off, SPEC 8.6).
  */
 export const MISSIONS = Object.freeze([
   { id: 'lookout', kind: 'lookout', label: 'Lookout: two students try to spot each other first', on: true },
-  { id: 'ask-word', kind: 'signal', label: 'Ask the teacher what a word in the task means', act: 'Now: ask your teacher what a word in your task means.', watch: 'Someone will ask the teacher about a word now.', on: true },
-  { id: 'check-answer', kind: 'signal', label: 'Ask the teacher to check an answer', act: 'Now: ask your teacher to check one of your answers.', watch: 'Someone will ask the teacher to check an answer now.', on: true },
-  { id: 'ask-rule', kind: 'signal', label: 'Ask the teacher to explain a grammar rule (grammar and mixed sheets)', act: 'Now: ask your teacher to explain a grammar rule.', watch: 'Someone will ask the teacher about a rule now.', rule: true, on: true },
-  { id: 'sneeze', kind: 'signal', label: 'Sneeze once', act: 'Now: sneeze once.', watch: 'Someone will sneeze now.', on: true },
-  { id: 'cough', kind: 'signal', label: 'Cough twice', act: 'Now: cough twice.', watch: 'Someone will cough twice now.', on: true },
-  { id: 'bin', kind: 'signal', label: 'Throw something in the bin', act: 'Now: throw something in the bin.', watch: 'Someone will throw something in the bin now.', on: true },
-  { id: 'pen', kind: 'signal', label: 'Drop your pen and pick it up', act: 'Now: drop your pen and pick it up.', watch: 'Someone will drop their pen and pick it up now.', on: true },
-  { id: 'stretch', kind: 'signal', label: 'Have a big stretch', act: 'Now: have a big stretch.', watch: 'Someone will have a big stretch now.', on: true },
-  { id: 'yawn', kind: 'signal', label: 'Yawn', act: 'Now: yawn.', watch: 'Someone will yawn now.', on: true },
-  { id: 'drink', kind: 'signal', label: 'Drink from your water bottle', act: 'Now: drink from your water bottle.', watch: 'Someone will drink from their water bottle now.', on: true },
-  { id: 'borrow', kind: 'signal', label: 'Borrow something from a classmate', act: 'Now: borrow something from a classmate.', watch: 'Someone will borrow something from a classmate now.', on: true },
-  { id: 'window', kind: 'signal', label: 'Look out of the window', act: 'Now: look out of the window.', watch: 'Someone will look out of the window now.', on: true },
-  { id: 'hair', kind: 'signal', label: 'Fix your hair or your clothes', act: 'Now: fix your hair or your clothes.', watch: 'Someone will fix their hair or their clothes now.', on: true },
-  { id: 'eat', kind: 'signal', label: 'Eat something so that the teacher sees it', act: 'Now: eat something so that your teacher sees it.', watch: 'Someone will eat something now.', on: false },
+  { id: 'ask-word', kind: 'signal', label: 'Ask the teacher what a word in the task means', act: 'Ask your teacher what a word in your task means.', sees: 'will ask the teacher about a word.', on: true },
+  { id: 'check-answer', kind: 'signal', label: 'Ask the teacher to check an answer', act: 'Ask your teacher to check one of your answers.', sees: 'will ask the teacher to check an answer.', on: true },
+  { id: 'ask-rule', kind: 'signal', label: 'Ask the teacher to explain a grammar rule (grammar and mixed sheets)', act: 'Ask your teacher to explain a grammar rule.', sees: 'will ask the teacher about a rule.', rule: true, on: true },
+  { id: 'sneeze', kind: 'signal', label: 'Sneeze once', act: 'Sneeze once.', sees: 'will sneeze.', on: true },
+  { id: 'cough', kind: 'signal', label: 'Cough twice', act: 'Cough twice.', sees: 'will cough twice.', on: true },
+  { id: 'bin', kind: 'signal', label: 'Throw something in the bin', act: 'Throw something in the bin.', sees: 'will throw something in the bin.', on: true },
+  { id: 'pen', kind: 'signal', label: 'Drop your pen and pick it up', act: 'Drop your pen and pick it up.', sees: 'will drop their pen.', on: true },
+  { id: 'stretch', kind: 'signal', label: 'Have a big stretch', act: 'Have a big stretch.', sees: 'will have a big stretch.', on: true },
+  { id: 'yawn', kind: 'signal', label: 'Yawn', act: 'Yawn.', sees: 'will yawn.', on: true },
+  { id: 'drink', kind: 'signal', label: 'Drink from your water bottle', act: 'Drink from your water bottle.', sees: 'will drink from their water bottle.', on: true },
+  { id: 'borrow', kind: 'signal', label: 'Borrow something from a classmate', act: 'Borrow something from a classmate.', sees: 'will borrow something from a classmate.', on: true },
+  { id: 'window', kind: 'signal', label: 'Look out of the window', act: 'Look out of the window.', sees: 'will look out of the window.', on: true },
+  { id: 'hair', kind: 'signal', label: 'Fix your hair or your clothes', act: 'Fix your hair or your clothes.', sees: 'will fix their hair or their clothes.', on: true },
+  { id: 'eat', kind: 'signal', label: 'Eat something so that the teacher sees it', act: 'Eat something so that your teacher sees it.', sees: 'will eat something.', on: false },
 ]);
 const MISSION = new Map(MISSIONS.map((m) => [m.id, m]));
 export const missionById = (id) => MISSION.get(id) ?? null;
@@ -130,6 +131,9 @@ export const blockSucceeds = (score, max, threshold) => max > 0 && score * 100 >
 /** The badges after one more good block: one for every second good block (they add up). */
 export const badgeAfter = (goodBlocks) => goodBlocks > 0 && goodBlocks % 2 === 0;
 
+/** A good block is worth this much for the team (the tasks weigh most, SPEC 8.6). */
+export const BLOCK_POINTS = 2;
+
 // ---- missions: choosing, views, outcomes -------------------------------------------------------------------
 
 /**
@@ -157,25 +161,23 @@ export function chooseMission({ settings, kind, players, teams, revealed = {}, n
   if (!options.length) { friend = !friend; options = pool(friend); }
   if (!options.length) return null;
   const b = pick(options, rand);
-  const base = { id: m.id, kind: m.kind, a, b, friend, startedAt: now, guesses: {} };
-  if (m.kind === 'lookout') return { ...base, signalBy: null, nameBy: now + settings.nameSecs * 1000 };
+  // Both kinds watch first; the names open only when the signal time is over, so nobody picks blindly.
   const signalBy = now + settings.signalSecs * 1000;
-  return { ...base, signalBy, nameBy: signalBy + settings.nameSecs * 1000 };
+  return { id: m.id, kind: m.kind, a, b, friend, startedAt: now, guesses: {}, signalBy, nameBy: signalBy + settings.nameSecs * 1000 };
 }
 
-/** What a student in the mission sees: { role, text, until, from?, pick } (null for anyone else). */
+/**
+ * What a student in the mission sees (null for anyone else): { id, role, text, opensAt, until, pick }. The
+ * names can be chosen from opensAt to until; the one who gives the signal has until (no names).
+ */
 export function missionView(m, uid) {
   if (!m || (uid !== m.a && uid !== m.b)) return null;
   const def = missionById(m.id);
-  if (m.kind === 'lookout') return { id: m.startedAt, role: 'lookout', text: LOOKOUT_TEXT, until: m.nameBy, pick: !m.guesses?.[uid] };
-  if (uid === m.a) return { id: m.startedAt, role: 'signal', text: def.act, until: m.signalBy, pick: false };
-  return {
-    id: m.startedAt, role: 'watch', text: `${def.watch} ${m.friend ? 'They are on your team.' : 'They are not on your team.'} Watch, then choose the name.`,
-    from: m.startedAt, until: m.nameBy, pick: true,
-  };
+  const opensAt = m.signalBy ?? m.startedAt;
+  if (m.kind === 'lookout') return { id: m.startedAt, role: 'lookout', text: LOOKOUT_TEXT, opensAt, until: m.nameBy, pick: !m.guesses?.[uid] };
+  if (uid === m.a) return { id: m.startedAt, role: 'signal', text: def.act, opensAt: null, until: m.signalBy, pick: false };
+  return { id: m.startedAt, role: 'watch', text: `${m.friend ? 'A teammate' : 'Someone from the other team'} ${def.sees}`, opensAt, until: m.nameBy, pick: true };
 }
-
-const teamWord = (team) => `${TEAM_NAME[team]} team`;
 
 /**
  * The outcome of a pick: { ok, done, score?: { team, n }, lock?: { who, target, team }, notes: [{ to, text }],
@@ -185,16 +187,17 @@ const teamWord = (team) => `${TEAM_NAME[team]} team`;
 export function pickOutcome(m, by, target, teams, now, nick = (u) => u) {
   if (!m) return { ok: false, reason: 'no-mission' };
   if (now > m.nameBy + GRACE_MS) return { ok: false, reason: 'too-late' };
+  if (m.signalBy && now < m.signalBy) return { ok: false, reason: 'too-early' };
   if (target === by || !teams[target]) return { ok: false, reason: 'bad-target' };
   if (m.kind === 'signal') {
     if (by !== m.b) return { ok: false, reason: 'no-mission' };
-    if (target !== m.a) return { ok: true, done: true, notes: [{ to: by, text: `Not this time. ${nick(target)} was not the one.` }], mission: null };
+    if (target !== m.a) return { ok: true, done: true, notes: [{ to: by, text: 'Not this time. That was not the one.' }], mission: null };
     const team = teams[by];
     const n = m.friend ? 2 : 1;
     return {
       ok: true, done: true, score: { team, n }, lock: { who: by, target, team: teams[target] }, feed: 'signal', mission: null,
       notes: [
-        { to: by, text: m.friend ? `Right. ${nick(target)} is your teammate. +2 for your team.` : `Right. ${nick(target)} is on the other team. +1 for your team.` },
+        { to: by, text: `Right. ${m.friend ? '+2' : '+1'} for your team. The name is on your team board now.` },
         { to: m.a, text: m.friend ? 'A teammate spotted you. +2' : 'The other team spotted you.' },
       ],
     };
@@ -207,7 +210,7 @@ export function pickOutcome(m, by, target, teams, now, nick = (u) => u) {
     return {
       ok: true, done: true, score: { team: teams[by], n: 1 }, lock: { who: by, target, team: teams[target] }, mission: null,
       notes: [
-        { to: by, text: `You spotted ${nick(target)}. They are on the ${teamWord(teams[target])}. +1 for your team.` },
+        { to: by, text: 'You spotted them first. +1 for your team. The name is on your team board now.' },
         { to: them, text: 'Too late. You were spotted.' },
       ],
     };
@@ -216,7 +219,7 @@ export function pickOutcome(m, by, target, teams, now, nick = (u) => u) {
   if (guesses[them]) {
     return { ok: true, done: true, mission: null, notes: [{ to: by, text: 'The trail went cold.' }, { to: them, text: 'The trail went cold.' }] };
   }
-  return { ok: true, done: false, mission: { ...m, guesses }, notes: [{ to: by, text: `Not this time. ${nick(target)} was not the one. Your guess is used up.` }] };
+  return { ok: true, done: false, mission: { ...m, guesses }, notes: [{ to: by, text: 'Not this time. Your guess is used up.' }] };
 }
 
 /** A mission past its time ends with no points: { notes } (the student who gave a signal hears nothing). */
@@ -242,12 +245,12 @@ export function accuseOutcome({ by, target, me, teams, revealed = {}, nick = (u)
   if (right) {
     return {
       ok: true, right, score: { team: me.team, n: 1 }, reveal: { target, team: teams[target] }, feed: 'unmasked',
-      notes: [{ to: by, text: `Right. ${nick(target)} is on the other team. +1 for your team.` }, { to: target, text: 'You have been unmasked. Keep working: your blocks still count for your team.' }],
+      notes: [{ to: by, text: 'Right. +1 for your team.' }, { to: target, text: 'You have been unmasked. Keep working: your blocks still count for your team.' }],
     };
   }
   return {
     ok: true, right, score: { team: me.team, n: -1 }, lock: { who: by, target, team: me.team },
-    notes: [{ to: by, text: `Wrong. ${nick(target)} is on your team. -1 for your team.` }],
+    notes: [{ to: by, text: 'Wrong. -1 for your team. The name is on your team board now.' }],
   };
 }
 
@@ -262,9 +265,10 @@ export function boardOutcome({ by, target, team, me, teams, revealed = {} }) {
 }
 
 /**
- * The board points: for every student, each right name on their board counts +1 for their team. Names
- * unmasked by an accusation do not count (everyone knows them); the ones known from a mission or a wrong
- * accusation (locked) do. agents: { uid: { board, locked } }.
+ * The board points: for every student, each right name on their board counts +1 for their team and each wrong
+ * one -1, so guessing blindly does not pay; "?" counts 0 (SPEC 8.6). Names unmasked by an accusation do not
+ * count (everyone knows them); the ones known from a mission or a wrong accusation (locked) do.
+ * agents: { uid: { board, locked } }.
  */
 export function boardPoints(teams, agents, revealed = {}) {
   const out = { red: 0, blue: 0 };
@@ -272,7 +276,7 @@ export function boardPoints(teams, agents, revealed = {}) {
     const a = agents[uid] ?? {};
     const seen = { ...(a.board ?? {}), ...(a.locked ?? {}) };
     for (const [target, t] of Object.entries(seen)) {
-      if (target !== uid && !revealed[target] && teams[target] && teams[target] === t) out[team] += 1;
+      if (target !== uid && !revealed[target] && teams[target]) out[team] += teams[target] === t ? 1 : -1;
     }
   }
   return out;

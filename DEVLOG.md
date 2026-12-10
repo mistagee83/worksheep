@@ -806,3 +806,17 @@ A functions-deploy (mind a 21 Worksheep function) és a `main`-push (`5573c2e`) 
 **Észrevétel, nem ügynökmód:** telefonon a mcq-gombokban a hosszú válasz szó közben törik („checke d in”) – a lap meglévő stílusa.
 
 **Élesítés előtt:** a hub `firestore.rules` Worksheep-blokkjába a `game/{doc}` és `agents/{uid}` szabály (a hub repóban, András jóváhagyásával; a fióktörlés rekurzív, az új alkollekciókat magától viszi); utána `firebase deploy --only functions:worksheep` (új `wsAgentControl`, `wsAgentAct`; módosult `wsCreateEdition`, `wsUpdateEdition`, `wsDeleteAttempt`, `wsOpenEdition`, `wsStartAttempt`, `wsSaveBlock`, `wsCleanup`), majd `main`-push.
+
+## 2026-12-10 – F11 javítások az első éles próba után
+
+**Amit András a próbán látott:** a diákok egymás telefonjáról leolvasták a csapatot; a küldetésnél gondolkodás nélkül rányomtak egy névre, és a kártya fél percig kitakarta a lapot; a pontok nagy része (kb. 20) a csapattábla tippelgetéséből jött, a feladatokból alig 6; a diákok nem értették, mit kell csinálni.
+
+**Mi változott (SPEC 8.6, András döntései):**
+- Csapat: a felső sáv semleges (ügynök-kép, „Hold to see your team”), a csapat csak a gomb nyomva tartásáig látszik; a sáv nem ragad. A kezdő kártya nem mutatja a csapatot. Az üzenetekben nincs név („Right. +1 for your team. The name is on your team board now.”).
+- Küldetés: alsó csík, érkezéskor egyszer kinyílik, összecsukható („Hide” / „Show”). A nevek a jel ideje után nyílnak (Lookoutnál is); előtte a szerver `too-early`-vel elutasít. Amikor megnyílnak, a csík háromszor felvillan. Egymondatos szövegek („Sneeze once.”, „A teammate will sneeze.”, „Someone from the other team will sneeze.”).
+- Pontozás: jó blokk 2 pont (`BLOCK_POINTS`); csapattábla: jó +1, rossz −1, „?” 0.
+- How to play (András szövege) a kivetített váróban képekkel és a diák várójában; a szobanyitás leírása „two points”.
+
+**Hogyan ellenőriztem:** `npm test` 137/137 (az `agents` tesztek az új szabályokkal: `too-early`, szövegek, tábla ±1). Emulátorban (valódi modellel készült B1 lap, 5 szkriptelt diák + 1 böngészős telefonméretben): diák- és kivetített váró a How to play-jel; a sáv semleges, nyomva tartásra „Blue team”, elengedésre eltűnik, görgetéskor nem marad fent; jó blokk +2; jeladó csík („Mission: give a signal”, „Hide”); a megfigyelő túl korai neve elutasítva, a jel ideje után +1 és név nélküli üzenet; böngészős megfigyelő: összecsukott csík 15 mp után „Mission: choose the name now”-ra váltott és felvillant, név kiválasztva, +1. Vége: 4–2, Bence egy jó és egy rossz táblatippje 0 – a kézzel számolttal egyezik. Konzolhiba nincs. A megfigyelő-küldetést a böngészős diáknak kézzel adtam ki az emulátor adatbázisában (a sorsolás véletlen).
+
+**Nem ellenőriztem:** valódi érintőképernyőn a nyomva tartást (egéreseménnyel és pointer-eseménnyel próbáltam); élesben; Lookoutot a böngészőben.

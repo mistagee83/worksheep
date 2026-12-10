@@ -9,7 +9,7 @@
 import { callable, fail, fs, teacher, limit } from './common.js';
 import {
   MIN_PLAYERS, TEAMS, emptyBreakdown, assignTeams, joinTeam, blockSucceeds, badgeAfter, missionDue, chooseMission,
-  missionView, pickOutcome, expireOutcome, accuseOutcome, boardOutcome, boardPoints, finalScores, winnerOf, gameOver,
+  BLOCK_POINTS, missionView, pickOutcome, expireOutcome, accuseOutcome, boardOutcome, boardPoints, finalScores, winnerOf, gameOver,
   withNote, withFeed,
 } from './engines/agents.js';
 import { isOpen } from './engines/editions.js';
@@ -213,7 +213,7 @@ export async function blockSaved(g, uid, { score, max, finished }, now) {
   let badge = false;
   if (good) {
     a.good = (a.good ?? 0) + 1;
-    g.score(a.team, 1, 'blocks');
+    g.score(a.team, BLOCK_POINTS, 'blocks');
     if (badgeAfter(a.good)) { a.badges = (a.badges ?? 0) + 1; badge = true; g.note(uid, 'You earned an accusation badge.', now); }
   }
   g.touch(uid);

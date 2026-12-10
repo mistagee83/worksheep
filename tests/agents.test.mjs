@@ -86,13 +86,15 @@ test('missions: one at a time after the pause; active, not unmasked students; fr
 
 test('missions: what each side sees', () => {
   const m = { id: 'sneeze', kind: 'signal', a: 'a', b: 'd', friend: false, startedAt: NOW, signalBy: NOW + 30e3, nameBy: NOW + 90e3, guesses: {} };
-  assert.deepEqual(missionView(m, 'a'), { id: NOW, role: 'signal', text: 'Now: sneeze once.', until: NOW + 30e3, pick: false });
+  assert.deepEqual(missionView(m, 'a'), { id: NOW, role: 'signal', text: 'Sneeze once.', opensAt: null, until: NOW + 30e3, pick: false });
   const w = missionView(m, 'd');
   assert.equal(w.role, 'watch');
-  assert.match(w.text, /^Someone will sneeze now\. They are not on your team\./);
+  assert.equal(w.text, 'Someone from the other team will sneeze.');
+  assert.equal(w.opensAt, NOW + 30e3); // the names open when the signal time is over
+  assert.equal(missionView({ ...m, friend: true }, 'd').text, 'A teammate will sneeze.');
   assert.equal(w.pick, true);
   assert.equal(missionView(m, 'b'), null);
-  const l = { ...m, id: 'lookout', kind: 'lookout', signalBy: null, nameBy: NOW + 60e3, guesses: { a: true } };
+  const l = { ...m, id: 'lookout', kind: 'lookout', guesses: { a: true } };
   assert.equal(missionView(l, 'a').text, LOOKOUT_TEXT);
   assert.equal(missionView(l, 'a').pick, false);
   assert.equal(missionView(l, 'd').pick, true);
@@ -122,12 +124,16 @@ test('signal mission: a friend +2, an opponent +1 and learns the name, a wrong n
   assert.equal(pickOutcome(m, 'a', 'b', TEAMS, NOW, nick).ok, false); // not the watcher
   assert.equal(pickOutcome(m, 'b', 'b', TEAMS, NOW, nick).ok, false);
   assert.equal(pickOutcome(m, 'b', 'a', TEAMS, NOW + 100e3, nick).reason, 'too-late');
+  assert.equal(pickOutcome(m, 'b', 'a', TEAMS, NOW + 10e3, nick).reason, 'too-early'); // still watching
+  assert.equal(r.notes[0].text, 'Right. +2 for your team. The name is on your team board now.'); // no names: a neighbour may read it
+  assert.equal(wrong.notes[0].text, 'Not this time. That was not the one.');
   assert.equal(expireOutcome(m, NOW + 60e3), null);
   assert.deepEqual(expireOutcome(m, NOW + 100e3).notes.map((x) => x.to), ['b']);
 });
 
 test('lookout: one guess each, the first right one wins, two misses go cold', () => {
-  const m = { id: 'lookout', kind: 'lookout', a: 'a', b: 'd', friend: false, startedAt: NOW, signalBy: null, nameBy: NOW + 60e3, guesses: {} };
+  const m = { id: 'lookout', kind: 'lookout', a: 'a', b: 'd', friend: false, startedAt: NOW, signalBy: NOW + 3e3, nameBy: NOW + 60e3, guesses: {} };
+  assert.equal(pickOutcome(m, 'd', 'a', TEAMS, NOW + 1e3, nick).reason, 'too-early');
   const win = pickOutcome(m, 'd', 'a', TEAMS, NOW + 5e3, nick);
   assert.deepEqual(win.score, { team: 'blue', n: 1 });
   assert.deepEqual(win.lock, { who: 'd', target: 'a', team: 'red' });
@@ -154,7 +160,7 @@ test('accusation: needs a badge; right +1 and unmasks, wrong -1 and only the acc
   assert.deepEqual(right.score, { team: 'red', n: 1 });
   assert.deepEqual(right.reveal, { target: 'd', team: 'blue' });
   assert.equal(right.feed, 'unmasked');
-  assert.equal(right.notes[0].text.includes('D'), true);
+  assert.equal(right.notes[0].text, 'Right. +1 for your team.');
 
   const wrong = accuseOutcome({ by: 'a', target: 'b', me, teams: TEAMS, nick });
   assert.equal(wrong.right, false);
@@ -170,7 +176,7 @@ test('accusation: needs a badge; right +1 and unmasks, wrong -1 and only the acc
   assert.equal(accuseOutcome({ by: 'a', target: 'zz', me, teams: TEAMS }).reason, 'bad-target');
 });
 
-test('board: locked and unmasked names stay; points for right names except the unmasked ones', () => {
+test('board: locked and unmasked names stay; right names +1, wrong ones -1, except the unmasked ones', () => {
   assert.equal(boardOutcome({ by: 'a', target: 'd', team: 'blue', me: {}, teams: TEAMS }).ok, true);
   assert.equal(boardOutcome({ by: 'a', target: 'd', team: null, me: {}, teams: TEAMS }).ok, true);
   assert.equal(boardOutcome({ by: 'a', target: 'd', team: 'green', me: {}, teams: TEAMS }).ok, false);
@@ -181,7 +187,7 @@ test('board: locked and unmasked names stay; points for right names except the u
     a: { board: { b: 'red', d: 'blue', e: 'red' }, locked: { c: 'red' } }, // b, d, c right; e wrong
     d: { board: { a: 'red', f: 'blue' } }, // a right but unmasked; f right
   };
-  assert.deepEqual(boardPoints(TEAMS, agents, { a: 'red' }), { red: 3, blue: 1 });
+  assert.deepEqual(boardPoints(TEAMS, agents, { a: 'red' }), { red: 2, blue: 1 }); // a: 3 right, 1 wrong
 });
 
 test('end: time or everyone finished; smaller team scaled by the size ratio, rounded', () => {

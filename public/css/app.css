@@ -332,17 +332,32 @@ table.results { border-collapse: collapse; width: 100%; font: var(--text-body-sm
 .agent-host:empty { display: none; }
 .agent-lobby, .agent-end { justify-items: center; text-align: center; }
 .agent-end { justify-items: stretch; text-align: left; }
-.agent-reveal { display: flex; gap: var(--space-3); align-items: center; border: 3px solid; }
-.agent-host.is-live { position: sticky; top: 0; z-index: 20; }
+.agent-intro { border: 3px solid var(--yellow); }
+.agent-peek { display: flex; align-items: center; gap: var(--space-2); min-height: 52px; padding: 6px 14px 6px 6px; border: 2px dashed var(--deep-green); border-radius: 999px; background: var(--cream); color: var(--deep-green); font: var(--text-label); cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+.agent-peek .art { width: 40px; }
+.agent-peek.is-on { border-style: solid; }
+.agent-unmasked { flex-basis: 100%; margin: 0; }
+.how-to-play { display: grid; gap: var(--space-3); text-align: left; }
+.how-to-play li { display: grid; grid-template-columns: auto 1fr; gap: var(--space-3); align-items: center; }
+.agent-strip { position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 50; width: min(100%, 640px); border: 3px solid var(--yellow); border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; background: var(--yellow-pale); box-shadow: 0 -6px 20px rgba(20, 38, 33, .18); }
+.agent-strip-head { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: 8px 14px; border: 0; background: none; color: var(--deep-green); font: var(--text-label); text-align: left; cursor: pointer; }
+.agent-strip-head .art { width: 36px; flex: none; }
+.agent-strip-title { flex: 1; font: 600 16px/1.2 var(--font-display); }
+.agent-strip-time { white-space: nowrap; }
+.agent-strip-fold { text-decoration: underline; }
+.agent-strip-body { padding: 0 14px 14px; }
+.agent-strip.is-naming { animation: strip-call 1s ease-in-out 3; }
+@keyframes strip-call { 50% { background: var(--yellow); } }
+@media (prefers-reduced-motion: reduce) { .agent-strip.is-naming { animation: none; } }
+@media (max-width: 480px) { .agent-strip-time { font-size: 14px; } .agent-strip-title { font-size: 15px; } }
+.page:has(.agent-strip) { padding-bottom: 96px; }
 .agent-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: 10px 14px; }
 .agent-team { display: flex; align-items: center; gap: var(--space-2); }
 .agent-team-name { font: 600 18px/1.2 var(--font-display); }
 .agent-badges { display: flex; align-items: center; gap: 6px; }
 .agent-badges .art { width: 32px; }
 .agent-time { margin-left: auto; font: 600 18px/1.2 var(--font-display); color: var(--deep-green); }
-.agent-mission { display: flex; gap: var(--space-3); align-items: flex-start; border: 3px solid var(--yellow); background: var(--yellow-pale); }
-.agent-mission .art { width: 72px; flex: none; }
-.agent-mission-text { font: 600 20px/1.3 var(--font-display); }
+.agent-mission-text { margin: 0; font: 600 20px/1.3 var(--font-display); }
 .agent-pick select { min-width: 12em; }
 .agent-overlay { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: var(--gutter); background: rgba(20, 38, 33, .7); }
 .agent-dialog { width: min(560px, 100%); max-height: 88vh; overflow: auto; }
@@ -353,7 +368,7 @@ table.results { border-collapse: collapse; width: 100%; font: var(--text-body-sm
 .seg button.seg-btn--red[aria-pressed="true"] { background: var(--team-red); border-color: var(--team-red); color: #FFFFFF; }
 .seg button.seg-btn--blue[aria-pressed="true"] { background: var(--team-blue); border-color: var(--team-blue); color: #FFFFFF; }
 .agent-rosters { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
-.agent-toasts { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 70; display: grid; gap: 8px; width: min(92vw, 460px); pointer-events: none; }
+.agent-toasts { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); z-index: 70; display: grid; gap: 8px; width: min(92vw, 460px); pointer-events: none; }
 .agent-toast { margin: 0; padding: 12px 16px; border-radius: var(--radius); background: var(--deep-green); color: #FFFFFF; font: var(--text-body); }
 @media (max-width: 480px) { .agent-time { margin-left: 0; } .agent-rosters { grid-template-columns: 1fr; } }
 .game-banner { width: 100%; max-height: 260px; object-fit: cover; border-radius: var(--radius); }

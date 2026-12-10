@@ -127,3 +127,13 @@ export function art(name, { alt = '', cls = '', size = 120, fallback = '/img/bra
 export const crest = (team, size = 64) => (ART.has(`team-${team}`)
   ? art(`team-${team}`, { cls: 'crest', size })
   : `<span class="crest crest--${team}" style="--crest:${size}px" aria-hidden="true"><img src="/img/brand/mark.svg" alt=""></span>`);
+
+
+/** How to play: the same four lines on the projected lobby and on the phone (the owner's wording). */
+export const HOW_TO_PLAY = Object.freeze([
+  { art: 'agent', text: 'You are on a secret team.' },
+  { art: 'badge', text: 'Get double points by completing exercises.' },
+  { art: 'signal', text: 'Now and then you get a mission: give or spot a signal. Complete it to score more points for your team, but be careful, you might get exposed.' },
+  { art: 'lookout', text: 'Try to identify your teammates and opponents for more points.' },
+]);
+export const howToPlay = (size = 56) => `<ol class="plain how-to-play">${HOW_TO_PLAY.map((h) => `<li>${art(h.art, { size })}<span>${esc(h.text)}</span></li>`).join('')}</ol>`;

@@ -154,7 +154,7 @@ async function flush() {
       S.attempt.blocks = { ...S.attempt.blocks, [job.index]: { answers: job.answers, score: r.score, max: r.max, savedAt: Date.now() } };
       S.attempt.total = r.total;
       S.attempt.finished = r.finished;
-      if (r.agent?.good) agents?.toast('Good block: +1 for your team.');
+      if (r.agent?.good) agents?.toast('Good block: +2 for your team.');
       queue.shift();
     } catch (e) {
       console.warn('save', e.code, e.reason);

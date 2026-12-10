@@ -3,7 +3,7 @@
 // document and the room's shared game state (Firestore rules: only these two, 14/16); every action is the
 // wsAgentAct callable, which decides the outcome. No AI here (SPEC 2.2).
 import { doc, onSnapshot } from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js';
-import { esc, plural, art, crest } from './ui.js';
+import { esc, plural, art, crest, howToPlay } from './ui.js';
 import { TEAMS, TEAM_NAME, HEARTBEAT_MS, sumOf } from '/engines/agents.js';
 
 const ERR = {
@@ -12,6 +12,7 @@ const ERR = {
   accused: 'You have accused this student before.',
   'bad-target': 'Choose a name from the list.',
   'too-late': 'Time is up for this mission.',
+  'too-early': 'Watch first. The names open when the time is up.',
   'no-mission': 'This mission is over.',
   'no-guess': 'Your guess is used up.',
   locked: 'This name is known for sure. It stays where it is.',
@@ -21,7 +22,10 @@ const ERR = {
 };
 const errText = (e) => ERR[e?.reason] ?? 'That did not work. Check the internet and try again.';
 const fmtLeft = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+/** A mission's phase on this phone: 'watch' until the names open, then 'name'; '' without a mission. */
+const phaseOf = (m) => (!m ? '' : m.role === 'signal' ? 'signal' : Date.now() >= (m.opensAt ?? 0) ? 'name' : 'watch');
 const MISSION_ART = { lookout: 'lookout', signal: 'signal', watch: 'agent' };
+
 
 /**
  * Starts the agents layer. host(): the element to draw in (the page may re-create it). onStatus(status):
@@ -29,9 +33,9 @@ const MISSION_ART = { lookout: 'lookout', signal: 'signal', watch: 'agent' };
  */
 export function agentsUI({ fb, editionId, host, onStatus = () => {} }) {
   const uid = fb.auth.currentUser?.uid;
-  const A = { state: null, me: null, none: false, open: null, confirm: null, busy: false, error: '', pick: '' };
+  const A = { state: null, me: null, none: false, open: null, confirm: null, busy: false, error: '', pick: '', peek: false, shown: null, phase: '' };
   const seenKey = `ws-notes:${editionId}:${uid}`;
-  const teamKey = `ws-team:${editionId}:${uid}`;
+  const introKey = `ws-intro:${editionId}:${uid}`;
   const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const write = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
 
@@ -78,6 +82,7 @@ export function agentsUI({ fb, editionId, host, onStatus = () => {} }) {
   // The clocks: the game time and the mission time.
   const clock = setInterval(() => {
     for (const el of document.querySelectorAll('[data-until]')) el.textContent = fmtLeft(Number(el.dataset.until) - Date.now());
+    if (phaseOf(A.me?.mission) !== A.phase) paint(); // the names open
   }, 1000);
 
   async function act(data, after = () => {}) {
@@ -95,47 +100,65 @@ export function agentsUI({ fb, editionId, host, onStatus = () => {} }) {
 
   function lobby() {
     const n = Object.keys(A.state.players ?? {}).length;
-    return `<div class="card stack-sm agent-lobby">${art('agent', { size: 120 })}
+    return `<div class="card stack-sm agent-lobby">${art('agent', { size: 96 })}
       <h2>You are in</h2>
-      <p>Wait for your teacher to start the game. Then you get a secret team. Only you see it.</p>
-      <p class="muted small">${plural(n, 'student')} in the room.</p></div>`;
+      <p>Wait for your teacher to start the game.</p>
+      <p class="muted small">${plural(n, 'student')} in the room.</p>
+      <h3>How to play</h3>${howToPlay(44)}</div>`;
   }
 
+  // The team is never on screen by itself: a neighbour could read it. It shows only while the student holds
+  // the button down.
   function bar() {
     const me = A.me;
     const t = me.team;
     const st = A.state;
     const unmasked = st.revealed?.[uid];
-    // The team shows large until the student has seen it (once per game, on this device).
-    const first = read(teamKey) !== t;
-    return `${first ? `<div class="card agent-reveal team-panel--${t}" role="alert">${crest(t, 72)}<div class="stack-sm"><h2>You are on the ${TEAM_NAME[t]} team</h2><p>Keep it secret. Good blocks score for your team. Watch your classmates: who is on which team?</p>
-      <p><button class="btn btn--small" type="button" data-ag="seen-team">Got it</button></p></div></div>` : ''}
+    const intro = read(introKey) !== '1';
+    return `${intro ? `<div class="card stack-sm agent-intro" role="alert"><h2>Your secret team is ready</h2>
+      <p>Hold the button below to see it. Keep your screen to yourself.</p>
+      <p><button class="btn btn--small" type="button" data-ag="seen-intro">Got it</button></p></div>` : ''}
     <section class="agent-bar card" aria-label="Your game">
-      <div class="agent-team">${crest(t, 44)}<div><p class="agent-team-name">${TEAM_NAME[t]} team</p><p class="muted small">${unmasked ? 'You are unmasked.' : 'Keep it secret.'}</p></div></div>
-      <div class="agent-badges">${art('badge', { size: 36, fallback: '/img/brand/mark.svg' })}<span><strong>${me.badges ?? 0}</strong> ${me.badges === 1 ? 'badge' : 'badges'}</span></div>
+      <button class="agent-peek${A.peek ? ` is-on team-panel--${t}` : ''}" type="button" data-ag="peek" aria-pressed="${A.peek}">
+        ${A.peek ? `${crest(t, 40)}<span class="agent-team-name">${TEAM_NAME[t]} team</span>` : `${art('agent', { size: 40 })}<span>Hold to see your team</span>`}</button>
+      <div class="agent-badges">${art('badge', { size: 32, fallback: '/img/brand/mark.svg' })}<span><strong>${me.badges ?? 0}</strong> ${me.badges === 1 ? 'badge' : 'badges'}</span></div>
       <div class="row tight agent-actions">
         <button class="btn btn--small" type="button" data-ag="accuse" ${(me.badges ?? 0) > 0 ? dis() : 'disabled'}>Accuse</button>
         <button class="btn btn--ghost btn--small" type="button" data-ag="board" ${dis()}>Team board</button>
       </div>
       <p class="agent-time">${st.endsAt ? `<span data-until="${st.endsAt}">${fmtLeft(st.endsAt - Date.now())}</span> left` : 'Until everyone has finished'}</p>
+      ${unmasked ? '<p class="muted small agent-unmasked">You are unmasked. Your blocks still count.</p>' : ''}
     </section>`;
   }
 
+  // A mission is a strip at the bottom of the screen. It opens by itself once, when it arrives; the student
+  // can fold it away. Watchers can choose a name only when the signal time is over.
   function mission() {
     const m = A.me?.mission;
     if (!m) return '';
+    if (A.shown !== m.id) { A.shown = m.id; A.fold = false; }
+    const phase = phaseOf(m);
+    const naming = phase === 'name';
+    const open = !A.fold;
+    const head = m.role === 'signal' ? 'Mission: give a signal' : naming ? (m.pick ? 'Mission: choose the name now' : 'Mission: wait for the result') : 'Mission: watch';
+    const clock = naming || m.role === 'signal' ? m.until : m.opensAt;
+    const when = m.role === 'signal' ? 'left' : naming ? 'left' : 'until the names open';
     const names = others();
-    const picker = m.pick ? `<form class="row agent-pick" data-agpick>
+    const picker = naming && m.pick ? `<form class="row tight agent-pick" data-agpick>
         <label class="visually-hidden" for="ag-pick">The name</label>
         <select id="ag-pick" ${dis()}><option value="">Choose the name</option>${names.map((u) => `<option value="${esc(u)}"${A.pick === u ? ' selected' : ''}>${esc(nick(u))}</option>`).join('')}</select>
         <button class="btn btn--small" type="submit" ${dis()}>Name them</button></form>
-        <p class="muted small">${m.role === 'lookout' ? 'You have one guess.' : 'One name only. Choose it when you are sure.'}</p>` : '';
-    const when = m.role === 'signal' ? 'Do it within' : 'Time left';
-    return `<section class="card agent-mission" role="alert" aria-label="Mission">
-      ${art(MISSION_ART[m.role] ?? 'agent', { size: 88 })}
-      <div class="stack-sm"><p class="label">Mission</p><p class="agent-mission-text">${esc(m.text)}</p>
-        <p class="small">${when}: <strong data-until="${m.until}">${fmtLeft(m.until - Date.now())}</strong></p>
-        ${picker}</div></section>`;
+        <p class="muted small">${m.role === 'lookout' ? 'You have one guess.' : 'One name only.'}</p>` : '';
+    const tip = m.role === 'signal' ? 'Do it so that a classmate can notice it, but not too obviously.'
+      : naming ? '' : 'Watch the class. You can choose the name when the time is up.';
+    return `<section class="agent-strip${naming && m.pick ? ' is-naming' : ''}${open ? ' is-open' : ''}" aria-label="Mission">
+      <button class="agent-strip-head" type="button" data-ag="fold" aria-expanded="${open}">
+        ${art(MISSION_ART[m.role] ?? 'agent', { size: 36 })}<span class="agent-strip-title">${head}</span>
+        <span class="agent-strip-time"><strong data-until="${clock}">${fmtLeft(clock - Date.now())}</strong> ${when}</span>
+        <span class="agent-strip-fold">${open ? 'Hide' : 'Show'}</span></button>
+      ${open ? `<div class="agent-strip-body stack-sm"><p class="agent-mission-text">${esc(m.text)}</p>
+        ${tip ? `<p class="muted small">${tip}</p>` : ''}${picker}${A.error ? errLine() : ''}</div>` : ''}
+    </section>`;
   }
 
   function overlay() {
@@ -146,7 +169,7 @@ export function agentsUI({ fb, editionId, host, onStatus = () => {} }) {
     if (A.open === 'accuse') {
       if (A.confirm) {
         body = `<h2>Accuse ${esc(nick(A.confirm))}?</h2>
-          <p>You say ${esc(nick(A.confirm))} is on the other team. Right: +1 for your team, and everyone hears an agent was unmasked. Wrong: -1 for your team. It uses one badge.</p>
+          <p>You say ${esc(nick(A.confirm))} is on the other team. Right: +1 for your team, and everyone hears that an agent was unmasked. Wrong: -1 for your team. It uses one badge.</p>
           ${errLine()}<div class="row tight"><button class="btn" type="button" data-ag="accuse-yes" ${dis()}>${A.busy ? 'Accusing…' : 'Accuse'}</button>
           <button class="btn btn--ghost" type="button" data-ag="accuse-back" ${dis()}>Back</button></div>`;
       } else {
@@ -155,7 +178,7 @@ export function agentsUI({ fb, editionId, host, onStatus = () => {} }) {
           ${list.length ? `<ul class="plain agent-names">${list.map((u) => `<li><button class="btn btn--ghost btn--small" type="button" data-agaccuse="${esc(u)}" ${dis()}>${esc(nick(u))}</button></li>`).join('')}</ul>` : '<p class="muted">Nobody is left to accuse.</p>'}`;
       }
     } else {
-      body = `<h2>Team board</h2><p class="muted small">Your own notes: put each classmate where you think they belong. At the end, every right name is +1 for your team. Names you know for sure are locked.</p>
+      body = `<h2>Team board</h2><p class="muted small">Put each classmate where you think they belong. At the end, every right name is +1 for your team and every wrong one is -1. Leave a name on ? if you are not sure. Names you know for sure are locked.</p>
         ${errLine()}<ul class="plain agent-board">${others().map((u) => {
           const fixed = st.revealed?.[u] ?? me.locked?.[u] ?? null;
           const cur = fixed ?? me.board?.[u] ?? null;
@@ -202,9 +225,8 @@ export function agentsUI({ fb, editionId, host, onStatus = () => {} }) {
     if (!el) return;
     const sel = document.getElementById('ag-pick');
     if (sel) A.pick = sel.value;
+    A.phase = phaseOf(A.me?.mission);
     el.innerHTML = view();
-    // While the game runs, the bar and a mission stay in view as the student scrolls the sheet.
-    el.classList.toggle('is-live', status() === 'running' && Boolean(A.me?.team));
   }
 
   // ---- events (on the page, so a re-created host keeps working) -------------------------------------------
@@ -215,7 +237,9 @@ export function agentsUI({ fb, editionId, host, onStatus = () => {} }) {
     if (!b || b.disabled) return;
     const d = b.dataset;
     if (d.ag === 'close-bg' && e.target !== b) return; // a click inside the dialog
-    if (d.ag === 'seen-team') { write(teamKey, A.me?.team ?? ''); return paint(); }
+    if (d.ag === 'seen-intro') { write(introKey, '1'); return paint(); }
+    if (d.ag === 'peek') return; // held down, see below
+    if (d.ag === 'fold') { A.fold = !A.fold; return paint(); }
     if (d.ag === 'accuse') { A.open = 'accuse'; A.confirm = null; A.error = ''; return paint(); }
     if (d.ag === 'board') { A.open = 'board'; A.error = ''; return paint(); }
     if (d.ag === 'close' || d.ag === 'close-bg') { A.open = null; A.confirm = null; A.error = ''; return paint(); }
@@ -234,6 +258,16 @@ export function agentsUI({ fb, editionId, host, onStatus = () => {} }) {
     if (!target) { A.error = 'Choose a name first.'; toast(A.error); return; }
     act({ action: 'name', target }, () => { A.pick = ''; });
   };
+  // Hold to see the team: pointer down shows it, any release hides it (also a key held on the button).
+  const peek = (on) => { if (A.peek !== on) { A.peek = on; paint(); } };
+  const onDown = (e) => { if (e.target.closest?.('[data-ag="peek"]') && host()?.contains(e.target)) { e.preventDefault(); peek(true); } };
+  const onUp = () => peek(false);
+  const onKey = (e) => { if ((e.key === ' ' || e.key === 'Enter') && e.target.closest?.('[data-ag="peek"]')) { e.preventDefault(); peek(e.type === 'keydown'); } };
+  document.addEventListener('pointerdown', onDown);
+  for (const ev of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(ev, onUp);
+  document.addEventListener('keydown', onKey);
+  document.addEventListener('keyup', onKey);
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest?.('[data-ag="peek"]')) e.preventDefault(); });
   document.addEventListener('click', onClick);
   document.addEventListener('submit', onSubmit);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && A.open) { A.open = null; A.confirm = null; paint(); } });
@@ -247,6 +281,10 @@ export function agentsUI({ fb, editionId, host, onStatus = () => {} }) {
       document.removeEventListener('visibilitychange', onVisible);
       document.removeEventListener('click', onClick);
       document.removeEventListener('submit', onSubmit);
+      document.removeEventListener('pointerdown', onDown);
+      for (const ev of ['pointerup', 'pointercancel', 'blur']) window.removeEventListener(ev, onUp);
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keyup', onKey);
       toasts.remove();
     },
   };
