@@ -820,3 +820,23 @@ A functions-deploy (mind a 21 Worksheep function) és a `main`-push (`5573c2e`) 
 **Hogyan ellenőriztem:** `npm test` 137/137 (az `agents` tesztek az új szabályokkal: `too-early`, szövegek, tábla ±1). Emulátorban (valódi modellel készült B1 lap, 5 szkriptelt diák + 1 böngészős telefonméretben): diák- és kivetített váró a How to play-jel; a sáv semleges, nyomva tartásra „Blue team”, elengedésre eltűnik, görgetéskor nem marad fent; jó blokk +2; jeladó csík („Mission: give a signal”, „Hide”); a megfigyelő túl korai neve elutasítva, a jel ideje után +1 és név nélküli üzenet; böngészős megfigyelő: összecsukott csík 15 mp után „Mission: choose the name now”-ra váltott és felvillant, név kiválasztva, +1. Vége: 4–2, Bence egy jó és egy rossz táblatippje 0 – a kézzel számolttal egyezik. Konzolhiba nincs. A megfigyelő-küldetést a böngészős diáknak kézzel adtam ki az emulátor adatbázisában (a sorsolás véletlen).
 
 **Nem ellenőriztem:** valódi érintőképernyőn a nyomva tartást (egéreseménnyel és pointer-eseménnyel próbáltam); élesben; Lookoutot a böngészőben.
+
+## 2026-12-13 – Szintleírás a promptokban (A1 nem tartotta a szintet)
+
+**Amit András látott:** élesben egy A1-es „Prepositions of time and place” chips-szöveg B1-es volt: felnőtt téma (vadfotós, szerkesztő), „talented”, „coastal”, „urgently”, és B1-es párok (for / during, by / until, in time / on time, into / onto).
+
+**Okok:** (1) a szintről a modell egyetlen mondatot kapott (`system.md`: „Stay within … the given CEFR level”); (2) a minták A2–B2-esek, és a `block.md` azt kérte: „Match their quality, their length” – A1 grammar chipsnél a B1 present perfect mintát kapja, és a nehézségét is átvette; (3) a futó szöveg hossza szinttől független volt (100–160 / 120–180 szó); (4) a témamag-prompt csak annyit mondott: „Nothing above the level”.
+
+**Mi változott:**
+- Új `functions/prompts/levels.md` v1: szintenként (A1–C1) mondathossz, megengedett nyelvtan, szókincs, szituációk, a futó szöveg hossza; A1-en és A2-n részletesen (A1: 5–10 szavas mondatok, gyerek/család hétköznapjai, in/on/at és az alap helyhatározók; for/during stb. kizárva). `llm.js` `levelRules(level)`.
+- `block.md` v7, `follow-up.md` v4: `{{levelRules}}`, és a minták csak formát és minőséget adnak, nehézséget és hosszt nem („They may be written for another level…”).
+- `text-gap.md` v3, `chips.md` v3: a szöveg hossza a szintszabályból jön.
+- `seed-grammar.md` v3, `seed-vocab.md` v3: `{{levelRules}}`; grammarnál a későbbi szint pontjai kimaradnak, és a `scope` (a diák vaultjában látszik) nem idézi a szabályokat; vocabnál A1–A2-n az alapszavak a jók.
+- `promptVersion`: blokknál `…+levels@1+…`, témamagnál `seed-<kind>@3+levels@1`.
+- `npm run generate:review -- --plan a1`: 2 A1-es lap × 5 blokk.
+
+**Hogyan ellenőriztem:** `npm test` 138/138 (új teszt: minden szintnek van szabálya és szöveghossza, a négy kérés-prompt átveszi, a típusfájlokban nincs szószám). Emulátorban valódi modellel (`gemini-3.8-flash`): A1 prepositions (chips, text-gap, mcq, open-gap, error-hunt) és A1 daily routines (text-gap, chips, mcq, match, word-form) – mind átment a checken; a mondatok rövidek, gyerek-hétköznapiak (Leo szobája, hétvége a családdal, napirend), a prepozíciós blokkok csak in/on/at, under, behind, next to, between, in front of. Az új A1 prepositions témamag 7–8 pontja is csak ezeket fedi. A `scope` első változata felsorolta a kizárt párokat („Advanced contrasts like during/for…”); a szabály után már diáknak szól.
+
+**Nem ellenőriztem:** A2–C1-en az új szabályokkal nem generáltam (B1-től a szabály lényegében a régi szöveghossz és szókincs); élesben.
+
+**Nyitott (András döntése):** az élesben már eltárolt A1-es témamagok (`wsTopics/{id}.seeds.A1`) és A1-es blokkverziók a régi promptból valók, és a készletből továbbra is kiszolgálódnak. A témamag cseréje a meglévő blokkok vault-hivatkozásait (`points`) is érinti.

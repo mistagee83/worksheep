@@ -6,6 +6,7 @@ the files it was made with (`promptVersion`, for example `system@1+block@1+kind-
 
 - `system.md` – the role and the content rules (SPEC 6.3), the same for every block.
 - `block.md` – the request: level, kind, topic, type, the topic seed (word list and situation, or grammar scope), the context (`{{context}}`, from v6: on a mixed sheet's grammar block the words and a situation of the vocabulary topic, SPEC 5.6; empty otherwise), the rules below, 1-2 samples, sentences not to repeat, and the repair note on the second attempt.
+- `levels.md` – what each CEFR level allows (sentence length, grammar, words, situations, running-text length), one `## <level>` section each; `levelRules(level)` fills `{{levelRules}}` in `block.md`, `follow-up.md` and the seed prompts.
 - `kind-grammar.md`, `kind-vocab.md` – what a grammar or a vocab block tests.
 - `<type>.md` (`mcq`, `word-form`, `open-gap`, `match`, `text-gap`, `chips`, `error-hunt`) – how the exercise type works.
 - `seed-vocab.md`, `seed-grammar.md` – the topic seed, made once per topic and level (SPEC 5.4).

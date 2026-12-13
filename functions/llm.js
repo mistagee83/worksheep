@@ -30,6 +30,14 @@ export function prompt(id) {
   return cache.get(id);
 }
 
+/** The rules of one CEFR level from prompts/levels.md ("## A1" sections): what the level allows, for every
+    block and seed request. */
+export function levelRules(level) {
+  const part = prompt('levels').template.split(/^## /m).find((s) => s.startsWith(`${level}\n`));
+  if (!part) throw new Error(`no level rules for ${level}`);
+  return part.slice(level.length + 1).trim();
+}
+
 // ---- the call -------------------------------------------------------------------------------------------------
 /** The file types the model takes next to the text (SPEC 5.5): images and PDF documents. */
 const FILE_PART = { 'image/png': 'image', 'image/jpeg': 'image', 'image/webp': 'image', 'application/pdf': 'document' };

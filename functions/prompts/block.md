@@ -1,4 +1,4 @@
-version: 6
+version: 7
 Write one exercise block for a worksheet.
 
 - Level: {{level}} (CEFR)
@@ -6,6 +6,9 @@ Write one exercise block for a worksheet.
 - Topic: {{topic}}
 - Exercise type: {{typeLabel}} ("{{type}}")
 {{textForm}}
+
+{{levelRules}}
+Keep every sentence, option and the text within these level rules; only the tested point may be the hardest part of a sentence.
 
 {{seed}}
 {{context}}
@@ -16,7 +19,7 @@ The "points" of an item link it to the student's vault: the lightbulb next to th
 How this exercise type works:
 {{typeRules}}
 
-Here are {{sampleCount}} sample block(s) of the same exercise type written by the teacher who owns this app. Match their quality, their length and the shape of every field. Do not copy their sentences or their topic; write for the topic above.
+Here are {{sampleCount}} sample block(s) of the same exercise type written by the teacher who owns this app. Match their quality and the shape of every field. They may be written for another level: take their difficulty, sentence length and text length from the level rules above, never from the samples. Do not copy their sentences or their topic; write for the topic above.
 
 {{samples}}
 

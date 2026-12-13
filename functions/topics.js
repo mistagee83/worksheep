@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { defineSecret } from 'firebase-functions/params';
 import { callable, fail, fs, teacher, admin, limit, FieldValue } from './common.js';
-import { generateJson, prompt, isMock, MODEL } from './llm.js';
+import { generateJson, prompt, levelRules, isMock, MODEL } from './llm.js';
 import { LEVELS, KINDS, validate } from './engines/blocks/common.js';
 import {
   checkCatalog, topicIdFor, topicKey, findTopic, MATCH_SCHEMA, checkMatchAnswer, SEED_SCHEMAS, checkSeed, mockSeed,
@@ -51,7 +51,7 @@ export async function ensureSeed(topic, level) {
   const have = topic.seeds?.[level];
   if (have && checkSeed(kind, have).ok) return have;
   const p = prompt(`seed-${kind}`);
-  const text = fill(p.template, { level, topic: name }).trim();
+  const text = fill(p.template, { level, topic: name, levelRules: levelRules(level) }).trim();
   let errors = [];
   let seed = null;
   for (let attempt = 1; attempt <= ATTEMPTS && !seed; attempt += 1) {
@@ -65,7 +65,7 @@ export async function ensureSeed(topic, level) {
     if (!errors.length) seed = data;
   }
   if (!seed) throw new Error(`seed ${topic.id} ${level}: checks failed twice (${errors.slice(0, 3).join('; ')})`);
-  const stored = { ...seed, model: isMock() ? 'mock' : MODEL, promptVersion: `seed-${kind}@${p.version}`, createdAt: new Date() };
+  const stored = { ...seed, model: isMock() ? 'mock' : MODEL, promptVersion: `seed-${kind}@${p.version}+levels@${prompt('levels').version}`, createdAt: new Date() };
   return fs().runTransaction(async (tx) => {
     const now = (await tx.get(topic.ref)).get(`seeds.${level}`);
     if (now && checkSeed(kind, now).ok) return now;

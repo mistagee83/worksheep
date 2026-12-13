@@ -7,7 +7,7 @@
 import { defineSecret } from 'firebase-functions/params';
 import { callable, fail, fs, teacher, FieldValue, APP, statsRef } from './common.js';
 import { spendCredits, refundCredits, CreditError } from './credits.js';
-import { generateJson, prompt, isMock, isBrokenMock, MODEL, ModelUnavailableError } from './llm.js';
+import { generateJson, prompt, levelRules, isMock, isBrokenMock, MODEL, ModelUnavailableError } from './llm.js';
 import { samples } from './samples.js';
 import { usableTopic, ensureSeed } from './topics.js';
 import { BLOCK_TYPES } from './engines/blocks/index.js';
@@ -50,7 +50,7 @@ export async function withCredits(uid, action, ref, fn) {
 
 /** The prompt version of a block: every file that went into it. */
 export const promptVersionOf = (type, kind, request = 'block') =>
-  ['system', request, `kind-${kind}`, type].map((id) => `${id}@${prompt(id).version}`).join('+');
+  ['system', request, 'levels', `kind-${kind}`, type].map((id) => `${id}@${prompt(id).version}`).join('+');
 
 /**
  * Sentences of the key's stored versions (all statuses: a retired version's sentences are still used up),
@@ -75,7 +75,7 @@ export async function generateBlock(req, taken, mockN = 1, extraCheck = null) {
   const chosen = pickSamples(pool, req, 2);
   const system = prompt('system').template;
   const base = {
-    level, kind, topic, type, typeLabel: BLOCK_TYPES[type].label,
+    level, kind, topic, type, typeLabel: BLOCK_TYPES[type].label, levelRules: levelRules(level),
     kindRules: prompt(`kind-${kind}`).template.trim(),
     typeRules: prompt(type).template.trim(),
     sampleCount: chosen.length,

@@ -2,7 +2,7 @@
 // block with its key, plus token use and cost per block (SPEC 13, F2 STOP gate: 20 generated blocks).
 // The emulators must run (npm run emulators). Mock by default; a real model call needs
 // WS_MOCK_MODEL=false in functions/.env.local and WS_GEMINI_API_KEY in functions/.secret.local.
-// Usage: npm run generate:review [-- --out docs/generated-review.md] [-- --only 1,3]
+// Usage: npm run generate:review [-- --out docs/generated-review.md] [-- --only 1,3] [-- --plan a1]
 // Talks to the emulators over REST only (no dependency); never touches the real project.
 import { writeFileSync } from 'node:fs';
 import { blockLines } from './lib/block-md.mjs';
@@ -21,7 +21,14 @@ const PLAN = [
   { level: 'C1', kind: 'vocab', topicId: 'vocab-environment', blocks: ['open-gap', 'error-hunt', 'match', 'text-gap', 'chips'] },
 ];
 
+// --plan a1: 2 sheets × 5 blocks at A1, to check that the model keeps to the level (prompts/levels.md).
+const PLAN_A1 = [
+  { level: 'A1', kind: 'grammar', topicId: 'grammar-prepositions-of-time-and-place', blocks: ['chips', 'text-gap', 'mcq', 'open-gap', 'error-hunt'] },
+  { level: 'A1', kind: 'vocab', topicId: 'vocab-daily-routines', blocks: ['text-gap', 'chips', 'mcq', 'match', 'word-form'] },
+];
+
 const arg = (name, dflt) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : dflt; };
+const plan = arg('plan', '') === 'a1' ? PLAN_A1 : PLAN;
 const outFile = arg('out', 'docs/generated-review.md');
 // --only 1,3: just these sheets of the plan (1-based), for a cheaper second look at one part.
 const only = arg('only', '') ? arg('only', '').split(',').map(Number) : null;
@@ -31,7 +38,7 @@ async function main() {
   await setUpHub();
   const user = await newTeacher('review');
   const sheets = [];
-  for (const req of PLAN.filter((_, i) => !only || only.includes(i + 1))) {
+  for (const req of plan.filter((_, i) => !only || only.includes(i + 1))) {
     process.stdout.write(`${req.level} ${req.kind} ${req.topicId} (${req.blocks.length} blocks)… `);
     const r = await callFn('wsCreateWorksheet', user, req);
     const { seconds } = r;

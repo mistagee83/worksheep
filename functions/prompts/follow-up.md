@@ -1,4 +1,4 @@
-version: 3
+version: 4
 Write one exercise block for a follow-up worksheet. The class did a worksheet on this topic and made the mistakes listed below; this block gives them practice on exactly these mistakes.
 
 - Level: {{level}} (CEFR)
@@ -6,6 +6,9 @@ Write one exercise block for a follow-up worksheet. The class did a worksheet on
 - Topic: {{topic}}
 - Exercise type: {{typeLabel}} ("{{type}}")
 {{textForm}}
+
+{{levelRules}}
+Keep every sentence, option and the text within these level rules; only the tested point may be the hardest part of a sentence.
 
 {{seed}}
 {{context}}
@@ -21,7 +24,7 @@ Build every item so that a student who still makes one of these mistakes gets it
 How this exercise type works:
 {{typeRules}}
 
-Here are {{sampleCount}} sample block(s) of the same exercise type written by the teacher who owns this app. Match their quality, their length and the shape of every field. Do not copy their sentences or their topic; write for the topic above.
+Here are {{sampleCount}} sample block(s) of the same exercise type written by the teacher who owns this app. Match their quality and the shape of every field. They may be written for another level: take their difficulty, sentence length and text length from the level rules above, never from the samples. Do not copy their sentences or their topic; write for the topic above.
 
 {{samples}}
 

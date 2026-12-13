@@ -187,3 +187,18 @@ test('text forms: only text blocks get one, and two text blocks on a sheet get d
   assert.ok(lines.every((l) => l.startsWith('- Text form: ')));
   assert.equal(new Set(lines).size, 3);
 });
+
+test('prompts: levels.md has rules for every level, and block, follow-up and seed requests take them', () => {
+  const t = parsePrompt(readFileSync(new URL('levels.md', promptDir), 'utf8'));
+  assert.notEqual(t.version, '0');
+  const parts = t.template.split(/^## /m).filter((s) => s.trim());
+  assert.deepEqual(parts.map((s) => s.split('\n')[0]), LEVELS);
+  for (const s of parts) assert.match(s, /Running text \(text-gap, chips\): about \d+-\d+ words/, s.split('\n')[0]);
+  for (const id of ['block', 'follow-up', 'seed-grammar', 'seed-vocab']) {
+    assert.ok(parsePrompt(readFileSync(new URL(`${id}.md`, promptDir), 'utf8')).template.includes('{{levelRules}}'), id);
+  }
+  // The text length comes from the level, not from the type file.
+  for (const id of ['text-gap', 'chips']) {
+    assert.doesNotMatch(parsePrompt(readFileSync(new URL(`${id}.md`, promptDir), 'utf8')).template, /\d+-\d+ words/, id);
+  }
+});

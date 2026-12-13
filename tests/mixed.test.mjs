@@ -69,7 +69,7 @@ test('prompt: block.md and follow-up.md take the context; a plain block gets an 
     assert.ok(p.template.includes('{{context}}'), id);
     assert.ok(!fill(p.template, { context: lines }).includes('{{context}}'), id);
   }
-  assert.equal(parsePrompt(readFileSync(new URL('../functions/prompts/block.md', import.meta.url), 'utf8')).version, '6');
+  assert.ok(Number(parsePrompt(readFileSync(new URL('../functions/prompts/block.md', import.meta.url), 'utf8')).version) >= 6);
 });
 
 test('title: "<grammar topic>: <vocabulary topic>", cut at a word to fit', () => {
