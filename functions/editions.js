@@ -18,6 +18,7 @@ import {
 import { withoutDevice } from './engines/analysis.js';
 import { checkAgentSettings } from './engines/agents.js';
 import { Game, newGame, gameRefs, blockSaved } from './agents.js';
+import { rememberToken, reportResult } from './engines/hub/cs-report.js';
 
 const GEMINI_KEY = defineSecret('WS_GEMINI_API_KEY');
 const AI = { secrets: [GEMINI_KEY], timeoutSeconds: 120, memory: '512MiB' };
@@ -271,13 +272,19 @@ export const wsStartAttempt = callable(async (req) => {
   const d = req.data ?? {};
   if (!idOk(d.editionId)) fail('invalid-argument', 'bad-request');
   const ref = editionRef(d.editionId);
+  // Challenge Sheet (its SPEC 7.3): a student who came from a challenge sheet brings a token; the attempt keeps it
+  // and reports its score when it is finished. A wrong token changes nothing (no auto points).
+  const csToken = d.csToken ? await rememberToken(fs(), d.csToken, 'worksheep', d.editionId) : null;
   return fs().runTransaction(async (tx) => {
     const e = await tx.get(ref);
     if (!e.exists) fail('not-found', 'no-edition');
     if (!isOpen(e.data())) fail('failed-precondition', 'closed');
     const { latest, count } = await latestAttempt(ref.id, me.uid, tx);
     const agents = e.get('agents') === true;
-    if (latest && !latest.get('finishedAt')) return { attempt: attemptView(latest), tries: count };
+    if (latest && !latest.get('finishedAt')) {
+      if (csToken && !latest.get('csToken')) tx.update(latest.ref, { csToken });
+      return { attempt: attemptView(latest), tries: count };
+    }
     // In agents mode the sheet is done once: a block that counted for the team cannot be done again (SPEC 8.6).
     if (agents && latest) fail('failed-precondition', 'one-try');
     if ((e.get('attempts') ?? 0) >= ATTEMPTS_PER_EDITION) fail('resource-exhausted', 'edition-full');
@@ -293,7 +300,7 @@ export const wsStartAttempt = callable(async (req) => {
     const tr = (latest?.get('try') ?? 0) + 1;
     const aRef = attemptsOf(ref.id).doc(`${me.uid}_${tr}`);
     const now = new Date();
-    const data = { nickname, deviceUid: me.uid, try: tr, blocks: {}, total: 0, max: e.get('max'), startedAt: now, deleteAt: deleteAtFrom(now) };
+    const data = { nickname, deviceUid: me.uid, try: tr, blocks: {}, total: 0, max: e.get('max'), startedAt: now, deleteAt: deleteAtFrom(now), ...(csToken ? { csToken } : {}) };
     tx.set(aRef, data);
     tx.update(ref, { attempts: FieldValue.increment(1), [`nicks.${me.uid}`]: nickname, lastAttemptAt: now });
     tx.update(fs().doc(`wsWorksheets/${e.get('worksheetId')}`), { lastAttemptAt: now });
@@ -325,7 +332,10 @@ export const wsSaveBlock = callable(async (req) => {
   const wrong = result.items.filter((x) => !x.correct).map((x) => x.id);
 
   const aRef = attemptsOf(ref.id).doc(d.attemptId);
-  return fs().runTransaction(async (tx) => {
+  // Challenge Sheet: a token the attempt does not have yet (the student continued an attempt from its link)
+  const csToken = d.csToken ? await rememberToken(fs(), d.csToken, 'worksheep', ref.id) : null;
+  let report = null; // the finished attempt's score for Challenge Sheet, sent after the transaction
+  const out = await fs().runTransaction(async (tx) => {
     const [eNow, a] = [await tx.get(ref), await tx.get(aRef)];
     if (!isOpen(eNow.data())) fail('failed-precondition', 'closed');
     if (!a.exists || a.get('deviceUid') !== me.uid) fail('not-found', 'no-attempt');
@@ -337,13 +347,18 @@ export const wsSaveBlock = callable(async (req) => {
     // Agents mode (SPEC 8.6): the block may score for the team (reads first: a transaction writes last).
     const g = eNow.get('agents') === true && (a.get('try') ?? 1) === 1 ? await Game.load(tx, ref.id) : null;
     const agent = g ? await blockSaved(g, me.uid, { score: result.points, max: result.max, finished }, now.getTime()) : null;
+    const token = a.get('csToken') ?? csToken;
     tx.update(aRef, {
       [`blocks.${index}`]: { score: result.points, max: result.max, answers, wrong, savedAt: now },
-      total, ...(finished ? { finishedAt: now } : {}),
+      total, ...(finished ? { finishedAt: now } : {}), ...(token && !a.get('csToken') ? { csToken: token } : {}),
     });
+    if (finished && token) report = { token, score: total, max: a.get('max') ?? eNow.get('max') };
     tx.update(ref, { lastAttemptAt: now, ...(finished ? { finished: FieldValue.increment(1) } : {}) });
     tx.update(fs().doc(`wsWorksheets/${eNow.get('worksheetId')}`), { lastAttemptAt: now });
     g?.commit();
     return { score: result.points, max: result.max, total, finished, ...(agent ? { agent } : {}) };
   });
+  // the best attempt counts on the challenge sheet; never fails the save
+  if (report) await reportResult(fs(), report.token, { score: report.score, max: report.max }, { best: true });
+  return out;
 });

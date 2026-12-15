@@ -17,6 +17,12 @@ const fb = firebase('student');
 /** The code from /w/<code> (or ?code=). */
 const codeFromUrl = () => normaliseCode(location.pathname.match(/^\/w\/([^/?#]+)/)?.[1] ?? new URLSearchParams(location.search).get('code') ?? '');
 
+// Challenge Sheet: ?cs=<token> connects the attempt to a challenge; ?nick= fills in the nickname (the student can
+// change it).
+const PARAMS = new URLSearchParams(location.search);
+const CS_TOKEN = /^[A-Za-z0-9_-]{43}$/.test(PARAMS.get('cs') ?? '') ? PARAMS.get('cs') : null;
+const NICK = (PARAMS.get('nick') ?? '').slice(0, 40);
+
 const S = {
   code: codeFromUrl(),
   stage: 'loading', // loading | code | missing | closed | nick | sheet | error
@@ -76,7 +82,7 @@ function nickView() {
     ${errorLine()}
     <form class="stack-sm" data-nickform novalidate>
       <div class="field"><label for="nick">Your nickname</label>
-        <input id="nick" name="nick" type="text" autocomplete="off" maxlength="${NICK_MAX}" required></div>
+        <input id="nick" name="nick" type="text" autocomplete="off" maxlength="${NICK_MAX}" value="${esc(NICK.slice(0, NICK_MAX))}" required></div>
       <p class="muted small">${e.agents ? 'Use a name your classmates know you by.' : 'Use a nickname your teacher knows, not your full name.'}</p>
       <button class="btn" type="submit" ${dis()}>${S.busy ? 'Starting…' : 'Start'}</button>
     </form></div>`);
@@ -150,7 +156,7 @@ async function flush() {
     const job = queue[0];
     S.save = { state: 'saving', note: '' }; paintSave();
     try {
-      const r = await fb.call('wsSaveBlock', { editionId: S.ed.editionId, attemptId: S.attempt.id, index: job.index, answers: job.answers });
+      const r = await fb.call('wsSaveBlock', { editionId: S.ed.editionId, attemptId: S.attempt.id, index: job.index, answers: job.answers, ...(CS_TOKEN ? { csToken: CS_TOKEN } : {}) });
       S.attempt.blocks = { ...S.attempt.blocks, [job.index]: { answers: job.answers, score: r.score, max: r.max, savedAt: Date.now() } };
       S.attempt.total = r.total;
       S.attempt.finished = r.finished;
@@ -239,7 +245,7 @@ async function open() {
 async function start(nickname) {
   S.busy = true; S.error = ''; render();
   try {
-    const r = await fb.call('wsStartAttempt', { editionId: S.ed.editionId, nickname });
+    const r = await fb.call('wsStartAttempt', { editionId: S.ed.editionId, nickname, ...(CS_TOKEN ? { csToken: CS_TOKEN } : {}) });
     S.attempt = r.attempt; S.tries = r.tries;
     sheetNode = null; doneBox = null;
     S.stage = 'sheet';

@@ -11,6 +11,7 @@ const HUB = process.env.HUB_DIR ?? 'D:/dev/Edtechhub';
 const FILES = [
   ['entitlements.js', 'engines/hub'],
   ['credits.js', 'engines/hub'],
+  ['cs-report.js', 'engines/hub'], // Challenge Sheet app connection (server side, via sync-engines)
   ['sso.js', 'public/js/hub'],
   ['avatar.js', 'public/js/hub'],
   ['account-menu.js', 'public/js/hub'],

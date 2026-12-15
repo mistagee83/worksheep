@@ -840,3 +840,19 @@ A functions-deploy (mind a 21 Worksheep function) és a `main`-push (`5573c2e`) 
 **Nem ellenőriztem:** A2–C1-en az új szabályokkal nem generáltam (B1-től a szabály lényegében a régi szöveghossz és szókincs); élesben.
 
 **Nyitott (András döntése):** az élesben már eltárolt A1-es témamagok (`wsTopics/{id}.seeds.A1`) és A1-es blokkverziók a régi promptból valók, és a készletből továbbra is kiszolgálódnak. A témamag cseréje a meglévő blokkok vault-hivatkozásait (`points`) is érinti.
+
+## Challenge Sheet-bekötés (2026-12-15, a Challenge Sheet SPEC 7.3 szerint)
+
+- `engines/hub/cs-report.js`: a hub `shared/cs-report.js` másolata (`sync-hub` listájában).
+- `wsStartAttempt { csToken }`: ha a token nyitott, a Worksheephez és ehhez a kiadáshoz szól, a kitöltésre
+  kerül (`attempts/{…}.csToken`); folytatott kitöltésnél is. `wsSaveBlock { csToken }`: ha a kitöltésen még
+  nincs token, a mentéskor is felkerül; a kész kitöltés (`finishedAt`) után `reportResult(score: total, max)`,
+  `best: true` (a legjobb kitöltés számít). Hibás token: semmi, a diák ugyanúgy dolgozik.
+- Diákoldal: `?cs=` a tokent, `?nick=` előtölti a becenév mezőt (átírható).
+
+**Hogyan ellenőriztem:** `npm test` 138/138; a teljes lánc a Challenge Sheet emulátoros smoke-tesztjében
+(token → 18/25 → 14 XP, rosszabb kitöltés figyelmen kívül, kézi pont nem íródik felül, bezárt szoba után
+elvész). A Worksheep saját emulátorában a hookot nem futtattam végig.
+
+**Élesítés:** a felület a `main`-pushsal kimegy; a functions-deploy (`functions:worksheep`) András
+jóváhagyásával. Addig a régi functions a `csToken` mezőt figyelmen kívül hagyja, a felület működik.
